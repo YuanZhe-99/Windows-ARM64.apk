@@ -98,6 +98,16 @@ bool RegisterHostBridge(JNIEnv* env) {
         std::fprintf(stderr, "ART_WINDOWS_HOST_BRIDGE_LOAD_FAIL %s\n", dlerror());
         return false;
     }
+    wchar_t embed[64]{};
+    const DWORD embed_length = GetEnvironmentVariableW(L"WINART_FIXTURE_EMBED", embed, ARRAYSIZE(embed));
+    if (embed_length) {
+        using Connect = jboolean (*)(const wchar_t*);
+        const auto connect = reinterpret_cast<Connect>(dlsym(module, "winapk_bridge_connect_embed"));
+        if (embed_length >= ARRAYSIZE(embed) || !connect || connect(embed) != JNI_TRUE) {
+            std::fputs("ART_WINDOWS_HOST_BRIDGE_EMBED_FAIL\n", stderr);
+            return false;
+        }
+    }
     using Register = jboolean (*)(JNIEnv*);
     const auto bind = reinterpret_cast<Register>(dlsym(module, "winapk_bridge_register"));
     if (!bind || bind(env) != JNI_TRUE) {

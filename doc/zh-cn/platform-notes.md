@@ -350,3 +350,5 @@ Windows ARM64 `libjavacrypto.dll` 使用锁定的 Conscrypt 与 BoringSSL 源码
 接入 Conscrypt 后，首次 APK 运行进入 `AndroidKeyStoreProvider.install()`。改用双方支持的数值版 `java.security.Provider` 构造器并保留 ART 自带的 AndroidOpenSSL 提供者后，真实 `hello-java.apk` 进入 `MainActivity.onCreate`。Windows 窗口回调改用 JNI 1.6 后，观察到的空 `JNIEnv` 崩溃消失，探针进入 `onResume`。Framework 在 `onCreate` 抛错后继续，因此 T03 生命周期和呈现验收仍待完成。日志记录缺失 `java.awt.Font`、SQLite 数据目录失败与 `java.nio.file` 默认提供者初始化错误。早期启动失败还触发过 ART 线程退出断言。
 
 自有 `hello-art-lifecycle.apk` 在实际 `Boot.run` 和 Win32 桥上单独通过资源与生命周期断言。APK 读取自身编译的字符串，同一个 Activity 依次记录 `lifecycle=onCreate-return` 和 `lifecycle=onResume`。内容由 Framework 创建默认窗口装饰。诊断探针在 120 秒后结束仍打开的进程，本次只验收资源和生命周期。
+
+`test_win32_frames.ps1` 在 ART 解释器和现有 Win32 呈现器上通过。独立窗口客户区读回 RGB `2468ac` 并关闭。嵌入夹具经命令管道从 160×120 调整为 240×180，读回 RGBA `2468acff` 和 `ac6824ff`，再经同一管道停止。两个窗口循环均返回，进程退出码 0。T03 的 Canvas 控件、应用输入与前端重新挂接仍待验证。

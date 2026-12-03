@@ -62,3 +62,7 @@ Build the existing product `Java`, `Host`, `FrameworkRes` and `Fixtures` compone
 ```
 
 `-ProbeBoot` additionally calls `Boot.run` for startup diagnostics. The Activity construction and resource regression has distinct expected output and does not assert Activity lifecycle or frames.
+
+## Win32 frame probe
+
+Use the same ART probe, Framework DEX archive and product bridge as above. `test_win32_frames.ps1` runs an application-owned pixel pattern through the product presenter. It checks both RGBA8 samples in the shared mapping, sends `resize 240 180`, checks the new frame and sends `stop`. With `-Standalone`, it checks a visible HWND's client pixel using `PrintWindow` before closing the window. Both modes require the Java window loop to return and the process to exit with code zero. This fixture exercises the presenter directly. The APK View drawing, input controls and window reattachment are separate acceptance checks.

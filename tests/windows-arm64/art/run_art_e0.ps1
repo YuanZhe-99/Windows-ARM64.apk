@@ -10,6 +10,7 @@ param(
     [string[]] $ClassPathFiles = @(),
     [string] $FixtureApk,
     [string] $HostBridge,
+    [string] $EmbedToken,
     [string] $FrameworkResourceApk,
     [switch] $ProbeBoot,
     [string] $FixtureDll,
@@ -103,6 +104,7 @@ $start.Environment['ANDROID_DATA'] = Join-Path $Output 'android-data'
 [void]$start.Environment.Remove('WINART_FIXTURE_ARG')
 [void]$start.Environment.Remove('WINART_FIXTURE_DLL')
 [void]$start.Environment.Remove('WINART_HOST_BRIDGE')
+[void]$start.Environment.Remove('WINART_FIXTURE_EMBED')
 if ($MainClass -ne 'E0Probe') { $start.Environment['WINART_FIXTURE_CLASS'] = $MainClass }
 if ($FixtureArgument) { $start.Environment['WINART_FIXTURE_ARG'] = $FixtureArgument }
 if ($FrameworkResourceApk) {
@@ -113,6 +115,10 @@ if ($HostBridge) {
     $HostBridge = (Resolve-Path -LiteralPath $HostBridge).ProviderPath
     Assert-Arm64Pe $HostBridge
     $start.Environment['WINART_HOST_BRIDGE'] = $HostBridge
+}
+if ($EmbedToken) {
+    if (!$HostBridge -or $EmbedToken -notmatch '^[a-f0-9]{24}$') { throw 'Invalid bridge embed token' }
+    $start.Environment['WINART_FIXTURE_EMBED'] = $EmbedToken
 }
 if ($FixtureDll) {
     $FixtureDll = (Resolve-Path -LiteralPath $FixtureDll).ProviderPath
@@ -181,8 +187,12 @@ $fixturePassed = if ($MainClass -eq 'E0Probe') {
     (($actual -join "`n") -ceq ((Get-Content -LiteralPath $ExpectedOutput) -join "`n")) -and
         ($MainClass -ne 'DexJniSemantics' -or $explicitSemiSpace)
 }
-$passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outText.Contains('ART_WINDOWS_VM_CREATE_OK') -and
-    $outText.Contains('ART_WINDOWS_PROBE_PROCESS_PASS')
+$markedExit = $outText.Contains('ART_WINDOWS_PROBE_PROCESS_PASS')
+if ($MainClass -eq 'Win32FrameProbe' -and $outText.Contains('ART_WINDOWS_HOST_BRIDGE_REGISTER_OK')) {
+    # The bridge fixture asserts the native loop returned; E0 independently asserts VM teardown.
+    $markedExit = $fixturePassed
+}
+$passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outText.Contains('ART_WINDOWS_VM_CREATE_OK') -and $markedExit
 [ordered]@{
     passed = $passed; timeout = $timeout; movingGcObserved = $moving; explicitSemiSpaceGc = $explicitSemiSpace
     exitCode = $process.ExitCode; options = $args

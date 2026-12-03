@@ -33,6 +33,7 @@ ARM64 ART 夹具使用锁定的 Android 13 r84 公开源码和 SDK 启动输入�
 
 `test_apk_framework.ps1` 使用转为 DEX 的现有 Mac.apk Framework 与 loader JAR 检查生成的
 `hello-java.apk`。它接入现有 Win32 桥，验证二进制清单入口查找、Activity 类构造与资源包解析。
+`test_win32_frames.ps1` 使用同一桥核对独立窗口和 RGBA8 嵌入共享内存中的已知像素，覆盖管道的调整尺寸与停止命令。
 
 ### 本地后端包
 

@@ -42,6 +42,8 @@ product's DEX-to-JVM backend. Build inputs, commands and expected results are li
 `test_apk_framework.ps1` also checks the generated `hello-java.apk` against the actual
 Mac.apk framework and loader JARs converted to DEX. It uses the existing Win32 bridge and
 checks binary manifest discovery, Activity class construction and resource package parsing.
+`test_win32_frames.ps1` uses the same bridge to verify known pixels in a standalone window and
+the RGBA8 embed mapping, including the pipe resize and stop commands.
 
 ### Local backend package
 
