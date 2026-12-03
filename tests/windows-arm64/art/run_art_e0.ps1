@@ -115,11 +115,15 @@ $outText | Set-Content (Join-Path $Output 'stdout.log')
 $errText | Set-Content (Join-Path $Output 'stderr.log')
 $gc = [regex]::Match($outText, '(?m)^E0_MOVING_GC before=0x([0-9a-f]+) after=0x([0-9a-f]+) count=(\d+)->(\d+)')
 $modules = [ordered]@{}
+$loadedFixtureHash = $null
 $dllDirectory = Split-Path -Parent $ArtDll
 foreach ($match in [regex]::Matches($outText, '(?m)^ART_WINDOWS_LOADED_MODULE (.+?)\r?$')) {
     $file = $match.Groups[1].Value
     if ((Split-Path -Parent $file) -ieq $dllDirectory -and (Test-Path -LiteralPath $file -PathType Leaf)) {
         $modules[(Split-Path -Leaf $file)] = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    }
+    if ($FixtureDll -and $file -ieq $FixtureDll) {
+        $loadedFixtureHash = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
     }
 }
 $moving = $false
@@ -145,6 +149,7 @@ $passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outTe
     elapsedMilliseconds = $watch.ElapsedMilliseconds
     peakWorkingSetBytes = $peakWorkingSet
     dexSha256 = $dexHash; artSha256 = (Get-FileHash -LiteralPath $ArtDll).Hash.ToLowerInvariant(); inputs = $verified
+    loadedFixtureSha256 = $loadedFixtureHash
     loadedRuntimeModules = $modules
 } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Output 'receipt.json')
 $process.Dispose()

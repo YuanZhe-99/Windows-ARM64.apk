@@ -38,7 +38,7 @@ $directories = @($PSScriptRoot, "$PSScriptRoot/win_compat", $OverlayRoot, $Gener
     "$JdkRoot/include", "$JdkRoot/include/win32") + $AdditionalIncludes
 $includes = $directories | ForEach-Object { '/I' + $_ }
 if ($Release) { $options += @('/DNDEBUG', '/O2') }
-$translationUnit = if ($ExternalSource) { (Resolve-Path -LiteralPath $ExternalSource).Path } else { "$AospRoot/art/runtime/$Source" }
+$translationUnit = if ($ExternalSource) { (Resolve-Path -LiteralPath $ExternalSource).ProviderPath } else { "$AospRoot/art/runtime/$Source" }
 if ($SourceList) {
     if (!$ReceiptRoot) { throw 'A source list requires a receipt directory.' }
     New-Item -ItemType Directory -Path $ReceiptRoot -ErrorAction Stop | Out-Null

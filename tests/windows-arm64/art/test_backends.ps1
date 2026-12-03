@@ -75,14 +75,17 @@ foreach ($fixture in $fixtures) {
     $PSNativeCommandUseErrorActionPreference = $true
     $art = Get-Content -LiteralPath (Join-Path $artOutput 'receipt.json') -Raw | ConvertFrom-Json
     $hash = (Get-FileHash -LiteralPath $dex).Hash.ToLowerInvariant()
+    $fixtureDllHash = if ($fixture.Native) { (Get-FileHash -LiteralPath $JniDll).Hash.ToLowerInvariant() }
+    $artPassed = $artExit -eq 0 -and $art.passed -and $art.dexSha256 -ceq $hash -and
+        (!$fixture.Native -or $art.loadedFixtureSha256 -ceq $fixtureDllHash)
     [ordered]@{
         fixture = $class
         dexSha256 = $hash
-        fixtureDllSha256 = if ($fixture.Native) { (Get-FileHash -LiteralPath $JniDll).Hash.ToLowerInvariant() }
-        artPassed = $artExit -eq 0 -and $art.passed -and $art.dexSha256 -ceq $hash
+        fixtureDllSha256 = $fixtureDllHash
+        artPassed = $artPassed
         jvmPassed = $jvmPassed
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $directory 'comparison.json')
-    if ($artExit -ne 0 -or !$art.passed -or $art.dexSha256 -cne $hash -or !$jvmPassed) {
+    if (!$artPassed -or !$jvmPassed) {
         $failed = $true
         Write-Warning "$class differed from the expected output. See $directory"
     } else {

@@ -22,6 +22,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_DexJniSemantics_mixed(
     const jbyte expected = 42;
     env->SetByteArrayRegion(local, 0, 1, &expected);
     jobject promoted = env->PopLocalFrame(local);
+    if (!promoted) {
+        env->DeleteWeakGlobalRef(weak);
+        env->DeleteGlobalRef(strong);
+        return 0;
+    }
     env->CallStaticVoidMethod(type, collect);
     if (env->ExceptionCheck()) {
         env->DeleteWeakGlobalRef(weak);
@@ -30,6 +35,12 @@ extern "C" JNIEXPORT jlong JNICALL Java_DexJniSemantics_mixed(
     }
     jbyte actual = 0;
     env->GetByteArrayRegion(static_cast<jbyteArray>(strong), 0, 1, &actual);
+    if (env->ExceptionCheck()) {
+        env->DeleteWeakGlobalRef(weak);
+        env->DeleteGlobalRef(strong);
+        env->DeleteLocalRef(promoted);
+        return 0;
+    }
     if (!env->IsSameObject(promoted, strong) || !env->IsSameObject(strong, weak) ||
         actual != expected) {
         env->FatalError("DexJniSemantics lost reference identity or content after GC");

@@ -76,6 +76,8 @@ $compile = @{
     -ReceiptRoot "$outputRoot/runtime" -Jobs $Jobs
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & cmake --build $hostBuild --parallel $Jobs
+$tests = & ctest --test-dir $hostBuild --show-only=json-v1 | ConvertFrom-Json
+if ($tests.tests.Count -ne 23) { throw "Expected 23 host tests, found $($tests.tests.Count)" }
 & ctest --test-dir $hostBuild --no-tests=error --output-on-failure
 
 $e0Object = Join-Path $e0 'E0Probe.obj'
@@ -97,7 +99,7 @@ foreach ($name in 'libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 
     $inventory[$name] = (Get-FileHash -LiteralPath $dll).Hash.ToLowerInvariant()
 }
 $receipt = Get-Content -LiteralPath "$e0/run/receipt.json" -Raw | ConvertFrom-Json -AsHashtable
-foreach ($name in 'libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 'libopenjdk.dll') {
+foreach ($name in $inventory.Keys) {
     if ($inventory[$name] -cne $receipt.loadedRuntimeModules[$name]) {
         throw "Missing or different loaded module: $name"
     }

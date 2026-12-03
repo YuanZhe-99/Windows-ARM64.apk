@@ -166,8 +166,8 @@ int wmain(int argc, wchar_t** argv) {
     }
     auto* env = static_cast<JNIEnv*>(environment);
     std::puts("ART_WINDOWS_VM_CREATE_OK");
-    ReportModules();
     const bool passed = RunFixture(env);
+    ReportModules();
     if (env->ExceptionCheck()) ReportJavaException(env);
     const jint destroyed = vm->DestroyJavaVM();
     if (!passed || destroyed != JNI_OK) return 1;
