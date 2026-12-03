@@ -51,7 +51,7 @@ The JNI fixture calls `Runtime.getRuntime().gc()` and checks ART's explicit Semi
 
 ## Real APK Framework probe
 
-Build the existing product `Java`, `Host`, `FrameworkRes` and `Fixtures` components. Use the actual framework and loader JARs and the generated `hello-java.apk` from that build. The probe DEX-converts those JARs, registers the existing Windows host bridge, reads the APK's binary manifest and resources, and instantiates the manifest's Activity through ART's own `PathClassLoader`. It also checks `FileNotFoundException` on a missing APK path containing spaces and Chinese characters.
+Build the existing product `Java`, `Host`, `FrameworkRes` and `Fixtures` components. Use the actual framework and loader JARs and the generated `hello-java.apk` from that build. The probe DEX-converts those JARs, registers the existing Windows host bridge, reads the APK's binary manifest and resources, and instantiates the manifest's Activity through ART's own `PathClassLoader`. It checks `FileNotFoundException` on a missing APK path containing spaces and Chinese characters, and verifies a known SHA-256 value through AndroidOpenSSL and the native ARM64 Conscrypt DLL.
 
 ```powershell
 & "$recipe/test_apk_framework.ps1" -JdkRoot $jdk -D8 $d8 -RuntimeInputs $runtimeInputs `

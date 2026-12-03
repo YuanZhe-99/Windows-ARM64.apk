@@ -6,6 +6,7 @@ import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.zip.ZipFile;
 
@@ -78,6 +79,16 @@ public final class ApkFrameworkProbe {
         System.out.println("apk.nio.signature.tail=" + Integer.toHexString(signatureTail));
     }
 
+    /** Exercises the Android boot security provider against a known SHA-256 value. */
+    private static void cryptoProvider() throws Exception {
+        MessageDigest hash = MessageDigest.getInstance("SHA-256", "AndroidOpenSSL");
+        byte[] bytes = hash.digest(new byte[]{'a', 'b', 'c'});
+        StringBuilder hex = new StringBuilder(64);
+        final String digits = "0123456789abcdef";
+        for (byte value : bytes) hex.append(digits.charAt((value & 255) >>> 4)).append(digits.charAt(value & 15));
+        System.out.println("apk.crypto.sha256=" + hex);
+    }
+
     /** Calls the current framework bootstrap to identify its first failed dependency. */
     private static void boot(String apk) {
         try {
@@ -108,6 +119,7 @@ public final class ApkFrameworkProbe {
         resources(args[0]);
         missingApk(args[0]);
         mapApk(args[0]);
+        cryptoProvider();
         if (Boolean.getBoolean("winart.probe.boot")) boot(args[0]);
     }
 }

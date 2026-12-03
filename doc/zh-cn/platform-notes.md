@@ -344,3 +344,5 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 2026-12-03，同一台 Windows ARM64 主机。`test_apk_framework.ps1` 使用转为 DEX 的产品 Framework 与 loader JAR，以及自有 `hello-java.apk`，验证通过。ART 注册 `winapk-bridge.dll`，复用 Mac.apk 的二进制 Manifest 和 ARSC 读取器，并通过以 Framework 为父加载器的 ART `PathClassLoader` 构造入口 Activity。资源读取覆盖含空格和中文的路径，缺失 APK 返回 `FileNotFoundException`。接入新的 r84 核心库注册后，E0 与 23 项 ART 宿主测试通过。
 
 原有 `Boot.run` 读到清单后，在 JVM 专用的 `PathClassLoader(URL[], ClassLoader)` 构造器处停止。ART 启动分支直接使用 APK 路径并已进入 Framework 资源初始化。Windows 只读 NIO 映射探针关闭通道后，仍可在非对齐偏移读出 APK 签名。Framework 和应用中依赖 `java.nio.file` 的路径仍需受支持的文件系统提供者。Android 启动类库缺少 `java.awt.GraphicsEnvironment`，当前 Canvas 使用 Java2D。APK 生命周期、帧与嵌入仍待验证。探针与启动诊断见 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。
+
+Windows ARM64 `libjavacrypto.dll` 使用锁定的 Conscrypt 与 BoringSSL 源码构建。`test_apk_framework.ps1` 通过 ART 加载相邻 DLL，并用 `AndroidOpenSSL` 提供者核对 `abc` 的精确 SHA-256 摘要。同一构建通过 E0 的 VM 创建、移动 GC 和销毁检查。该探针覆盖摘要初始化与计算，TLS 和 Android Keystore 行为需独立验证。

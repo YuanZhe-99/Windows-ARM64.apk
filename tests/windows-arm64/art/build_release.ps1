@@ -92,14 +92,15 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $inventory = [ordered]@{}
-foreach ($name in 'libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 'libopenjdk.dll', 'libe0probe.dll') {
+$e0Modules = @('libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 'libopenjdk.dll', 'libe0probe.dll')
+foreach ($name in ($e0Modules + 'libjavacrypto.dll')) {
     $dll = Join-Path "$outputRoot/bin" $name
     $headers = & llvm-readobj --file-headers $dll
     if (!($headers -match '\bIMAGE_FILE_MACHINE_ARM64\b')) { throw "Expected an ARM64 PE: $name" }
     $inventory[$name] = (Get-FileHash -LiteralPath $dll).Hash.ToLowerInvariant()
 }
 $receipt = Get-Content -LiteralPath "$e0/run/receipt.json" -Raw | ConvertFrom-Json -AsHashtable
-foreach ($name in $inventory.Keys) {
+foreach ($name in $e0Modules) {
     if ($inventory[$name] -cne $receipt.loadedRuntimeModules[$name]) {
         throw "Missing or different loaded module: $name"
     }

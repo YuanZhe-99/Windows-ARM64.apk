@@ -13,7 +13,7 @@ namespace {
 /// Resolves ART's known bootstrap library names to adjacent native PE DLLs.
 std::string BootstrapDll(std::string_view name) {
     static constexpr std::string_view libraries[]{"libicu_jni.so", "libjavacore.so", "libopenjdk.so",
-                                                   "libopenjdkd.so", "libe0probe.so"};
+                                                   "libopenjdkd.so", "libe0probe.so", "libjavacrypto.so"};
     bool recognized = false;
     for (const auto library : libraries) recognized |= name == library;
     if (!recognized) return {};
@@ -48,6 +48,10 @@ void* OpenNativeLibrary(JNIEnv*, int32_t, const char* path, jobject, const char*
         return nullptr;
     }
     const auto bundled = BootstrapDll(path);
+    if (bundled.empty() && std::string_view(path).find_first_of("/\\:") == std::string_view::npos) {
+        *error_msg = _strdup("Windows ART only admits known bootstrap library names and absolute PE DLL paths");
+        return nullptr;
+    }
     void* library = dlopen(bundled.empty() ? path : bundled.c_str(), RTLD_NOW);
     if (!library) *error_msg = _strdup(dlerror());
     return library;

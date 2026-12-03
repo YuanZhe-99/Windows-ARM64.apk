@@ -49,7 +49,7 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     Copy-Item "$HostBuild/libicu_jni.dll" $LinkOutput
-    foreach ($name in 'libjavacore.dll', 'libopenjdk.dll', 'libe0probe.dll') {
+    foreach ($name in 'libjavacore.dll', 'libopenjdk.dll', 'libe0probe.dll', 'libjavacrypto.dll') {
         $path = Join-Path $HostBuild $name
         if ((!$E0Object -or $name -ne 'libe0probe.dll') -and (Test-Path -LiteralPath $path -PathType Leaf)) {
             Copy-Item -LiteralPath $path $LinkOutput

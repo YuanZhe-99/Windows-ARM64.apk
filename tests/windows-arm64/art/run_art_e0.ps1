@@ -130,7 +130,8 @@ if ($MainClass -eq 'DexJniSemantics') { $args += '-XX:AlwaysLogExplicitGcs:true'
 $timeoutSeconds = 30
 if ($ProbeBoot) {
     New-Item -ItemType Directory -Path (Join-Path $Output '.macapk-code') | Out-Null
-    $args += '-Dwinart.probe.boot=true', '-Xms128m', '-Xmx512m'
+    # The build already supplies the platform resource APK. Keep all data written by Boot under Output.
+    $args += '-Dwinart.probe.boot=true', "-Dmacapk.android.root=$(Join-Path $Output 'android-data')", '-Xms128m', '-Xmx512m'
     $timeoutSeconds = 120
 } else {
     $args += '-Xms16m', '-Xmx128m'
