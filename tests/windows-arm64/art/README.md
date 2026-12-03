@@ -66,3 +66,5 @@ Build the existing product `Java`, `Host`, `FrameworkRes` and `Fixtures` compone
 ## Win32 frame probe
 
 Use the same ART probe, Framework DEX archive and product bridge as above. `test_win32_frames.ps1` runs an application-owned pixel pattern through the product presenter. It checks both RGBA8 samples in the shared mapping, sends `resize 240 180`, checks the new frame and sends `stop`. With `-Standalone`, it checks a visible HWND's client pixel using `PrintWindow` before closing the window. Both modes require the Java window loop to return and the process to exit with code zero. This fixture exercises the presenter directly. The APK View drawing, input controls and window reattachment are separate acceptance checks.
+
+`test_skia_raster.ps1` uses the Framework DEX archive and the product's ARM64 Skiko DLL. Skiko's `JNI_OnLoad` requests JNI 1.8, which the Windows ART patch admits. The probe invokes ART's native loader with the explicit absolute PE path and checks all 16 pixels from a real Skia raster surface. Framework Canvas and text still require their own Skia integration.

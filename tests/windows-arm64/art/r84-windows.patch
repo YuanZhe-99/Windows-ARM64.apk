@@ -946,7 +946,19 @@
  #include "thread-inl.h"
  #include "thread_list.h"
  #include "ti/agent.h"
-@@ -1107,10 +1111,12 @@
+@@ -67,6 +71,11 @@
+ static constexpr size_t kWeakGlobalsMax = 51200;
+ 
+ bool JavaVMExt::IsBadJniVersion(int version) {
++#if defined(_WIN32)
++  // JNI 1.8 adds no JNIEnv table slots. Admit it for host libraries such as Skiko.
++  constexpr jint kJniVersion18 = 0x00010008;
++  if (version == kJniVersion18) return false;
++#endif
+   // We don't support JNI_VERSION_1_1. These are the only other valid versions.
+   return version != JNI_VERSION_1_2 && version != JNI_VERSION_1_4 && version != JNI_VERSION_1_6;
+ }
+@@ -1107,10 +1116,12 @@
      JNI_OnLoadFn jni_on_load = reinterpret_cast<JNI_OnLoadFn>(sym);
      int version = (*jni_on_load)(this, nullptr);
  

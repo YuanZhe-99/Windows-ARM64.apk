@@ -1,0 +1,1 @@
+skia.raster.argb=ff2468ac

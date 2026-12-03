@@ -352,3 +352,5 @@ Windows ARM64 `libjavacrypto.dll` 使用锁定的 Conscrypt 与 BoringSSL 源码
 自有 `hello-art-lifecycle.apk` 在实际 `Boot.run` 和 Win32 桥上单独通过资源与生命周期断言。APK 读取自身编译的字符串，同一个 Activity 依次记录 `lifecycle=onCreate-return` 和 `lifecycle=onResume`。内容由 Framework 创建默认窗口装饰。诊断探针在 120 秒后结束仍打开的进程，本次只验收资源和生命周期。
 
 `test_win32_frames.ps1` 在 ART 解释器和现有 Win32 呈现器上通过。独立窗口客户区读回 RGB `2468ac` 并关闭。嵌入夹具经命令管道从 160×120 调整为 240×180，读回 RGBA `2468acff` 和 `ac6824ff`，再经同一管道停止。两个窗口循环均返回，进程退出码 0。T03 的 Canvas 控件、应用输入与前端重新挂接仍待验证。
+
+Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品的 ARM64 Skiko DLL。原生 Skia 光栅表面的 16 个像素均读回预期 ARGB `ff2468ac`，进程退出码 0。同一运行时 DLL 通过 E0。探针使用显式的本机加载路径，结果仅覆盖光栅表面。Framework Canvas、文本、GLES 和 Vulkan 仍需各自验证。
