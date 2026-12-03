@@ -325,3 +325,16 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 - DPI：应用的 density 在启动时固定。把窗口移到另一缩放的显示器，或在运行中改变缩放，窗口会调整尺寸以保持其点数（`WM_DPICHANGED`），但应用保持最初的 density：NOT_RUN，也尚未作为 Android 的配置变更处理。
 - 输入范围（`PLAN.md` §8.4）：一个指针（鼠标；没有多点触控或捏合），映射的按键，以及经 WM_CHAR / `--embed` 文本提交到达的任何字符。输入法的组字在输入过程中不显示在输入框里，只在提交时落入，与 macOS 相同；候选窗口在 Windows 默认的位置。未运行真实的输入法会话。
 - 验证覆盖范围：单台物理 Windows 11 ARM64 机器（`t14-30min-baseline.json`：20 次启动——冷启动 2657.6 ms、DEX 转换 281 ms、热启动 p50 1850 ms / p95 2065.2 ms；100 次 resize/最小化恢复循环；1800 秒连续运行后预热后 commit 356,640 → 359,476 KB、句柄 361 → 359、线程 19 → 15 且正常退出码 0）。P8 宿主服务（`HostServices` 4/4 通过）、WASAPI 音频与实时默认设备重绑（`Audio` 3/3 通过）以及硬件 Direct3D 12 Skia AGSL/RenderEffect（`Agsl` `T15` 3/3 通过，全部 11 项上游像素契约）均已在本机验证。`VK_LAYER_KHRONOS_validation`（`NOT_RUN`）、厂商原生 ARM64 Vulkan ICD（8cx Gen 3 上为 `BLOCKED`）、macOS smoke（`NOT_RUN`）及第二台设备复验仍开放。
+
+## 独立 ART 回归
+
+2026-12-03，Windows 11 ARM64 build 26300，Snapdragon Compute Platform，clang-cl 22.1.3 和 ARM64 OpenJDK 21.0.13。[ART 夹具指南](../../tests/windows-arm64/art/README.md)记录锁定的 Android 13 r84 输入、构建与对照命令。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| 公开输入与全新 Release 构建 | PASS | 核验 28 个源码归档、34 个 Darwin 补丁前的文件和 13 项 SDK 运行输入。Windows 补丁应用于新源码树。从空构建目录编译 216 个 ART 单元，链接无未解析符号。工具超时后在原构建目录继续 Ninja。确认全部 32 个 EXE 和 DLL 为 ARM64 PE。 |
+| CTest 与 E0 | PASS | 宿主测试 23/23。E0 创建与销毁 VM，完成 JNI 回调，退出码 0。GC 计数 0 → 1，对象从 `0x7004097f98` 移至 `0x700c001190`。验收记录中的五个已加载 DLL 的 SHA-256 与磁盘产物吻合。 |
+| 双后端 DEX 夹具 | PASS | `DexSemantics`、`DexRuntimeSemantics` 和 `DexJniSemantics` 在新构建的解释器与 DEX → JVM 上输出一致。ART 确认发生显式 SemiSpace 收集，并核对实际加载的 JNI 夹具哈希。 |
+| APK 试点与 macOS 回归 | NOT_RUN | 夹具结果尚未展示 APK 兼容性收益或 Framework 复用证据。实验覆盖独立 Windows PE JNI。 |
+
+本地 `build/art-study/rebuild-004/` 保留 `runtime/compile.json`、`host/Testing/Temporary/LastTest.log`、`link-replay/link.log`、`e0/run/receipt.json`、`arm64-sha256.json` 和 `comparison/`。产品 `check-requirements.ps1`、`build.ps1 -Component All` 和 `test.ps1 -Suite Host` 在显式指定 ARM64 JDK 后通过。本实验未复跑产品门禁 G1–G5。

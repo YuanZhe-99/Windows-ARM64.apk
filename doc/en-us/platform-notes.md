@@ -355,3 +355,16 @@ deferred frontend process manager; long-running T14 remains `NOT_RUN`.
 - DPI: the app's density is fixed when it starts. Moving its window to a display of another scale, or changing the scale while it runs, resizes the window to keep its size in points (`WM_DPICHANGED`) but the app keeps its first density: NOT_RUN, and not yet handled as Android's configuration change.
 - Input scope (`PLAN.md` §8.4): one pointer (the mouse; no multi-touch or pinch), the mapped keys plus any character through WM_CHAR / `--embed` text commits. An input method's composition is not shown in the field while it is built, only committed, as on macOS; its candidate window sits where Windows puts it. A real IME session was not run.
 - Verification scope: single physical Windows 11 ARM64 machine (`t14-30min-baseline.json`: 20 launches — cold 2657.6 ms, DEX 281 ms, warm p50 1850 ms / p95 2065.2 ms; 100 resize/minimize-restore cycles; 1800 s continuous endurance with post-warmup commit 356,640 → 359,476 KB, handles 361 → 359, threads 19 → 15 and clean exit 0). P8 host services (`HostServices` 4/4 PASS), WASAPI audio + live endpoint rebind (`Audio` 3/3 PASS), and hardware Direct3D 12 Skia AGSL/RenderEffect (`Agsl` `T15` 3/3 PASS, all 11 upstream pixel contracts) are verified on this machine. `VK_LAYER_KHRONOS_validation` (`NOT_RUN`), vendor native ARM64 Vulkan ICD (`BLOCKED` on 8cx Gen 3), macOS smoke (`NOT_RUN`) and second-machine replication remain open.
+
+## Standalone ART regression
+
+2026-12-03, Windows 11 ARM64 build 26300, Snapdragon Compute Platform, clang-cl 22.1.3 and ARM64 OpenJDK 21.0.13. The [ART fixture guide](../../tests/windows-arm64/art/README.md) records the pinned Android 13 r84 inputs and the build and comparison commands.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Public inputs and fresh Release build | PASS | Verified 28 source archives, 34 pre-Darwin files and 13 SDK runtime inputs. Applied the Windows patch in a new source tree. Built all 216 ART translation units from an empty build directory and linked with zero unresolved symbols. Resumed Ninja in that directory after the tool timeout. Verified all 32 resulting EXE and DLL files as ARM64 PE. |
+| CTest and E0 | PASS | 23/23 host tests. E0 created and destroyed the VM and exited 0, with JNI callbacks and GC count 0 → 1. An object moved from `0x7004097f98` to `0x700c001190`. The run receipt matches the SHA-256 of the five loaded DLLs. |
+| Paired DEX fixtures | PASS | `DexSemantics`, `DexRuntimeSemantics` and `DexJniSemantics` matched on the freshly built interpreter and DEX-to-JVM. ART confirmed an explicit SemiSpace collection and matched the loaded JNI fixture hash. |
+| APK pilot and macOS regression | NOT_RUN | The fixture results provide no APK compatibility benefit or evidence of Framework reuse. The study exercised standalone Windows PE JNI. |
+
+Local evidence under `build/art-study/rebuild-004/` includes `runtime/compile.json`, `host/Testing/Temporary/LastTest.log`, `link-replay/link.log`, `e0/run/receipt.json`, `arm64-sha256.json` and `comparison/`. Product `check-requirements.ps1`, `build.ps1 -Component All` and `test.ps1 -Suite Host` passed with the ARM64 JDK override. The G1–G5 product gates were not rerun for this study.

@@ -63,8 +63,9 @@ $rsp = Join-Path $Output 'link.rsp'
 $arguments | Set-Content -Encoding utf8 $rsp
 $messages = & lld-link "@$rsp" 2>&1
 $code = $LASTEXITCODE
-$messages | ForEach-Object ToString | Set-Content (Join-Path $Output 'link.log')
 $undefined = @($messages | ForEach-Object ToString | Where-Object {$_ -match 'undefined symbol:'})
-Write-Host "Link exit=$code compiledObjects=$($passed.Count + $replacementObjects.Count) missingSymbols=$($undefined.Count)"
+$summary = "Link exit=$code compiledObjects=$($passed.Count + $replacementObjects.Count) missingSymbols=$($undefined.Count)"
+@($summary) + @($messages | ForEach-Object ToString) | Set-Content (Join-Path $Output 'link.log')
+Write-Host $summary
 $undefined | Select-Object -First 10 | Write-Host
 exit $code

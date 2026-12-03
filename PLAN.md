@@ -469,7 +469,7 @@ W5 的 APK 试点为 `NOT_RUN`。独立 ART 用于 DEX 语义对照。重新评�
 3. 对相同 DEX 验证初始化失败后的行为、默认方法与反射、监视器与线程退出、移动 GC 下的 JNI 引用生命周期。
 4. 对观察到的差异记录最小复现与来源，并根据兼容性收益及 Framework 复用证据更新 W5 判定。
 
-三组对照夹具在现有二进制上通过，目标行为输出一致。初次用 `System.gc()` 触发的显式 GC 在 ART 中未出现，Android libcore 的 `System.gc()` 会记录待执行请求，并在已完成终结处理时才直接调用 `Runtime.gc()`。夹具改用 `Runtime.getRuntime().gc()` 后，ART 报告显式 SemiSpace 收集且 JNI 引用与数据检查通过。该差异来自引导类库的 GC 请求行为，当前夹具仍未提供 APK 兼容性收益或 Framework 复用证据。W5 继续为 `NOT_RUN`。
+2026-12-03 从新目录重建通过。216 个运行时单元编译成功，链接无未解析符号，宿主测试 23/23，E0 验证移动 GC 与 VM 销毁。三组对照夹具使用新产物复跑，目标行为输出一致。初次用 `System.gc()` 触发的显式 GC 在 ART 中未出现，Android libcore 的 `System.gc()` 会记录待执行请求，并在已完成终结处理时才直接调用 `Runtime.gc()`。夹具改用 `Runtime.getRuntime().gc()` 后，ART 报告显式 SemiSpace 收集且 JNI 引用与数据检查通过。该差异来自引导类库的 GC 请求行为，当前夹具仍未提供 APK 兼容性收益或 Framework 复用证据。W5 继续为 `NOT_RUN`。 [详细验收](doc/zh-cn/platform-notes.md#独立-art-回归)
 
 公开的适配补丁、构建脚本和回归夹具见 [ART 夹具指南](tests/windows-arm64/art/README.md)。原始实验计划、构建产物和验收记录保存在 Git 忽略的 `build/art-study/`。
 
