@@ -1,0 +1,8 @@
+framework.boot.link=PASS
+framework.resources.link=PASS
+framework.activity.link=PASS
+apk.manifest.activity=org.winapk.fixture.hello.MainActivity
+apk.activity.link=PASS
+apk.activity.construct=PASS
+apk.resources.package=org.winapk.fixture.hello
+apk.missing=FileNotFoundException

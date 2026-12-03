@@ -87,6 +87,27 @@ bool RunFixture(JNIEnv* env) {
     return !env->ExceptionCheck();
 }
 
+/// Registers the existing Win32 Framework bridge through its exported host entry point.
+bool RegisterHostBridge(JNIEnv* env) {
+    wchar_t path[32768]{};
+    const DWORD length = GetEnvironmentVariableW(L"WINART_HOST_BRIDGE", path, ARRAYSIZE(path));
+    if (!length) return true;
+    if (length >= ARRAYSIZE(path)) return false;
+    void* module = dlopen(Utf8(path).c_str(), RTLD_NOW);
+    if (!module) {
+        std::fprintf(stderr, "ART_WINDOWS_HOST_BRIDGE_LOAD_FAIL %s\n", dlerror());
+        return false;
+    }
+    using Register = jboolean (*)(JNIEnv*);
+    const auto bind = reinterpret_cast<Register>(dlsym(module, "winapk_bridge_register"));
+    if (!bind || bind(env) != JNI_TRUE) {
+        std::fputs("ART_WINDOWS_HOST_BRIDGE_REGISTER_FAIL\n", stderr);
+        return false;
+    }
+    std::puts("ART_WINDOWS_HOST_BRIDGE_REGISTER_OK");
+    return true;
+}
+
 /// Prints the absolute paths of mapped PE modules for the startup receipt.
 void ReportModules() {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
@@ -166,7 +187,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     auto* env = static_cast<JNIEnv*>(environment);
     std::puts("ART_WINDOWS_VM_CREATE_OK");
-    const bool passed = RunFixture(env);
+    const bool passed = RegisterHostBridge(env) && RunFixture(env);
     ReportModules();
     if (env->ExceptionCheck()) ReportJavaException(env);
     const jint destroyed = vm->DestroyJavaVM();

@@ -31,6 +31,9 @@ ARM64 ART 夹具使用锁定的 Android 13 r84 公开源码和 SDK 启动输入�
 并生成探针，与产品的 DEX → JVM 后端运行相同的 DEX 夹具。构建输入、命令及预期结果见
 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。
 
+`test_apk_framework.ps1` 使用转为 DEX 的现有 Mac.apk Framework 与 loader JAR 检查生成的
+`hello-java.apk`。它接入现有 Win32 桥，验证二进制清单入口查找、Activity 类构造与资源包解析。
+
 ### 本地后端包
 
 ```powershell

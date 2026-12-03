@@ -48,3 +48,17 @@ Pass a Windows ARM64 `winapk.exe` with its usual runtime files and the matching 
 `DexRuntimeSemantics` covers failed class initialization, inherited default dispatch, reflection, reentrant monitoring, wait/notify and worker exit. `DexJniSemantics` checks a promoted local reference, global and weak global references, and byte-array data across an explicit GC request. E0 independently asserts moving GC by comparing its object addresses and collection count. The JNI comparison uses a shared Windows PE fixture. The APK pilot requires a repeatable compatibility benefit and evidence that it can reuse the existing Framework.
 
 The JNI fixture calls `Runtime.getRuntime().gc()` and checks ART's explicit SemiSpace collection log. An earlier run using `System.gc()` returned without an explicit collection. Android 13 libcore schedules the request when finalization has not just run. All three fixture outputs matched after calling `Runtime.gc()` directly. [Android 13 libcore System.java](https://android.googlesource.com/platform/libcore/+/df86e79006af58910105b1ce8b07de65a7eaf931/ojluni/src/main/java/java/lang/System.java)
+
+## Real APK Framework probe
+
+Build the existing product `Java`, `Host`, `FrameworkRes` and `Fixtures` components. Use the actual framework and loader JARs and the generated `hello-java.apk` from that build. The probe DEX-converts those JARs, registers the existing Windows host bridge, reads the APK's binary manifest and resources, and instantiates the manifest's Activity through ART's own `PathClassLoader`. It also checks `FileNotFoundException` on a missing APK path containing spaces and Chinese characters.
+
+```powershell
+& "$recipe/test_apk_framework.ps1" -JdkRoot $jdk -D8 $d8 -RuntimeInputs $runtimeInputs `
+    -FrameworkJar "$product/lib/android-framework.jar" -LoaderJar "$product/lib/macapk-loader.jar" `
+    -Probe "$build/host/art_vm_probe.exe" -ArtDll "$build/bin/libart-link-probe.dll" `
+    -Apk $helloJavaApk -HostBridge "$product/bin/winapk-bridge.dll" `
+    -FrameworkResourceApk "$product/bin/tools/framework-res.apk" -Output $apkProbe
+```
+
+`-ProbeBoot` additionally calls `Boot.run` for startup diagnostics. The Activity construction and resource regression has distinct expected output and does not assert Activity lifecycle or frames.

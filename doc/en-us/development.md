@@ -39,6 +39,10 @@ build runs the host tests and E0, then produces a probe for running the same DEX
 product's DEX-to-JVM backend. Build inputs, commands and expected results are listed in the
 [ART fixture guide](../../tests/windows-arm64/art/README.md).
 
+`test_apk_framework.ps1` also checks the generated `hello-java.apk` against the actual
+Mac.apk framework and loader JARs converted to DEX. It uses the existing Win32 bridge and
+checks binary manifest discovery, Activity class construction and resource package parsing.
+
 ### Local backend package
 
 ```powershell

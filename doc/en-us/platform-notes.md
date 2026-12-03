@@ -368,3 +368,9 @@ deferred frontend process manager; long-running T14 remains `NOT_RUN`.
 | APK pilot and macOS regression | NOT_RUN | The fixture results provide no APK compatibility benefit or evidence of Framework reuse. The study exercised standalone Windows PE JNI. |
 
 Local evidence under `build/art-study/rebuild-004/` includes `runtime/compile.json`, `host/Testing/Temporary/LastTest.log`, `link-replay/link.log`, `e0/run/receipt.json`, `arm64-sha256.json` and `comparison/`. Product `check-requirements.ps1`, `build.ps1 -Component All` and `test.ps1 -Suite Host` passed with the ARM64 JDK override. The G1–G5 product gates were not rerun for this study.
+
+## ART APK Framework probe
+
+2026-12-03, same Windows ARM64 host. `test_apk_framework.ps1` passes with the product Framework and loader JARs converted to DEX and the source-owned `hello-java.apk`. ART registers `winapk-bridge.dll`, uses Mac.apk's binary Manifest and ARSC readers, and constructs the launch Activity through an ART `PathClassLoader` with the Framework as parent. It parses resources from a path containing spaces and Chinese characters and catches `FileNotFoundException` for a missing APK. E0 and all 23 ART host tests pass with the new r84 core library registrations.
+
+The original `Boot.run` reached the manifest and stopped at the JVM-specific `PathClassLoader(URL[], ClassLoader)` constructor. APK lifecycle, frames and embedding are still open. Android's boot libraries lack `java.awt.GraphicsEnvironment`; the existing Canvas uses Java2D. The probe and the bootstrap diagnostic are documented in the [ART fixture guide](../../tests/windows-arm64/art/README.md).

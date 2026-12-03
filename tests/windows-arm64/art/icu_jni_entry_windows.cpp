@@ -5,6 +5,7 @@
 #include <cstdio>
 
 extern "C" jint R84IcuJniOnLoad(JavaVM* vm, void* reserved);
+void register_java_lang_Character(JNIEnv* env);
 
 /// Initializes ICU data before the upstream Android JNI registrations run.
 extern "C" jint JNI_OnLoad(JavaVM* vm, void* reserved) {
@@ -23,5 +24,11 @@ extern "C" jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         std::fprintf(stderr, "ICU JNI data: %s\n", u_errorName(status));
         return JNI_ERR;
     }
-    return R84IcuJniOnLoad(vm, reserved);
+    const jint version = R84IcuJniOnLoad(vm, reserved);
+    if (version == JNI_ERR) return JNI_ERR;
+    void* raw = nullptr;
+    if (vm->GetEnv(&raw, version) != JNI_OK) return JNI_ERR;
+    auto* env = static_cast<JNIEnv*>(raw);
+    register_java_lang_Character(env);
+    return env->ExceptionCheck() ? JNI_ERR : version;
 }

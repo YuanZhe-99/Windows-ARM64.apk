@@ -201,6 +201,19 @@ jobject Stat(JNIEnv* env, jobject, jstring path) {
     return StatResult(env, entry);
 }
 
+/// Checks Android existence, read and write access modes through the wide CRT.
+jboolean Access(JNIEnv* env, jobject, jstring path, jint mode) {
+    if (!path || (mode & ~6)) { ThrowErrno(env, "access", 22); return JNI_FALSE; }
+    const jchar* chars = env->GetStringChars(path, nullptr);
+    if (!chars) return JNI_FALSE;
+    const std::wstring filename(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(path));
+    env->ReleaseStringChars(path, chars);
+    if (filename.find(L'\0') != filename.npos) { ThrowErrno(env, "access", 22); return JNI_FALSE; }
+    if (_waccess(filename.c_str(), mode) == 0) return JNI_TRUE;
+    ThrowErrno(env, "access", AndroidErrno(errno));
+    return JNI_FALSE;
+}
+
 /// Resolves an existing CRT descriptor's metadata.
 jobject Fstat(JNIEnv* env, jobject, jobject descriptor) {
     const int fd = jniGetFDFromFileDescriptor(env, descriptor);
@@ -295,6 +308,7 @@ void register_libcore_io_Linux(JNIEnv* env) {
         {"uname", "()Landroid/system/StructUtsname;", reinterpret_cast<void*>(Uname)},
         {"isatty", "(Ljava/io/FileDescriptor;)Z", reinterpret_cast<void*>(Isatty)},
         {"fsync", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(Fsync)},
+        {"access", "(Ljava/lang/String;I)Z", reinterpret_cast<void*>(Access)},
         {"stat", "(Ljava/lang/String;)Landroid/system/StructStat;", reinterpret_cast<void*>(Stat)},
         {"fstat", "(Ljava/io/FileDescriptor;)Landroid/system/StructStat;", reinterpret_cast<void*>(Fstat)},
         {"open", "(Ljava/lang/String;II)Ljava/io/FileDescriptor;", reinterpret_cast<void*>(Open)},

@@ -338,3 +338,9 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 | APK 试点与 macOS 回归 | NOT_RUN | 夹具结果尚未展示 APK 兼容性收益或 Framework 复用证据。实验覆盖独立 Windows PE JNI。 |
 
 本地 `build/art-study/rebuild-004/` 保留 `runtime/compile.json`、`host/Testing/Temporary/LastTest.log`、`link-replay/link.log`、`e0/run/receipt.json`、`arm64-sha256.json` 和 `comparison/`。产品 `check-requirements.ps1`、`build.ps1 -Component All` 和 `test.ps1 -Suite Host` 在显式指定 ARM64 JDK 后通过。本实验未复跑产品门禁 G1–G5。
+
+## ART APK Framework 探针
+
+2026-12-03，同一台 Windows ARM64 主机。`test_apk_framework.ps1` 使用转为 DEX 的产品 Framework 与 loader JAR，以及自有 `hello-java.apk`，验证通过。ART 注册 `winapk-bridge.dll`，复用 Mac.apk 的二进制 Manifest 和 ARSC 读取器，并通过以 Framework 为父加载器的 ART `PathClassLoader` 构造入口 Activity。资源读取覆盖含空格和中文的路径，缺失 APK 返回 `FileNotFoundException`。接入新的 r84 核心库注册后，E0 与 23 项 ART 宿主测试通过。
+
+原有 `Boot.run` 读到清单后，在 JVM 专用的 `PathClassLoader(URL[], ClassLoader)` 构造器处停止。APK 生命周期、帧与嵌入仍待验证。Android 启动类库缺少 `java.awt.GraphicsEnvironment`，当前 Canvas 使用 Java2D。探针与启动诊断见 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。

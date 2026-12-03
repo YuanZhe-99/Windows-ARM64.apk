@@ -7,6 +7,11 @@ param(
     [string] $Debugger,
     [string] $MainClass = 'E0Probe',
     [string] $FixtureArgument,
+    [string[]] $ClassPathFiles = @(),
+    [string] $FixtureApk,
+    [string] $HostBridge,
+    [string] $FrameworkResourceApk,
+    [switch] $ProbeBoot,
     [string] $FixtureDll,
     [string] $ExpectedOutput
 )
@@ -66,6 +71,21 @@ foreach ($directory in 'android-root', 'android-data') {
     New-Item -ItemType Directory -Path (Join-Path $Output $directory) | Out-Null
 }
 Copy-Item -LiteralPath $Dex -Destination (Join-Path $Output 'E0Probe.dex')
+$fixtureApkHash = $null
+if ($FixtureApk) {
+    Copy-Item -LiteralPath $FixtureApk -Destination (Join-Path $Output 'fixture.apk')
+    $fixtureApkHash = (Get-FileHash -LiteralPath (Join-Path $Output 'fixture.apk')).Hash.ToLowerInvariant()
+}
+$classPath = @('E0Probe.dex')
+$verifiedClassPath = [ordered]@{}
+foreach ($file in $ClassPathFiles) {
+    $source = (Resolve-Path -LiteralPath $file).ProviderPath
+    $name = 'fixture-classpath-{0:D2}.jar' -f $classPath.Count
+    $target = Join-Path $Output $name
+    Copy-Item -LiteralPath $source -Destination $target
+    $classPath += $name
+    $verifiedClassPath[$name] = (Get-FileHash -LiteralPath $target).Hash.ToLowerInvariant()
+}
 $start = [Diagnostics.ProcessStartInfo]::new($Probe)
 if ($Debugger) {
     $start.FileName = (Resolve-Path -LiteralPath $Debugger).ProviderPath
@@ -82,8 +102,18 @@ $start.Environment['ANDROID_DATA'] = Join-Path $Output 'android-data'
 [void]$start.Environment.Remove('WINART_FIXTURE_CLASS')
 [void]$start.Environment.Remove('WINART_FIXTURE_ARG')
 [void]$start.Environment.Remove('WINART_FIXTURE_DLL')
+[void]$start.Environment.Remove('WINART_HOST_BRIDGE')
 if ($MainClass -ne 'E0Probe') { $start.Environment['WINART_FIXTURE_CLASS'] = $MainClass }
 if ($FixtureArgument) { $start.Environment['WINART_FIXTURE_ARG'] = $FixtureArgument }
+if ($FrameworkResourceApk) {
+    $start.Environment['MACAPK_FW_RES_APK'] = (Resolve-Path -LiteralPath $FrameworkResourceApk).ProviderPath
+    $start.Environment['MACAPK_APK_PATH'] = (Resolve-Path -LiteralPath $FixtureArgument).ProviderPath
+}
+if ($HostBridge) {
+    $HostBridge = (Resolve-Path -LiteralPath $HostBridge).ProviderPath
+    Assert-Arm64Pe $HostBridge
+    $start.Environment['WINART_HOST_BRIDGE'] = $HostBridge
+}
 if ($FixtureDll) {
     $FixtureDll = (Resolve-Path -LiteralPath $FixtureDll).ProviderPath
     Assert-Arm64Pe $FixtureDll
@@ -92,10 +122,12 @@ if ($FixtureDll) {
 foreach ($module in 'art', 'i18n', 'tzdata') {
     $start.Environment["ANDROID_$($module.ToUpperInvariant())_ROOT"] = Join-Path $RuntimeInputs "apex/com.android.$module"
 }
+# Android's Java class loader splits this property on ':'. All entries are relative to the probe directory.
 $args = @($ArtDll, "-Xbootclasspath:$($boot -join ';')",
     '-Xnoimage-dex2oat', '-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xgc:SS', '-Xms16m', '-Xmx128m',
-    '-Xcheck:jni', '-Djava.library.path=.', '-Djava.class.path=E0Probe.dex')
+    '-Xcheck:jni', '-Djava.library.path=.', "-Djava.class.path=$($classPath -join ':')")
 if ($MainClass -eq 'DexJniSemantics') { $args += '-XX:AlwaysLogExplicitGcs:true' }
+if ($ProbeBoot) { $args += '-Dwinart.probe.boot=true' }
 foreach ($arg in $args) { $start.ArgumentList.Add($arg) }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $process = [Diagnostics.Process]::Start($start)
@@ -149,6 +181,8 @@ $passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outTe
     elapsedMilliseconds = $watch.ElapsedMilliseconds
     peakWorkingSetBytes = $peakWorkingSet
     dexSha256 = $dexHash; artSha256 = (Get-FileHash -LiteralPath $ArtDll).Hash.ToLowerInvariant(); inputs = $verified
+    classPathInputs = $verifiedClassPath
+    fixtureApkSha256 = $fixtureApkHash
     loadedFixtureSha256 = $loadedFixtureHash
     loadedRuntimeModules = $modules
 } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Output 'receipt.json')

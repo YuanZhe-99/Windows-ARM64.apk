@@ -471,6 +471,17 @@ W5 的 APK 试点为 `NOT_RUN`。独立 ART 用于 DEX 语义对照。重新评�
 
 2026-12-03 从新目录重建通过。216 个运行时单元编译成功，链接无未解析符号，宿主测试 23/23，E0 验证移动 GC 与 VM 销毁。三组对照夹具使用新产物复跑，目标行为输出一致。初次用 `System.gc()` 触发的显式 GC 在 ART 中未出现，Android libcore 的 `System.gc()` 会记录待执行请求，并在已完成终结处理时才直接调用 `Runtime.gc()`。夹具改用 `Runtime.getRuntime().gc()` 后，ART 报告显式 SemiSpace 收集且 JNI 引用与数据检查通过。该差异来自引导类库的 GC 请求行为，当前夹具仍未提供 APK 兼容性收益或 Framework 复用证据。W5 继续为 `NOT_RUN`。 [详细验收](doc/zh-cn/platform-notes.md#独立-art-回归)
 
+### ART APK 后端试点
+
+2026-12-03 确认启动技术试点，用真实 APK 检验 Framework 复用。现阶段保留已完成的独立回归作为基线。
+
+1. 用自有 `hello-java.apk` 核对应用入口、框架类、APK 资源和宿主依赖。先验证 Activity 生命周期与资源读取，再扩展到实际呈现。
+2. 同一 APK 通过 Win32 独立窗口与 `--embed` 契约的帧、输入、调整尺寸、返回、关闭和进程回收检查。
+3. 通过单独夹具验证 ART 后端声明的客体 ELF/JNI、GLES 与 Vulkan 能力。记录实际加载的宿主库、驱动及显式失败行为。
+4. 交付本机已验证的 ARM64 构建、后端参数、能力报告、协议和失败样例。G5 独立设备复现与发布门禁暂缓。
+
+试点已在原生 ART 中注册现有 Win32 JNI 桥，通过 `hello-java.apk` 的二进制 Manifest、资源表、Activity 类加载和构造。APK 通过 ART 自带的 `PathClassLoader` 加载，包含空格和中文的资源路径及缺失文件响应已验收。后续仍需真实生命周期和窗口帧。已确认 `java.awt.GraphicsEnvironment` 缺失，窗口阶段需为现有 Framework 的绘制调用补齐平台实现。
+
 公开的适配补丁、构建脚本和回归夹具见 [ART 夹具指南](tests/windows-arm64/art/README.md)。原始实验计划、构建产物和验收记录保存在 Git 忽略的 `build/art-study/`。
 
 ## 21. 双后端 GPU 扩展
