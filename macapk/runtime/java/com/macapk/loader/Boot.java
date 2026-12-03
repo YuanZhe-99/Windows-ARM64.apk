@@ -1483,6 +1483,7 @@ public final class Boot {
         //      runTolerant pattern in ActivityHost).
         ClassLoader appCl;
         try {
+            final boolean artBootstrap = Boolean.getBoolean("winapk.art.bootstrap");
             // v1.0.97: extract META-INF/services/* from the original
             // APK into <app_dir>/services_root so ServiceLoader-based
             // wiring works. dex2jar drops these entries (DEX has no
@@ -1506,7 +1507,9 @@ public final class Boot {
             URL[] urls = urlList.toArray(new URL[0]);
             String stubLibrary = locateStubLibrary();
             File   translator  = locateTranslatorBinary();
-            appCl = new AppClassLoader(urls, Boot.class.getClassLoader(),
+            // ART receives a staged relative APK path and reads its DEX and resources directly.
+            appCl = artBootstrap ? new dalvik.system.PathClassLoader(appJar, Boot.class.getClassLoader())
+                    : new AppClassLoader(urls, Boot.class.getClassLoader(),
                                         stubLibrary, new File(appDir),
                                         translator, apkPath);
             Thread.currentThread().setContextClassLoader(appCl);
@@ -1528,8 +1531,10 @@ public final class Boot {
             // up front and installs it in ClassLoaderDataGraph, so the native
             // thread's later FindClass finds the existing CLD and never enters
             // create_unnamed_module. Generic; no per-APK code.
-            forceClassLoaderDataInit(appCl);
-            forceClassLoaderDataInit(ClassLoader.getSystemClassLoader());
+            if (!artBootstrap) {
+                forceClassLoaderDataInit(appCl);
+                forceClassLoaderDataInit(ClassLoader.getSystemClassLoader());
+            }
         } catch (Throwable t) {
             NativeLog.e(TAG, "ClassLoader construction failed: " + t);
             return;

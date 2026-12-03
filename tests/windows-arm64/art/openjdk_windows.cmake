@@ -21,6 +21,7 @@ foreach(name ZipFile.c zip_util.c zip_util.h Inflater.c)
   file(CONFIGURE OUTPUT "${zip_overlay}/${name}" CONTENT "${zip_source}" @ONLY)
 endforeach()
 add_library(art_openjdk SHARED openjdk_entry_windows.cpp openjdk_paths_windows.cpp openjdk_filesystem_windows.cpp
+  openjdk_nio_windows.cpp
   "${ojluni}/System.c" "${ojluni}/Runtime.c" "${ojluni}/Float.c" "${ojluni}/Double.c" "${ojluni}/Math.c"
   "${ojluni}/FileDescriptor_md.c" "${ojluni}/Adler32.c" "${ojluni}/CRC32.c"
   "${zip_overlay}/ZipFile.c" "${zip_overlay}/zip_util.c" "${zip_overlay}/Inflater.c"

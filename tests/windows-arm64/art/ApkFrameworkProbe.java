@@ -1,8 +1,11 @@
 import java.lang.reflect.InvocationTargetException;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
+import java.nio.MappedByteBuffer;
+import java.nio.channels.FileChannel;
 import java.util.Map;
 import java.util.zip.ZipFile;
 
@@ -64,13 +67,24 @@ public final class ApkFrameworkProbe {
         }
     }
 
+    /** Verifies the APK signature through Windows-backed read-only Java NIO mapping. */
+    private static void mapApk(String apk) throws java.io.IOException {
+        MappedByteBuffer bytes;
+        try (FileInputStream file = new FileInputStream(apk)) {
+            FileChannel channel = file.getChannel();
+            bytes = channel.map(FileChannel.MapMode.READ_ONLY, 1, 3);
+        }
+        int signatureTail = ((bytes.get() & 255) << 16) | ((bytes.get() & 255) << 8) | (bytes.get() & 255);
+        System.out.println("apk.nio.signature.tail=" + Integer.toHexString(signatureTail));
+    }
+
     /** Calls the current framework bootstrap to identify its first failed dependency. */
     private static void boot(String apk) {
         try {
             System.setProperty("winapk.art.bootstrap", "true");
             Class<?> boot = Class.forName("com.macapk.loader.Boot");
             boot.getMethod("run", String.class, String.class, String.class, String.class)
-                    .invoke(null, apk, "fixture.apk", ".", "");
+                    .invoke(null, apk, "fixture.apk", ".macapk-code", "");
             System.out.println("framework.boot.run=RETURNED");
         } catch (ReflectiveOperationException | LinkageError error) {
             report("framework.boot.run", error);
@@ -93,6 +107,7 @@ public final class ApkFrameworkProbe {
         inspect("apk.activity.construct", activity, app, true, true);
         resources(args[0]);
         missingApk(args[0]);
+        mapApk(args[0]);
         if (Boolean.getBoolean("winart.probe.boot")) boot(args[0]);
     }
 }

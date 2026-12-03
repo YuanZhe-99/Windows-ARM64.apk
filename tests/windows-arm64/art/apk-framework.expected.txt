@@ -6,3 +6,4 @@ apk.activity.link=PASS
 apk.activity.construct=PASS
 apk.resources.package=org.winapk.fixture.hello
 apk.missing=FileNotFoundException
+apk.nio.signature.tail=4b0304

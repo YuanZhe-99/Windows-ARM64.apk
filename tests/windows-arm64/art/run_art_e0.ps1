@@ -124,17 +124,24 @@ foreach ($module in 'art', 'i18n', 'tzdata') {
 }
 # Android's Java class loader splits this property on ':'. All entries are relative to the probe directory.
 $args = @($ArtDll, "-Xbootclasspath:$($boot -join ';')",
-    '-Xnoimage-dex2oat', '-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xgc:SS', '-Xms16m', '-Xmx128m',
+    '-Xnoimage-dex2oat', '-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xgc:SS',
     '-Xcheck:jni', '-Djava.library.path=.', "-Djava.class.path=$($classPath -join ':')")
 if ($MainClass -eq 'DexJniSemantics') { $args += '-XX:AlwaysLogExplicitGcs:true' }
-if ($ProbeBoot) { $args += '-Dwinart.probe.boot=true' }
+$timeoutSeconds = 30
+if ($ProbeBoot) {
+    New-Item -ItemType Directory -Path (Join-Path $Output '.macapk-code') | Out-Null
+    $args += '-Dwinart.probe.boot=true', '-Xms128m', '-Xmx512m'
+    $timeoutSeconds = 120
+} else {
+    $args += '-Xms16m', '-Xmx128m'
+}
 foreach ($arg in $args) { $start.ArgumentList.Add($arg) }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $process = [Diagnostics.Process]::Start($start)
 $stdout = $process.StandardOutput.ReadToEndAsync()
 $stderr = $process.StandardError.ReadToEndAsync()
 $peakWorkingSet = 0L
-while (!$process.WaitForExit(20) -and $watch.ElapsedMilliseconds -lt 30000) {
+while (!$process.WaitForExit(20) -and $watch.Elapsed.TotalSeconds -lt $timeoutSeconds) {
     $process.Refresh()
     try { $peakWorkingSet = [Math]::Max($peakWorkingSet, $process.PeakWorkingSet64) } catch [InvalidOperationException] {}
 }

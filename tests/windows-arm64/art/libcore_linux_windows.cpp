@@ -9,10 +9,16 @@
 #include <sys/stat.h>
 #include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 
 namespace {
+std::mutex descriptor_owner_mutex;
+std::unordered_map<int, jlong> descriptor_owners;
+
 /// Translates CRT errors used by the supported descriptor operations into Android errno values.
 int AndroidErrno(int value) {
     switch (value) {
@@ -214,6 +220,17 @@ jboolean Access(JNIEnv* env, jobject, jstring path, jint mode) {
     return JNI_FALSE;
 }
 
+/// Formats a supported Android errno with the corresponding Windows CRT message.
+jstring Strerror(JNIEnv* env, jobject, jint error) {
+    for (const int code : {EINTR, EIO, EBADF, ENOMEM, EACCES, EEXIST, EINVAL, EMFILE, ENOSPC, EPIPE, ENOENT}) {
+        if (AndroidErrno(code) != error) continue;
+        char text[160]{};
+        if (strerror_s(text, ARRAYSIZE(text), code) == 0) return env->NewStringUTF(text);
+    }
+    const auto message = "Unknown error " + std::to_string(error);
+    return env->NewStringUTF(message.c_str());
+}
+
 /// Resolves an existing CRT descriptor's metadata.
 jobject Fstat(JNIEnv* env, jobject, jobject descriptor) {
     const int fd = jniGetFDFromFileDescriptor(env, descriptor);
@@ -255,8 +272,40 @@ void Close(JNIEnv* env, jobject, jobject descriptor) {
     const int fd = jniGetFDFromFileDescriptor(env, descriptor);
     if (env->ExceptionCheck()) return;
     if (fd < 0) { ThrowErrno(env, "close", 9); return; }
+    jclass type = env->GetObjectClass(descriptor);
+    if (!type) return;
+    const jmethodID owner = env->GetMethodID(type, "getOwnerId$", "()J");
+    if (!owner) return;
+    const jlong expected = env->CallLongMethod(descriptor, owner);
+    if (env->ExceptionCheck()) return;
+    bool matched;
+    {
+        const std::lock_guard lock(descriptor_owner_mutex);
+        const auto tracked = descriptor_owners.find(fd);
+        matched = (tracked == descriptor_owners.end() ? 0 : tracked->second) == expected;
+        if (matched && tracked != descriptor_owners.end()) descriptor_owners.erase(tracked);
+    }
+    if (!matched) { ThrowErrno(env, "close", 22); return; }
     jniSetFileDescriptorOfFD(env, descriptor, -1);
     if (_close(fd)) ThrowErrno(env, "close", AndroidErrno(errno));
+}
+
+/// Exchanges a descriptor owner only if the recorded tag matches the caller's expected tag.
+void ExchangeDescriptorOwner(JNIEnv* env, jobject, jobject descriptor, jlong expected, jlong replacement) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return;
+    if (fd < 0) { ThrowErrno(env, "android_fdsan_exchange_owner_tag", 9); return; }
+    bool matched;
+    {
+        const std::lock_guard lock(descriptor_owner_mutex);
+        const auto tracked = descriptor_owners.find(fd);
+        matched = (tracked == descriptor_owners.end() ? 0 : tracked->second) == expected;
+        if (matched) {
+            if (replacement) descriptor_owners.insert_or_assign(fd, replacement);
+            else if (tracked != descriptor_owners.end()) descriptor_owners.erase(tracked);
+        }
+    }
+    if (!matched) ThrowErrno(env, "android_fdsan_exchange_owner_tag", 22);
 }
 
 /// Transfers bytes through a CRT descriptor, checking the Java array span first.
@@ -309,10 +358,12 @@ void register_libcore_io_Linux(JNIEnv* env) {
         {"isatty", "(Ljava/io/FileDescriptor;)Z", reinterpret_cast<void*>(Isatty)},
         {"fsync", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(Fsync)},
         {"access", "(Ljava/lang/String;I)Z", reinterpret_cast<void*>(Access)},
+        {"strerror", "(I)Ljava/lang/String;", reinterpret_cast<void*>(Strerror)},
         {"stat", "(Ljava/lang/String;)Landroid/system/StructStat;", reinterpret_cast<void*>(Stat)},
         {"fstat", "(Ljava/io/FileDescriptor;)Landroid/system/StructStat;", reinterpret_cast<void*>(Fstat)},
         {"open", "(Ljava/lang/String;II)Ljava/io/FileDescriptor;", reinterpret_cast<void*>(Open)},
         {"close", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(Close)},
+        {"android_fdsan_exchange_owner_tag", "(Ljava/io/FileDescriptor;JJ)V", reinterpret_cast<void*>(ExchangeDescriptorOwner)},
         {"readBytes", "(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I", reinterpret_cast<void*>(TransferBytes<false>)},
         {"writeBytes", "(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I", reinterpret_cast<void*>(TransferBytes<true>)},
     };
