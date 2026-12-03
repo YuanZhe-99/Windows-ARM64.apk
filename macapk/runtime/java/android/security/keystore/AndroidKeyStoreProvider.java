@@ -42,7 +42,7 @@ public class AndroidKeyStoreProvider extends Provider {
     private static final String PROVIDER_NAME = "AndroidKeyStore";
 
     public AndroidKeyStoreProvider() {
-        super(PROVIDER_NAME, "1.0", "Android KeyStore security provider");
+        super(PROVIDER_NAME, 1.0, "Android KeyStore security provider");
         put("Cipher.AES", "android.security.keystore.AndroidKeyStoreAesCipherSpi");
         put("Cipher.AES SupportedKeyClasses", "android.security.keystore.AndroidKeyStoreAesKey");
         put("Cipher.AES SupportedModes", "GCM|CBC|CTR|ECB");

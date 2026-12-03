@@ -346,3 +346,7 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 原有 `Boot.run` 读到清单后，在 JVM 专用的 `PathClassLoader(URL[], ClassLoader)` 构造器处停止。ART 启动分支直接使用 APK 路径并已进入 Framework 资源初始化。Windows 只读 NIO 映射探针关闭通道后，仍可在非对齐偏移读出 APK 签名。Framework 和应用中依赖 `java.nio.file` 的路径仍需受支持的文件系统提供者。Android 启动类库缺少 `java.awt.GraphicsEnvironment`，当前 Canvas 使用 Java2D。APK 生命周期、帧与嵌入仍待验证。探针与启动诊断见 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。
 
 Windows ARM64 `libjavacrypto.dll` 使用锁定的 Conscrypt 与 BoringSSL 源码构建。`test_apk_framework.ps1` 通过 ART 加载相邻 DLL，并用 `AndroidOpenSSL` 提供者核对 `abc` 的精确 SHA-256 摘要。同一构建通过 E0 的 VM 创建、移动 GC 和销毁检查。该探针覆盖摘要初始化与计算，TLS 和 Android Keystore 行为需独立验证。
+
+接入 Conscrypt 后，首次 APK 运行进入 `AndroidKeyStoreProvider.install()`。改用双方支持的数值版 `java.security.Provider` 构造器并保留 ART 自带的 AndroidOpenSSL 提供者后，真实 `hello-java.apk` 进入 `MainActivity.onCreate`。Windows 窗口回调改用 JNI 1.6 后，观察到的空 `JNIEnv` 崩溃消失，探针进入 `onResume`。Framework 在 `onCreate` 抛错后继续，因此 T03 生命周期和呈现验收仍待完成。日志记录缺失 `java.awt.Font`、SQLite 数据目录失败与 `java.nio.file` 默认提供者初始化错误。早期启动失败还触发过 ART 线程退出断言。
+
+自有 `hello-art-lifecycle.apk` 在实际 `Boot.run` 和 Win32 桥上单独通过资源与生命周期断言。APK 读取自身编译的字符串，同一个 Activity 依次记录 `lifecycle=onCreate-return` 和 `lifecycle=onResume`。内容由 Framework 创建默认窗口装饰。诊断探针在 120 秒后结束仍打开的进程，本次只验收资源和生命周期。

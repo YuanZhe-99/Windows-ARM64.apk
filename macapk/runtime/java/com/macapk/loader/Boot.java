@@ -888,6 +888,7 @@ public final class Boot {
     }
 
     public static void run(String apkPath, String appJar, String appDir, String manifestPath) {
+        final boolean artBootstrap = Boolean.getBoolean("winapk.art.bootstrap");
         bootClock("Boot.run entered");
         prefetchFrameworkResources();
         // MACAPK_BOOTSPEED_OVERLAP defers the AWT init to the resource-index
@@ -1483,7 +1484,6 @@ public final class Boot {
         //      runTolerant pattern in ActivityHost).
         ClassLoader appCl;
         try {
-            final boolean artBootstrap = Boolean.getBoolean("winapk.art.bootstrap");
             // v1.0.97: extract META-INF/services/* from the original
             // APK into <app_dir>/services_root so ServiceLoader-based
             // wiring works. dex2jar drops these entries (DEX has no
@@ -2018,11 +2018,13 @@ public final class Boot {
         // succeed. We intentionally do NOT ship org.conscrypt.* classes, so
         // OkHttp's class-presence probe still fails and it keeps its working
         // JDK TLS path -- see MacApkConscryptProvider for the rationale.
-        android.security.MacApkConscryptProvider.install();
-        NativeLog.i(TAG, "Conscrypt provider alias installed");
-        // The default TrustManagerFactory answers a bundled Conscrypt's TLS 1.3
-        // authType "GENERIC" the way Android's does (MacApkTrustProvider).
-        android.security.MacApkTrustProvider.install();
+        if (!artBootstrap) {
+            android.security.MacApkConscryptProvider.install();
+            NativeLog.i(TAG, "Conscrypt provider alias installed");
+            // The default TrustManagerFactory answers a bundled Conscrypt's TLS 1.3
+            // authType "GENERIC" the way Android's does (MacApkTrustProvider).
+            android.security.MacApkTrustProvider.install();
+        }
 
         // Real Android's HttpsURLConnection.getDefaultHostnameVerifier() returns
         // com.android.okhttp.internal.tls.OkHostnameVerifier.INSTANCE, which does

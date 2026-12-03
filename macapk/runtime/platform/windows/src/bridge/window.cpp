@@ -126,10 +126,10 @@ void PublishWindowSurface(Window* w) {
     PublishSurface(w->hwnd, v->holderSurface, v->surfaceReleased, rc.right, rc.bottom);
 }
 
-/// Returns the JNIEnv of the calling thread, attaching it to the VM when it is not.
+/// Returns the JNIEnv of the calling thread through the JNI version shared by HotSpot and ART.
 JNIEnv* Env() {
     JNIEnv* env = nullptr;
-    if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_21) == JNI_EDETACHED)
+    if (g_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_EDETACHED)
         g_vm->AttachCurrentThread(reinterpret_cast<void**>(&env), nullptr);
     return env;
 }
