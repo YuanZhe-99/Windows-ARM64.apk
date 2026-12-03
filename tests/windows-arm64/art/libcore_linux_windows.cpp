@@ -1,0 +1,314 @@
+#include <nativehelper/JNIHelp.h>
+#include <nativehelper/JNIPlatformHelp.h>
+
+#include <windows.h>
+#include <Lmcons.h>
+#include <io.h>
+#include <fcntl.h>
+#include <share.h>
+#include <sys/stat.h>
+#include <cerrno>
+#include <cstdlib>
+#include <memory>
+#include <string>
+
+namespace {
+/// Translates CRT errors used by the supported descriptor operations into Android errno values.
+int AndroidErrno(int value) {
+    switch (value) {
+        case EACCES: return 13;
+        case EBADF: return 9;
+        case EEXIST: return 17;
+        case EINVAL: return 22;
+        case EINTR: return 4;
+        case EMFILE: return 24;
+        case ENOENT: return 2;
+        case ENOMEM: return 12;
+        case ENOSPC: return 28;
+        case EPIPE: return 32;
+        default: return 5;
+    }
+}
+
+/// Throws Android's normal checked errno exception for an unsuccessful host operation.
+void ThrowErrno(JNIEnv* env, const char* operation, int error) {
+    if (env->ExceptionCheck()) return;
+    jclass type = env->FindClass("android/system/ErrnoException");
+    if (!type) return;
+    jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;I)V");
+    if (!constructor) return;
+    jstring name = env->NewStringUTF(operation);
+    if (!name) return;
+    auto object = static_cast<jthrowable>(env->NewObject(type, constructor, name, error));
+    if (object) env->Throw(object);
+}
+
+/// Reads the current process's environment with Java UTF-16 semantics.
+jstring Getenv(JNIEnv* env, jobject, jstring name) {
+    if (!name) return nullptr;
+    const jchar* chars = env->GetStringChars(name, nullptr);
+    if (!chars) return nullptr;
+    std::wstring key(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(name));
+    env->ReleaseStringChars(name, chars);
+    if (key.find(L'\0') != key.npos) return nullptr;
+    wchar_t* data = nullptr;
+    size_t length = 0;
+    if (_wdupenv_s(&data, &length, key.c_str()) != 0 || !data) return nullptr;
+    std::unique_ptr<wchar_t, decltype(&free)> owner(data, free);
+    return env->NewString(reinterpret_cast<const jchar*>(data), static_cast<jsize>(length - 1));
+}
+
+/// Returns the runtime's Windows process identifier.
+jint Getpid(JNIEnv*, jobject) { return static_cast<jint>(GetCurrentProcessId()); }
+
+/// Returns the runtime's Windows thread identifier.
+jint Gettid(JNIEnv*, jobject) { return static_cast<jint>(GetCurrentThreadId()); }
+
+/// Resolves supported Android sysconf selectors to their live Windows values.
+jlong Sysconf(JNIEnv* env, jobject, jint name) {
+    switch (name) {
+        case 96:  // Bionic _SC_NPROCESSORS_CONF
+            return GetMaximumProcessorCount(ALL_PROCESSOR_GROUPS);
+        case 97:  // Bionic _SC_NPROCESSORS_ONLN
+            return GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        case 39:  // Bionic _SC_PAGESIZE
+        case 40: {  // Bionic _SC_PAGE_SIZE
+            SYSTEM_INFO info{};
+            GetNativeSystemInfo(&info);
+            return info.dwPageSize;
+        }
+        case 98: {  // Bionic _SC_PHYS_PAGES
+            MEMORYSTATUSEX memory{};
+            memory.dwLength = sizeof(memory);
+            SYSTEM_INFO info{};
+            GetNativeSystemInfo(&info);
+            if (GlobalMemoryStatusEx(&memory)) return static_cast<jlong>(memory.ullTotalPhys / info.dwPageSize);
+            ThrowErrno(env, "sysconf", 5);
+            return -1;
+        }
+        default:
+            ThrowErrno(env, "sysconf", 22);
+            return -1;
+    }
+}
+
+/// Identifies the current user by its Windows token's final SID component.
+jint Getuid(JNIEnv* env, jobject) {
+    HANDLE token{};
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { ThrowErrno(env, "getuid", 13); return -1; }
+    alignas(TOKEN_USER) unsigned char storage[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE]{};
+    DWORD needed{};
+    const BOOL ok = GetTokenInformation(token, TokenUser, storage, sizeof(storage), &needed);
+    CloseHandle(token);
+    if (!ok) { ThrowErrno(env, "getuid", 13); return -1; }
+    PSID sid = reinterpret_cast<TOKEN_USER*>(storage)->User.Sid;
+    const BYTE count = *GetSidSubAuthorityCount(sid);
+    if (!count) { ThrowErrno(env, "getuid", 13); return -1; }
+    return static_cast<jint>(*GetSidSubAuthority(sid, count - 1));
+}
+
+/// Resolves the current Windows user to libcore's passwd record.
+jobject Getpwuid(JNIEnv* env, jobject self, jint id) {
+    const jint current = Getuid(env, self);
+    if (env->ExceptionCheck()) return nullptr;
+    wchar_t name[UNLEN + 1]{};
+    DWORD length = ARRAYSIZE(name);
+    if (id != current || !GetUserNameW(name, &length)) { ThrowErrno(env, "getpwuid", 2); return nullptr; }
+    jclass type = env->FindClass("android/system/StructPasswd");
+    if (!type) return nullptr;
+    jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V");
+    if (!constructor) return nullptr;
+    jstring user = env->NewString(reinterpret_cast<const jchar*>(name), static_cast<jsize>(length - 1));
+    if (!user) return nullptr;
+    jstring home_key = env->NewStringUTF("USERPROFILE");
+    if (!home_key) return nullptr;
+    jstring home = Getenv(env, self, home_key);
+    if (env->ExceptionCheck()) return nullptr;
+    return env->NewObject(type, constructor, user, id, -1, home, nullptr);
+}
+
+/// Describes the native OS and processor in libcore's uname record.
+jobject Uname(JNIEnv* env, jobject) {
+    using VersionFn = LONG (WINAPI*)(OSVERSIONINFOW*);
+    auto query = reinterpret_cast<VersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+    OSVERSIONINFOW version{};
+    version.dwOSVersionInfoSize = sizeof(version);
+    if (!query || query(&version) != 0) { ThrowErrno(env, "uname", 5); return nullptr; }
+    wchar_t node[MAX_COMPUTERNAME_LENGTH + 1]{};
+    DWORD length = ARRAYSIZE(node);
+    if (!GetComputerNameW(node, &length)) { ThrowErrno(env, "uname", 5); return nullptr; }
+    jclass type = env->FindClass("android/system/StructUtsname");
+    if (!type) return nullptr;
+    jmethodID constructor = env->GetMethodID(type, "<init>",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (!constructor) return nullptr;
+    const std::string release = std::to_string(version.dwMajorVersion) + "." + std::to_string(version.dwMinorVersion);
+    const std::string build = std::to_string(version.dwBuildNumber);
+    jstring system = env->NewStringUTF("Windows");
+    if (!system) return nullptr;
+    jstring host = env->NewString(reinterpret_cast<const jchar*>(node), length);
+    if (!host) return nullptr;
+    jstring java_release = env->NewStringUTF(release.c_str());
+    if (!java_release) return nullptr;
+    jstring java_build = env->NewStringUTF(build.c_str());
+    if (!java_build) return nullptr;
+    jstring machine = env->NewStringUTF("aarch64");
+    if (!machine) return nullptr;
+    return env->NewObject(type, constructor, system, host, java_release, java_build, machine);
+}
+
+/// Checks whether a Java descriptor currently points to a Windows console.
+jboolean Isatty(JNIEnv* env, jobject, jobject descriptor) {
+    return _isatty(jniGetFDFromFileDescriptor(env, descriptor)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Flushes the file descriptor through the Windows CRT.
+void Fsync(JNIEnv* env, jobject, jobject descriptor) {
+    if (_commit(jniGetFDFromFileDescriptor(env, descriptor)) < 0) ThrowErrno(env, "fsync", AndroidErrno(errno));
+}
+
+/// Converts CRT file metadata to Android's StructStat representation.
+jobject StatResult(JNIEnv* env, const struct _stat64& entry) {
+    jclass type = env->FindClass("android/system/StructStat");
+    if (!type) return nullptr;
+    jmethodID constructor = env->GetMethodID(type, "<init>", "(JJIJIIJJJJJJJ)V");
+    if (!constructor) return nullptr;
+    jvalue fields[13]{};
+    fields[0].j = entry.st_dev;
+    fields[1].j = entry.st_ino;
+    fields[2].i = entry.st_mode;
+    fields[3].j = entry.st_nlink;
+    fields[4].i = entry.st_uid;
+    fields[5].i = entry.st_gid;
+    fields[6].j = entry.st_rdev;
+    fields[7].j = entry.st_size;
+    fields[8].j = entry.st_atime;
+    fields[9].j = entry.st_mtime;
+    fields[10].j = entry.st_ctime;
+    return env->NewObjectA(type, constructor, fields);
+}
+
+/// Resolves a Java path via the wide Windows CRT stat function.
+jobject Stat(JNIEnv* env, jobject, jstring path) {
+    if (!path) { ThrowErrno(env, "stat", 22); return nullptr; }
+    const jchar* chars = env->GetStringChars(path, nullptr);
+    if (!chars) return nullptr;
+    std::wstring filename(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(path));
+    env->ReleaseStringChars(path, chars);
+    if (filename.find(L'\0') != filename.npos) { ThrowErrno(env, "stat", 22); return nullptr; }
+    struct _stat64 entry{};
+    if (_wstat64(filename.c_str(), &entry)) { ThrowErrno(env, "stat", AndroidErrno(errno)); return nullptr; }
+    return StatResult(env, entry);
+}
+
+/// Resolves an existing CRT descriptor's metadata.
+jobject Fstat(JNIEnv* env, jobject, jobject descriptor) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return nullptr;
+    struct _stat64 entry{};
+    if (fd < 0) { ThrowErrno(env, "fstat", 9); return nullptr; }
+    if (_fstat64(fd, &entry)) { ThrowErrno(env, "fstat", AndroidErrno(errno)); return nullptr; }
+    return StatResult(env, entry);
+}
+
+/// Opens a Windows CRT file using the supported Android file flags.
+jobject Open(JNIEnv* env, jobject, jstring path, jint flags, jint mode) {
+    if (!path) { ThrowErrno(env, "open", 22); return nullptr; }
+    const jchar* chars = env->GetStringChars(path, nullptr);
+    if (!chars) return nullptr;
+    const std::wstring filename(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(path));
+    env->ReleaseStringChars(path, chars);
+    constexpr int accepted = 3 | 64 | 128 | 512 | 1024 | 524288;
+    if ((flags & ~accepted) || (flags & 3) == 3 || filename.find(L'\0') != filename.npos) {
+        ThrowErrno(env, "open", 22);
+        return nullptr;
+    }
+    int options = _O_BINARY | _O_NOINHERIT | (flags & 3);
+    if (flags & 64) options |= _O_CREAT;
+    if (flags & 128) options |= _O_EXCL;
+    if (flags & 512) options |= _O_TRUNC;
+    if (flags & 1024) options |= _O_APPEND;
+    int fd = -1;
+    const int status = _wsopen_s(&fd, filename.c_str(), options, _SH_DENYNO,
+                                  _S_IREAD | ((mode & 0222) ? _S_IWRITE : 0));
+    if (status) { ThrowErrno(env, "open", AndroidErrno(status)); return nullptr; }
+    jobject descriptor = jniCreateFileDescriptor(env, fd);
+    if (!descriptor) _close(fd);
+    return descriptor;
+}
+
+/// Releases the Windows CRT file descriptor and invalidates its Java wrapper.
+void Close(JNIEnv* env, jobject, jobject descriptor) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return;
+    if (fd < 0) { ThrowErrno(env, "close", 9); return; }
+    jniSetFileDescriptorOfFD(env, descriptor, -1);
+    if (_close(fd)) ThrowErrno(env, "close", AndroidErrno(errno));
+}
+
+/// Transfers bytes through a CRT descriptor, checking the Java array span first.
+template<bool write>
+jint TransferBytes(JNIEnv* env, jobject, jobject descriptor, jobject storage, jint offset, jint count) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return -1;
+    const char* operation = write ? "write" : "read";
+    if (fd < 0) { ThrowErrno(env, operation, 9); return -1; }
+    jclass array_type = env->FindClass("[B");
+    if (!array_type) return -1;
+    if (!storage || !env->IsInstanceOf(storage, array_type)) { ThrowErrno(env, operation, 22); return -1; }
+    auto array = static_cast<jbyteArray>(storage);
+    const auto length = env->GetArrayLength(array);
+    if (offset < 0 || count < 0 || offset > length || count > length - offset) {
+        ThrowErrno(env, operation, 22);
+        return -1;
+    }
+    if (count == 0) return 0;
+    jbyte* bytes = env->GetByteArrayElements(array, nullptr);
+    if (!bytes) return -1;
+    const int result = write ? _write(fd, bytes + offset, count) : _read(fd, bytes + offset, count);
+    const int io_errno = errno;
+    env->ReleaseByteArrayElements(array, bytes, write || result < 0 ? JNI_ABORT : 0);
+    if (result < 0) ThrowErrno(env, operation, AndroidErrno(io_errno));
+    return result;
+}
+
+/// Requests cancellation of pending I/O on a live Windows file handle.
+void SignalBlockedThreads(JNIEnv* env, jclass, jobject descriptor) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return;
+    if (fd < 0) { ThrowErrno(env, "CancelIoEx", 9); return; }
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    if (handle == INVALID_HANDLE_VALUE) { ThrowErrno(env, "CancelIoEx", 9); return; }
+    if (!CancelIoEx(handle, nullptr) && GetLastError() != ERROR_NOT_FOUND) ThrowErrno(env, "CancelIoEx", 5);
+}
+}
+
+/// Binds the Windows libcore operations implemented by the host adapter.
+void register_libcore_io_Linux(JNIEnv* env) {
+    static const JNINativeMethod methods[]{
+        {"getenv", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(Getenv)},
+        {"getpid", "()I", reinterpret_cast<void*>(Getpid)},
+        {"gettid", "()I", reinterpret_cast<void*>(Gettid)},
+        {"sysconf", "(I)J", reinterpret_cast<void*>(Sysconf)},
+        {"getuid", "()I", reinterpret_cast<void*>(Getuid)},
+        {"getpwuid", "(I)Landroid/system/StructPasswd;", reinterpret_cast<void*>(Getpwuid)},
+        {"uname", "()Landroid/system/StructUtsname;", reinterpret_cast<void*>(Uname)},
+        {"isatty", "(Ljava/io/FileDescriptor;)Z", reinterpret_cast<void*>(Isatty)},
+        {"fsync", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(Fsync)},
+        {"stat", "(Ljava/lang/String;)Landroid/system/StructStat;", reinterpret_cast<void*>(Stat)},
+        {"fstat", "(Ljava/io/FileDescriptor;)Landroid/system/StructStat;", reinterpret_cast<void*>(Fstat)},
+        {"open", "(Ljava/lang/String;II)Ljava/io/FileDescriptor;", reinterpret_cast<void*>(Open)},
+        {"close", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(Close)},
+        {"readBytes", "(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I", reinterpret_cast<void*>(TransferBytes<false>)},
+        {"writeBytes", "(Ljava/io/FileDescriptor;Ljava/lang/Object;II)I", reinterpret_cast<void*>(TransferBytes<true>)},
+    };
+    jniRegisterNativeMethods(env, "libcore/io/Linux", methods, ARRAYSIZE(methods));
+}
+
+/// Registers Windows asynchronous cancellation in place of the POSIX signal monitor.
+void register_libcore_io_AsynchronousCloseMonitor(JNIEnv* env) {
+    const JNINativeMethod methods[]{
+        {"signalBlockedThreads", "(Ljava/io/FileDescriptor;)V", reinterpret_cast<void*>(SignalBlockedThreads)},
+    };
+    jniRegisterNativeMethods(env, "libcore/io/AsynchronousCloseMonitor", methods, ARRAYSIZE(methods));
+}

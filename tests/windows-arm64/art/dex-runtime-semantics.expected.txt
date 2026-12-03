@@ -1,0 +1,3 @@
+init=ExceptionInInitializerError,NoClassDefFoundError,attempts=1
+default=42,reflect=42
+monitor=42,alive=false

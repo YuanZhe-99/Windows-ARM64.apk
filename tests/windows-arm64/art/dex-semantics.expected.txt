@@ -1,0 +1,5 @@
+int_overflow=-2147483648
+long_division=-9223372036854775808
+exception=java.lang.ArithmeticException
+class_value=7
+class_order=FPC

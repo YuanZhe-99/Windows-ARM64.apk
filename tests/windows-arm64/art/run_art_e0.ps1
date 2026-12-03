@@ -1,0 +1,151 @@
+param(
+    [Parameter(Mandatory)][string] $Probe,
+    [Parameter(Mandatory)][string] $ArtDll,
+    [Parameter(Mandatory)][string] $RuntimeInputs,
+    [Parameter(Mandatory)][string] $Dex,
+    [Parameter(Mandatory)][string] $Output,
+    [string] $Debugger,
+    [string] $MainClass = 'E0Probe',
+    [string] $FixtureArgument,
+    [string] $FixtureDll,
+    [string] $ExpectedOutput
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Assert-Arm64Pe([string] $File) {
+    $stream = [IO.File]::OpenRead($File)
+    $reader = [IO.BinaryReader]::new($stream)
+    try {
+        if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid PE header: $File" }
+        $stream.Position = 0x3C
+        $header = $reader.ReadUInt32()
+        if ($header -gt $stream.Length - 6) { throw "Truncated PE header: $File" }
+        $stream.Position = $header
+        if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0xAA64) {
+            throw "Expected native ARM64 PE: $File"
+        }
+    } finally {
+        $reader.Dispose()
+    }
+}
+
+$Probe = (Resolve-Path -LiteralPath $Probe).Path
+$ArtDll = (Resolve-Path -LiteralPath $ArtDll).Path
+Assert-Arm64Pe $Probe
+Assert-Arm64Pe $ArtDll
+$RuntimeInputs = (Resolve-Path -LiteralPath $RuntimeInputs).Path
+$Dex = (Resolve-Path -LiteralPath $Dex).Path
+$content = Get-Content -LiteralPath (Join-Path $RuntimeInputs 'receipt.json') -Raw | ConvertFrom-Json -AsHashtable
+$verified = [ordered]@{}
+foreach ($entry in $content.GetEnumerator()) {
+    $name = $entry.Key
+    if ($name -notmatch '^apex/com\.android\.(art|i18n|conscrypt|tzdata)/(javalib|etc)/[a-zA-Z0-9._/-]+$' -or
+        $name.Contains('..')) { throw "Invalid input manifest path $name" }
+    $file = Join-Path $RuntimeInputs $name
+    $hash = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    if ($hash -cne $entry.Value.sha256) { throw "Input hash mismatch for $name" }
+    $verified[$name] = $hash
+}
+$order = @('art/core-oj', 'art/core-libart', 'art/okhttp', 'art/bouncycastle', 'art/apache-xml',
+    'i18n/core-icu4j', 'conscrypt/conscrypt')
+$boot = foreach ($item in $order) {
+    $module, $jar = $item -split '/'
+    $name = "apex/com.android.$module/javalib/$jar.jar"
+    if (!$verified.Contains($name)) { throw "Missing verified boot JAR $name" }
+    Join-Path $RuntimeInputs $name
+}
+$dexHash = (Get-FileHash -LiteralPath $Dex).Hash.ToLowerInvariant()
+if ($MainClass -eq 'E0Probe' -and $dexHash -cne 'b1cd2189f5a4c9f67e7b2be8fbb23ad1e314f9641fe23401546ba1ffc46cbd57') {
+    throw 'The E0 DEX differs from the reproducible public-input fixture.'
+}
+if ($MainClass -ne 'E0Probe' -and !$ExpectedOutput) { throw 'Specify expected output for a standalone fixture.' }
+New-Item -ItemType Directory -Path $Output | Out-Null
+$Output = (Resolve-Path -LiteralPath $Output).Path
+foreach ($directory in 'android-root', 'android-data') {
+    New-Item -ItemType Directory -Path (Join-Path $Output $directory) | Out-Null
+}
+Copy-Item -LiteralPath $Dex -Destination (Join-Path $Output 'E0Probe.dex')
+$start = [Diagnostics.ProcessStartInfo]::new($Probe)
+if ($Debugger) {
+    $start.FileName = (Resolve-Path -LiteralPath $Debugger).ProviderPath
+    Assert-Arm64Pe $start.FileName
+    $start.ArgumentList.Add($Probe)
+}
+$start.WorkingDirectory = $Output
+$start.UseShellExecute = $false
+$start.RedirectStandardOutput = $true
+$start.RedirectStandardError = $true
+$start.StandardOutputEncoding = [Text.Encoding]::UTF8
+$start.Environment['ANDROID_ROOT'] = Join-Path $Output 'android-root'
+$start.Environment['ANDROID_DATA'] = Join-Path $Output 'android-data'
+[void]$start.Environment.Remove('WINART_FIXTURE_CLASS')
+[void]$start.Environment.Remove('WINART_FIXTURE_ARG')
+[void]$start.Environment.Remove('WINART_FIXTURE_DLL')
+if ($MainClass -ne 'E0Probe') { $start.Environment['WINART_FIXTURE_CLASS'] = $MainClass }
+if ($FixtureArgument) { $start.Environment['WINART_FIXTURE_ARG'] = $FixtureArgument }
+if ($FixtureDll) {
+    $FixtureDll = (Resolve-Path -LiteralPath $FixtureDll).ProviderPath
+    Assert-Arm64Pe $FixtureDll
+    $start.Environment['WINART_FIXTURE_DLL'] = $FixtureDll
+}
+foreach ($module in 'art', 'i18n', 'tzdata') {
+    $start.Environment["ANDROID_$($module.ToUpperInvariant())_ROOT"] = Join-Path $RuntimeInputs "apex/com.android.$module"
+}
+$args = @($ArtDll, "-Xbootclasspath:$($boot -join ';')",
+    '-Xnoimage-dex2oat', '-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xgc:SS', '-Xms16m', '-Xmx128m',
+    '-Xcheck:jni', '-Djava.library.path=.', '-Djava.class.path=E0Probe.dex')
+if ($MainClass -eq 'DexJniSemantics') { $args += '-XX:AlwaysLogExplicitGcs:true' }
+foreach ($arg in $args) { $start.ArgumentList.Add($arg) }
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$process = [Diagnostics.Process]::Start($start)
+$stdout = $process.StandardOutput.ReadToEndAsync()
+$stderr = $process.StandardError.ReadToEndAsync()
+$peakWorkingSet = 0L
+while (!$process.WaitForExit(20) -and $watch.ElapsedMilliseconds -lt 30000) {
+    $process.Refresh()
+    try { $peakWorkingSet = [Math]::Max($peakWorkingSet, $process.PeakWorkingSet64) } catch [InvalidOperationException] {}
+}
+$timeout = !$process.HasExited
+if ($timeout) { $process.Kill($true); $process.WaitForExit() }
+$watch.Stop()
+$outText = $stdout.GetAwaiter().GetResult()
+$errText = $stderr.GetAwaiter().GetResult()
+$outText | Set-Content (Join-Path $Output 'stdout.log')
+$errText | Set-Content (Join-Path $Output 'stderr.log')
+$gc = [regex]::Match($outText, '(?m)^E0_MOVING_GC before=0x([0-9a-f]+) after=0x([0-9a-f]+) count=(\d+)->(\d+)')
+$modules = [ordered]@{}
+$dllDirectory = Split-Path -Parent $ArtDll
+foreach ($match in [regex]::Matches($outText, '(?m)^ART_WINDOWS_LOADED_MODULE (.+?)\r?$')) {
+    $file = $match.Groups[1].Value
+    if ((Split-Path -Parent $file) -ieq $dllDirectory -and (Test-Path -LiteralPath $file -PathType Leaf)) {
+        $modules[(Split-Path -Leaf $file)] = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    }
+}
+$moving = $false
+$explicitSemiSpace = $errText -match '\bExplicit semispace GC freed\b'
+if ($gc.Success) {
+    $before = [Convert]::ToUInt64($gc.Groups[1].Value, 16)
+    $after = [Convert]::ToUInt64($gc.Groups[2].Value, 16)
+    $moving = $before -gt [uint32]::MaxValue -and $after -gt [uint32]::MaxValue -and $before -ne $after -and
+        [uint64]$gc.Groups[4].Value -gt [uint64]$gc.Groups[3].Value
+}
+$fixturePassed = if ($MainClass -eq 'E0Probe') {
+    $moving -and $outText.Contains('E0_PROBE_PASS mode=high')
+} else {
+    $actual = @($outText -split '\r?\n' | Where-Object { $_ -and !$_.StartsWith('ART_WINDOWS_') })
+    (($actual -join "`n") -ceq ((Get-Content -LiteralPath $ExpectedOutput) -join "`n")) -and
+        ($MainClass -ne 'DexJniSemantics' -or $explicitSemiSpace)
+}
+$passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outText.Contains('ART_WINDOWS_VM_CREATE_OK') -and
+    $outText.Contains('ART_WINDOWS_PROBE_PROCESS_PASS')
+[ordered]@{
+    passed = $passed; timeout = $timeout; movingGcObserved = $moving; explicitSemiSpaceGc = $explicitSemiSpace
+    exitCode = $process.ExitCode; options = $args
+    elapsedMilliseconds = $watch.ElapsedMilliseconds
+    peakWorkingSetBytes = $peakWorkingSet
+    dexSha256 = $dexHash; artSha256 = (Get-FileHash -LiteralPath $ArtDll).Hash.ToLowerInvariant(); inputs = $verified
+    loadedRuntimeModules = $modules
+} | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Output 'receipt.json')
+$process.Dispose()
+if (!$passed) { exit 1 }

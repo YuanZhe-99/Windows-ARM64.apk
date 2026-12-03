@@ -1,0 +1,4 @@
+*.patch text eol=lf whitespace=-blank-at-eol
+*.sh text eol=lf
+generated/** whitespace=-blank-at-eof
+generated_* whitespace=-blank-at-eof

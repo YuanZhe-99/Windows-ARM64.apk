@@ -1,0 +1,50 @@
+# Standalone Windows ARM64 ART
+
+The experimental Android 13 r84 interpreter runs one VM per Windows ARM64 process, with SemiSpace GC, no boot image, no JIT and no read barrier. The Windows build and semantic fixtures are independent of the product APK launcher. [Project plan](../../../PLAN.md)
+
+## Build inputs
+
+- Use art-darwin at `763fab2`. Its `sources.lock.json` identifies the public AOSP Gitiles projects and revisions. Fetch each revision from `<remote>/+archive/<revision>.tar.gz` and name the file after the project with `/` replaced by `-`. The archive hashes are in `aosp-archive-sha256.json`. [art-darwin](https://github.com/tiann/art-darwin/tree/763fab2)
+- Use the public Android ARM64 API 33 SDK image `system-images;android-33;default;arm64-v8a`, revision 2, build `TE1A.220922.034/10940250`. Its ZIP SHA-256 is `55ba9a20d473dd5351c77342016956342c40375f3e073b65a43dc9db13ccc5c6`. The extraction scripts and `sdk33-runtime.sha256.json` describe the seven boot JARs and six data files used here.
+- Use ARM64 Visual Studio clang-cl and LLVM tools, CMake, Ninja, ARM64 OpenJDK 21 and D8 from Android SDK Build Tools 36.0.0. Use a case-sensitive filesystem for source extraction. For example, a Linux filesystem exposed to Windows through WSL works for the build inputs. The ART process itself runs on Windows.
+
+The upstream source files retain their original notices. The AOSP ART files are Apache-2.0 and libcore includes GPL with the Classpath Exception. Refer to each public source archive for its license and notices. Generated text headers and the two ARM64 assembly leaves derive from the locked public sources. The APK, JAR, DEX and PE outputs live in the build directory. [Upstream provenance](https://github.com/tiann/art-darwin/blob/763fab2/docs/SOURCES.md)
+
+## Rebuild
+
+Run source preparation on a case-sensitive filesystem and use an unused destination path. `materialize_public_r84.py` checks all the archive hashes, applies the two high-heap patches and checks the 34 pre-Darwin file hashes. Then apply the Windows patch.
+
+```sh
+python3 -B "$recipe/materialize_public_r84.py" "$upstream" "$archives" \
+  "$recipe/aosp-archive-sha256.json" "$aosp"
+git -C "$aosp" apply "$recipe/r84-windows.patch"
+```
+
+Verify the SDK archive SHA-256, then unpack it. Pass its raw `system.img` to the partition extractor. The next two steps require `debugfs` from e2fsprogs and `unzip`.
+
+```sh
+python3 "$recipe/extract_sdk33_system.py" "$sdkImage/arm64-v8a/system.img" "$work/system.ext4"
+sh "$recipe/extract_sdk33_apex.sh" "$work/system.ext4" "$work/apex"
+python3 "$recipe/extract_sdk33_runtime.py" "$work/apex" "$runtimeInputs"
+```
+
+From a Windows ARM64 developer PowerShell, with CMake and Ninja on `PATH`, pass the patched source root, the pinned art-darwin checkout, the extracted boot input directory with its `receipt.json`, the JDK root and D8 JAR. The script rebuilds the public E0 DEX, tests its hash, compiles and tests the native host, links the ART DLL and runs E0. Keep the new output directory under `build/`.
+
+```powershell
+& "$recipe/build_release.ps1" -AospRoot $aosp -UpstreamRoot $upstream `
+    -RuntimeInputs $runtimeInputs -JdkRoot $jdk -D8 $d8 -Output $build
+```
+
+## Compare backends
+
+Pass a Windows ARM64 `winapk.exe` with its usual runtime files and the matching Android SDK `android.jar`. The runner compiles each fixture once and feeds that DEX to both VMs. Each fixture gets the DEX hash, backend output and pass result, plus the PE fixture hash where applicable.
+
+```powershell
+& "$recipe/test_backends.ps1" -Winapk $winapk -JdkRoot $jdk -D8 $d8 -AndroidJar $androidJar `
+    -Probe "$build/host/art_vm_probe.exe" -ArtDll "$build/bin/libart-link-probe.dll" `
+    -RuntimeInputs $runtimeInputs -JniDll "$build/host/dex_jni_semantics.dll" -Output $comparison
+```
+
+`DexRuntimeSemantics` covers failed class initialization, inherited default dispatch, reflection, reentrant monitoring, wait/notify and worker exit. `DexJniSemantics` checks a promoted local reference, global and weak global references, and byte-array data across an explicit GC request. E0 independently asserts moving GC by comparing its object addresses and collection count. The JNI comparison uses a shared Windows PE fixture. The APK pilot requires a repeatable compatibility benefit and evidence that it can reuse the existing Framework.
+
+The JNI fixture calls `Runtime.getRuntime().gc()` and checks ART's explicit SemiSpace collection log. An earlier run using `System.gc()` returned without an explicit collection. Android 13 libcore schedules the request when finalization has not just run. All three fixture outputs matched after calling `Runtime.gc()` directly. [Android 13 libcore System.java](https://android.googlesource.com/platform/libcore/+/df86e79006af58910105b1ce8b07de65a7eaf931/ojluni/src/main/java/java/lang/System.java)

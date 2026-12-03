@@ -25,6 +25,12 @@ go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 
 运行时的命令见下一节。
 
+### 独立 ART 回归
+
+ARM64 ART 夹具使用锁定的 Android 13 r84 公开源码和 SDK 启动输入。Release 构建执行宿主测试与 E0，
+并生成探针，与产品的 DEX → JVM 后端运行相同的 DEX 夹具。构建输入、命令及预期结果见
+[ART 夹具指南](../../tests/windows-arm64/art/README.md)。
+
 ### 本地后端包
 
 ```powershell

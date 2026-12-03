@@ -32,6 +32,13 @@ go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 
 The runtime's commands are in the next section.
 
+### Standalone ART regression
+
+The ARM64 ART fixture uses pinned public Android 13 r84 sources and SDK boot inputs. Its release
+build runs the host tests and E0, then produces a probe for running the same DEX fixtures as the
+product's DEX-to-JVM backend. Build inputs, commands and expected results are listed in the
+[ART fixture guide](../../tests/windows-arm64/art/README.md).
+
 ### Local backend package
 
 ```powershell

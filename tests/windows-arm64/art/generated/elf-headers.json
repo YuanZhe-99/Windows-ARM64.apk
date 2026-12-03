@@ -1,0 +1,44 @@
+[
+  {
+    "input": "bionic/libc/include/elf.h",
+    "input_sha256": "f78c97c40011d83d32fabe22c2ce826075bd376167844c64da5bae2033b5920c",
+    "output": "elf.h",
+    "output_sha256": "bd80747ad8eba077ecfe1612d3e63ab6380f390a3064518109cb32897a0b68a1"
+  },
+  {
+    "input": "bionic/libc/kernel/uapi/linux/elf.h",
+    "input_sha256": "3263e1fd4254154aed323ecbdcbefe01cfd6cae28520d4a0dc47da278d819aa5",
+    "output": "apple_elf/linux_elf.h",
+    "output_sha256": "f7ac6cd15c5e3220da18943d64aba671138d5455344db12107c34ca56c6fb908"
+  },
+  {
+    "input": "bionic/libc/kernel/uapi/linux/elf-em.h",
+    "input_sha256": "5cdb92be2d5d76c3b947df98c772505b79602102e1756c0b0fe1725b59daad26",
+    "output": "apple_elf/elf-em.h",
+    "output_sha256": "5cdb92be2d5d76c3b947df98c772505b79602102e1756c0b0fe1725b59daad26"
+  },
+  {
+    "input": "bionic/libc/include/bits/elf_arm.h",
+    "input_sha256": "75953ce8a569207b6b057447a79dd508b141b97e2827402273abdb5ce7485e77",
+    "output": "apple_elf/elf_arm.h",
+    "output_sha256": "75953ce8a569207b6b057447a79dd508b141b97e2827402273abdb5ce7485e77"
+  },
+  {
+    "input": "bionic/libc/include/bits/elf_arm64.h",
+    "input_sha256": "38e2a263c10ffe808a7a9dc4ed5b1c917bf1ba2a36d4088e37847347b8f6d2aa",
+    "output": "apple_elf/elf_arm64.h",
+    "output_sha256": "38e2a263c10ffe808a7a9dc4ed5b1c917bf1ba2a36d4088e37847347b8f6d2aa"
+  },
+  {
+    "input": "bionic/libc/include/bits/elf_x86.h",
+    "input_sha256": "73c41ceead7d173247147764b3d2f9ec8fd57de27a4c40dfb58667ad2a45cfec",
+    "output": "apple_elf/elf_x86.h",
+    "output_sha256": "73c41ceead7d173247147764b3d2f9ec8fd57de27a4c40dfb58667ad2a45cfec"
+  },
+  {
+    "input": "bionic/libc/include/bits/elf_x86_64.h",
+    "input_sha256": "f41b5851a1e5e5fd6acee3af624f77b9276daedb0447a07643ac581e5e9ea1b5",
+    "output": "apple_elf/elf_x86_64.h",
+    "output_sha256": "f41b5851a1e5e5fd6acee3af624f77b9276daedb0447a07643ac581e5e9ea1b5"
+  }
+]

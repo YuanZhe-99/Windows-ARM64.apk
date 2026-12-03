@@ -1,0 +1,2233 @@
+--- a/art/libartbase/base/file_utils.cc
++++ b/art/libartbase/base/file_utils.cc
+@@ -108,8 +108,9 @@
+ 
+ std::string GetAndroidRootSafe(std::string* error_msg) {
+ #ifdef _WIN32
+-  UNUSED(kAndroidRootEnvVar, kAndroidRootDefaultPath, GetRootContainingLibartbase);
+-  *error_msg = "GetAndroidRootSafe unsupported for Windows.";
++  const char* root = getenv(kAndroidRootEnvVar);
++  if (root != nullptr && OS::DirectoryExists(root)) return root;
++  *error_msg = "Windows ART requires a private ANDROID_ROOT directory";
+   return "";
+ #else
+   // Prefer ANDROID_ROOT if it's set.
+--- a/art/libartbase/base/os_linux.cc
++++ b/art/libartbase/base/os_linux.cc
+@@ -60,6 +60,9 @@
+ 
+ File* OS::OpenFileWithFlags(const char* name, int flags, bool auto_flush) {
+   CHECK(name != nullptr);
++#if defined(_WIN32)
++  flags |= _O_BINARY | _O_NOINHERIT;
++#endif
+   bool read_only = ((flags & O_ACCMODE) == O_RDONLY);
+   bool check_usage = !read_only && auto_flush;
+   std::unique_ptr<File> file(
+--- a/art/libartbase/base/time_utils.cc
++++ b/art/libartbase/base/time_utils.cc
+@@ -26,7 +26,7 @@
+ 
+ #include "logging.h"
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) || defined(_WIN32)
+ #include <sys/time.h>
+ #endif
+ 
+@@ -34,7 +34,7 @@
+ 
+ namespace {
+ 
+-#if !defined(__linux__)
++#if !defined(__linux__) && !defined(_WIN32)
+ int GetTimeOfDay(struct timeval* tv, struct timezone* tz) {
+ #ifdef _WIN32
+   return mingw_gettimeofday(tv, tz);
+@@ -157,7 +157,7 @@
+ }
+ 
+ uint64_t MilliTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+   timespec now;
+   clock_gettime(CLOCK_MONOTONIC, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000) + now.tv_nsec / UINT64_C(1000000);
+@@ -169,7 +169,7 @@
+ }
+ 
+ uint64_t MicroTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+   timespec now;
+   clock_gettime(CLOCK_MONOTONIC, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000) + now.tv_nsec / UINT64_C(1000);
+@@ -181,7 +181,7 @@
+ }
+ 
+ uint64_t NanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+   timespec now;
+   clock_gettime(CLOCK_MONOTONIC, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+@@ -193,7 +193,7 @@
+ }
+ 
+ uint64_t ThreadCpuNanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+   timespec now;
+   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+@@ -204,7 +204,7 @@
+ }
+ 
+ uint64_t ProcessCpuNanoTime() {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+   timespec now;
+   clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
+   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+@@ -228,7 +228,7 @@
+ 
+ void InitTimeSpec(bool absolute, int clock, int64_t ms, int32_t ns, timespec* ts) {
+   if (absolute) {
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+     clock_gettime(clock, ts);
+ #else
+     UNUSED(clock);
+--- a/art/libartbase/base/unix_file/fd_file.cc
++++ b/art/libartbase/base/unix_file/fd_file.cc
+@@ -69,7 +69,7 @@
+ // position, but do so atomically.
+ static ssize_t pread(int fd, void* data, size_t byte_count, off64_t offset) {
+   ScopedEvent event;
+-  if (event.handle() == INVALID_HANDLE_VALUE) {
++  if (event.handle() == nullptr) {
+     PLOG(ERROR) << "Could not create event handle.";
+     errno = EIO;
+     return static_cast<ssize_t>(-1);
+@@ -98,7 +98,7 @@
+ 
+ static ssize_t pwrite(int fd, const void* buf, size_t count, off64_t offset) {
+   ScopedEvent event;
+-  if (event.handle() == INVALID_HANDLE_VALUE) {
++  if (event.handle() == nullptr) {
+     PLOG(ERROR) << "Could not create event handle.";
+     errno = EIO;
+     return static_cast<ssize_t>(-1);
+@@ -439,7 +439,24 @@
+ }
+ 
+ bool FdFile::PreadFully(void* buffer, size_t byte_count, size_t offset) {
++#if defined(_WIN32)
++  if (offset > INT64_MAX || byte_count > static_cast<size_t>(INT64_MAX) - offset) {
++    errno = EINVAL;
++    return false;
++  }
++  auto* output = static_cast<uint8_t*>(buffer);
++  while (byte_count > 0) {
++    const size_t count = std::min<size_t>(byte_count, 1u << 20);
++    const ssize_t received = pread(fd_, output, count, static_cast<int64_t>(offset));
++    if (received <= 0) return false;
++    byte_count -= received;
++    offset += received;
++    output += received;
++  }
++  return true;
++#else
+   return ReadFullyGeneric<pread>(fd_, buffer, byte_count, offset);
++#endif
+ }
+ 
+ template <bool kUseOffset>
+--- a/art/libartbase/base/utils.cc
++++ b/art/libartbase/base/utils.cc
+@@ -63,6 +63,11 @@
+ #endif
+ 
+ namespace art {
++#if defined(_WIN32)
++std::string WindowsThreadName(pid_t tid);
++void SetWindowsThreadName(const char* name);
++int WindowsTaskCount();
++#endif
+ 
+ using android::base::ReadFileToString;
+ using android::base::StringPrintf;
+@@ -152,8 +157,13 @@
+ #else
+ 
+ bool FlushCpuCaches(void* begin, void* end) {
++#if defined(_WIN32)
++  return FlushInstructionCache(GetCurrentProcess(), begin,
++      reinterpret_cast<uintptr_t>(end) - reinterpret_cast<uintptr_t>(begin));
++#else
+   __builtin___clear_cache(reinterpret_cast<char*>(begin), reinterpret_cast<char*>(end));
+   return true;
++#endif
+ }
+ 
+ #endif
+@@ -198,8 +208,8 @@
+ std::string GetThreadName(pid_t tid) {
+   std::string result;
+ #ifdef _WIN32
+-  UNUSED(tid);
+-  result = "<unknown>";
++  result = WindowsThreadName(tid);
++  if (result.empty()) result = "<unknown>";
+ #else
+   // TODO: make this less Linux-specific.
+   if (ReadFileToString(StringPrintf("/proc/self/task/%d/comm", tid), &result)) {
+@@ -272,6 +282,9 @@
+                     std::string_view* out_result);
+ 
+ void SetThreadName(const char* thread_name) {
++#if defined(_WIN32)
++  SetWindowsThreadName(thread_name);
++#else
+   bool hasAt = false;
+   bool hasDot = false;
+   const char* s = thread_name;
+@@ -301,6 +314,7 @@
+ #else  // __APPLE__
+   pthread_setname_np(thread_name);
+ #endif
++#endif  // _WIN32
+ }
+ 
+ void GetTaskStats(pid_t tid, char* state, int* utime, int* stime, int* task_cpu) {
+@@ -329,7 +343,11 @@
+ 
+ void SleepForever() {
+   while (true) {
++#if defined(_WIN32)
++    Sleep(INFINITE);
++#else
+     sleep(100000000);
++#endif
+   }
+ }
+ 
+@@ -377,6 +395,9 @@
+ }
+ 
+ int GetTaskCount() {
++#if defined(_WIN32)
++  return WindowsTaskCount();
++#else
+   DIR* directory = opendir("/proc/self/task");
+   if (directory == nullptr) {
+     return -1;
+@@ -392,6 +413,7 @@
+   }
+   closedir(directory);
+   return count;
++#endif
+ }
+ 
+ }  // namespace art
+--- a/art/libnativebridge/include/nativebridge/native_bridge.h
++++ b/art/libnativebridge/include/nativebridge/native_bridge.h
+@@ -40,7 +40,12 @@
+ // Function pointer type for sigaction. This is mostly the signature of a signal handler, except
+ // for the return type. The runtime needs to know whether the signal was handled or should be given
+ // to the chain.
++#if defined(_WIN32)
++struct ArtUnusedPosixSignalInfo;
++typedef bool (*NativeBridgeSignalHandlerFn)(int, struct ArtUnusedPosixSignalInfo*, void*);
++#else
+ typedef bool (*NativeBridgeSignalHandlerFn)(int, siginfo_t*, void*);
++#endif
+ 
+ // Open the native bridge, if any. Should be called by Runtime::Init(). A null library filename
+ // signals that we do not want to load a native bridge.
+--- a/art/openjdkjvm/OpenjdkJvm.cc
++++ b/art/openjdkjvm/OpenjdkJvm.cc
+@@ -35,8 +35,15 @@
+ #include <dlfcn.h>
+ #include <limits.h>
+ #include <stdio.h>
++#include <assert.h>
++#if defined(_WIN32)
++#include <winsock2.h>
++#include <windows.h>
++#include <mutex>
++#else
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
++#endif
+ #include <sys/time.h>
+ #include <unistd.h>
+ 
+@@ -78,7 +85,12 @@
+                    << fname << "')";
+     }
+ 
++#if defined(_WIN32)
++    // JVM_Open uses the flags exported by the Windows OpenJDK native file code.
++    flags |= _O_BINARY | _O_NOINHERIT;
++#else
+     flags |= O_CLOEXEC;
++#endif
+     int fd = TEMP_FAILURE_RETRY(open(fname, flags & ~JVM_O_DELETE, mode));
+     if (fd < 0) {
+         int err = errno;
+@@ -128,6 +140,16 @@
+  * "raw monitors" seem to be expected to behave like non-recursive pthread
+  * mutexes.  They're used by ZipFile.
+  */
++#if defined(_WIN32)
++JNIEXPORT void* JVM_RawMonitorCreate() { return new (std::nothrow) SRWLOCK SRWLOCK_INIT; }
++JNIEXPORT void JVM_RawMonitorDestroy(void* lock) { delete static_cast<SRWLOCK*>(lock); }
++JNIEXPORT jint JVM_RawMonitorEnter(void* lock) {
++    if (lock == nullptr) return JNI_ERR;
++    AcquireSRWLockExclusive(static_cast<SRWLOCK*>(lock));
++    return JNI_OK;
++}
++JNIEXPORT void JVM_RawMonitorExit(void* lock) { ReleaseSRWLockExclusive(static_cast<SRWLOCK*>(lock)); }
++#else
+ JNIEXPORT void* JVM_RawMonitorCreate(void) {
+     pthread_mutex_t* mutex =
+         reinterpret_cast<pthread_mutex_t*>(malloc(sizeof(pthread_mutex_t)));
+@@ -153,6 +175,8 @@
+                        "JVM_RawMonitorExit");
+ }
+ 
++#endif
++
+ JNIEXPORT char* JVM_NativePath(char* path) {
+     return path;
+ }
+@@ -195,7 +219,11 @@
+ 
+ /* posix fsync() */
+ JNIEXPORT jint JVM_Sync(jint fd) {
++#if defined(_WIN32)
++    return _commit(fd);
++#else
+     return TEMP_FAILURE_RETRY(fsync(fd));
++#endif
+ }
+ 
+ JNIEXPORT void* JVM_FindLibraryEntry(void* handle, const char* name) {
+@@ -204,8 +232,16 @@
+ 
+ JNIEXPORT jlong JVM_CurrentTimeMillis(JNIEnv* env ATTRIBUTE_UNUSED,
+                                       jclass clazz ATTRIBUTE_UNUSED) {
++#if defined(_WIN32)
++    timespec now{};
++    clock_gettime(CLOCK_REALTIME, &now);
++    struct { time_t tv_sec; long tv_usec; } tv{now.tv_sec, now.tv_nsec / 1000};
++#else
+     struct timeval tv;
++#endif
++#if !defined(_WIN32)
+     gettimeofday(&tv, (struct timezone *) nullptr);
++#endif
+     jlong when = tv.tv_sec * 1000LL + tv.tv_usec / 1000;
+     return when;
+ }
+@@ -217,7 +253,13 @@
+ JNIEXPORT jlong JVM_GetNanoTimeAdjustment(JNIEnv *ATTRIBUTE_UNUSED,
+                                          jclass ATTRIBUTE_UNUSED,
+                                          jlong offset_secs) {
++#if defined(_WIN32)
++    timespec now{};
++    clock_gettime(CLOCK_REALTIME, &now);
++    struct { time_t tv_sec; long tv_usec; } tv{now.tv_sec, now.tv_nsec / 1000};
++#else
+     struct timeval tv;
++#endif
+     // Note that we don't want the elapsed time here, but the system clock.
+     // gettimeofday() doesn't provide nanosecond-level precision.
+     // clock_gettime(CLOCK_REALTIME, tp) may provide nanosecond-level precision.
+@@ -226,7 +268,9 @@
+     // instead of gettimeofday() because various callers assume that
+     // System.currentTimeMillis() and VM.getNanoTimeAdjustment(offset) use the
+     // same time source.
++#if !defined(_WIN32)
+     gettimeofday(&tv, (struct timezone *) nullptr);
++#endif
+     jlong sec_diff = ((jlong) tv.tv_sec) - offset_secs;
+     const jlong max_diff = ((jlong) 1) << 32;
+     const jlong min_diff = -max_diff;
+@@ -238,11 +282,23 @@
+ }
+ 
+ JNIEXPORT jint JVM_Socket(jint domain, jint type, jint protocol) {
++#if defined(_WIN32)
++    // Windows SOCKET values do not fit the JVM's 32-bit Unix fd ABI.
++    UNUSED(domain, type, protocol);
++    errno = ENOTSUP;
++    return -1;
++#else
+     return TEMP_FAILURE_RETRY(socket(domain, type, protocol));
++#endif
+ }
+ 
+ JNIEXPORT jint JVM_InitializeSocketLibrary() {
++#if defined(_WIN32)
++  static const int status = [] { WSADATA data{}; return WSAStartup(MAKEWORD(2, 2), &data); }();
++  return status;
++#else
+   return 0;
++#endif
+ }
+ 
+ int jio_vsnprintf(char *str, size_t count, const char *fmt, va_list args) {
+@@ -270,25 +326,39 @@
+ 
+ JNIEXPORT jint JVM_GetSockOpt(jint fd, int level, int optname, char* optval,
+   int* optlen) {
++#if defined(_WIN32)
++  int len = *optlen;
++#else
+   socklen_t len = *optlen;
++#endif
+   int cc = TEMP_FAILURE_RETRY(getsockopt(fd, level, optname, optval, &len));
+   *optlen = len;
+   return cc;
+ }
+ 
+ JNIEXPORT jint JVM_GetSockName(jint fd, struct sockaddr* addr, int* addrlen) {
++#if defined(_WIN32)
++  int len = *addrlen;
++#else
+   socklen_t len = *addrlen;
++#endif
+   int cc = TEMP_FAILURE_RETRY(getsockname(fd, addr, &len));
+   *addrlen = len;
+   return cc;
+ }
+ 
+ JNIEXPORT jint JVM_SocketAvailable(jint fd, jint* result) {
++#if defined(_WIN32)
++  UNUSED(fd, result);
++  errno = ENOTSUP;
++  return JNI_FALSE;
++#else
+   if (TEMP_FAILURE_RETRY(ioctl(fd, FIONREAD, result)) < 0) {
+       return JNI_FALSE;
+   }
+ 
+   return JNI_TRUE;
++#endif
+ }
+ 
+ JNIEXPORT jint JVM_Send(jint fd, char* buf, jint nBytes, jint flags) {
+@@ -296,8 +366,14 @@
+ }
+ 
+ JNIEXPORT jint JVM_SocketClose(jint fd) {
++#if defined(_WIN32)
++  UNUSED(fd);
++  errno = ENOTSUP;
++  return -1;
++#else
+   // Don't want TEMP_FAILURE_RETRY here -- file is closed even if EINTR.
+   return close(fd);
++#endif
+ }
+ 
+ JNIEXPORT jint JVM_Listen(jint fd, jint count) {
+--- a/art/runtime/arch/arm/instruction_set_features_arm.cc
++++ b/art/runtime/arch/arm/instruction_set_features_arm.cc
+@@ -243,6 +243,7 @@
+ // A signal handler called by a fault for an illegal instruction.  We record the fact in r0
+ // and then increment the PC in the signal context to return to the next instruction.  We know the
+ // instruction is 4 bytes long.
++#if !defined(_WIN32)
+ static void bad_instr_handle(int signo ATTRIBUTE_UNUSED,
+                             siginfo_t* si ATTRIBUTE_UNUSED,
+                             void* data) {
+@@ -290,6 +291,12 @@
+                                                             has_atomic_ldrd_strd,
+                                                             has_armv8a));
+ }
++
++#else
++ArmFeaturesUniquePtr ArmInstructionSetFeatures::FromAssembly() {
++  return FromCppDefines();
++}
++#endif
+ 
+ ArmFeaturesUniquePtr ArmInstructionSetFeatures::FromCpuFeatures() {
+ #ifdef CPU_FEATURES_ARCH_ARM
+--- a/art/runtime/arch/arm64/entrypoints_init_arm64.cc
++++ b/art/runtime/arch/arm64/entrypoints_init_arm64.cc
+@@ -30,6 +30,21 @@
+ #include "interpreter/interpreter.h"
+ 
+ namespace art {
++#if defined(_WIN32)
++
++/// Refuses any attempt to enable a read barrier in the Windows SemiSpace build.
++void UpdateReadBarrierEntrypoints(QuickEntryPoints*, bool is_active) {
++  CHECK(!is_active) << "Windows ART does not enable read barriers";
++}
++
++/// Preserves JNI lookup identities while keeping compiled-code table entries fail-fast.
++void InitEntryPoints(JniEntryPoints* jpoints, QuickEntryPoints*, bool monitor_jni_entry_exit) {
++  CHECK(!monitor_jni_entry_exit);
++  jpoints->pDlsymLookup = const_cast<void*>(GetJniDlsymLookupStub());
++  jpoints->pDlsymLookupCritical = const_cast<void*>(GetJniDlsymLookupCriticalStub());
++}
++
++#else
+ 
+ // Cast entrypoints.
+ extern "C" size_t artInstanceOfFromCode(mirror::Object* obj, mirror::Class* ref_class);
+@@ -195,4 +210,5 @@
+   qpoints->SetReadBarrierForRootSlow(artReadBarrierForRootSlow);
+ }
+ 
++#endif  // _WIN32
+ }  // namespace art
+--- a/art/runtime/arch/arm64/instruction_set_features_arm64.cc
++++ b/art/runtime/arch/arm64/instruction_set_features_arm64.cc
+@@ -267,7 +267,10 @@
+ }
+ 
+ Arm64FeaturesUniquePtr Arm64InstructionSetFeatures::FromCpuFeatures() {
+-#ifdef CPU_FEATURES_ARCH_AARCH64
++#if defined(_WIN32)
++  // Optional CPU extensions are unnecessary for the interpreter. Keep the conservative baseline.
++  return FromCppDefines();
++#elif defined(CPU_FEATURES_ARCH_AARCH64)
+   auto features = cpu_features::GetAarch64Info().features;
+   return Arm64FeaturesUniquePtr(new Arm64InstructionSetFeatures(false,
+                                                                 false,
+--- a/art/runtime/art_method.cc
++++ b/art/runtime/art_method.cc
+@@ -52,6 +52,10 @@
+ #include "quicken_info.h"
+ #include "runtime_callbacks.h"
+ #include "scoped_thread_state_change-inl.h"
++#if defined(_WIN32)
++#include "entrypoints/entrypoint_utils.h"
++#include "mirror/method.h"
++#endif
+ #include "vdex_file.h"
+ 
+ namespace art {
+@@ -332,6 +336,47 @@
+   // If the runtime is not yet started or it is required by the debugger, then perform the
+   // Invocation by the interpreter, explicitly forcing interpretation over JIT to prevent
+   // cycling around the various JIT/Interpreter methods that handle method invocation.
++#if defined(_WIN32)
++  if (!IsInvokable()) {
++    ThrowInvocationTimeError();
++  } else if (IsProxyMethod() && !IsConstructor()) {
++    ScopedObjectAccessUnchecked soa(self);
++    ScopedJniEnvLocalRefState locals(soa.Env());
++    const auto receiver = soa.AddLocalReference<jobject>(DecodeHeapReference<mirror::Object>(args[0]));
++    ArtMethod* interface_method = FindOverriddenMethod(kRuntimePointerSize);
++    CHECK(interface_method != nullptr);
++    std::vector<jvalue> values;
++    const uint32_t* words = args + 1;
++    for (const char* type = shorty + 1; *type; ++type) {
++      jvalue value{};
++      const uint32_t low = *words++;
++      if (*type == 'L') {
++        value.l = soa.AddLocalReference<jobject>(DecodeHeapReference<mirror::Object>(low));
++      } else if (*type == 'J' || *type == 'D') {
++        value.j = static_cast<jlong>(low | (uint64_t{*words++} << 32));
++      } else {
++        value.j = low;
++      }
++      values.push_back(value);
++    }
++    if (!self->IsExceptionPending()) {
++      auto method = mirror::Method::CreateFromArtMethod<kRuntimePointerSize>(self, interface_method);
++      if (method != nullptr) {
++        const auto reflected = soa.AddLocalReference<jobject>(method);
++        if (!self->IsExceptionPending()) {
++          JValue value = InvokeProxyInvocationHandler(soa, shorty, receiver, reflected, values);
++          if (result != nullptr) *result = value;
++        }
++      }
++    }
++  } else {
++    auto* receiver = IsStatic() ? nullptr :
++        reinterpret_cast<StackReference<mirror::Object>*>(&args[0])->AsMirrorPtr();
++    ArtMethod* target = IsProxyMethod() ? GetInterfaceMethodIfProxy(kRuntimePointerSize) : this;
++    art::interpreter::EnterInterpreterFromInvoke(self, target, receiver,
++        IsStatic() ? args : args + 1, result, /*stay_in_interpreter=*/ true);
++  }
++#else
+   if (UNLIKELY(!runtime->IsStarted() ||
+                (self->IsForceInterpreter() && !IsNative() && !IsProxyMethod() && IsInvokable()))) {
+     if (IsStatic()) {
+@@ -388,6 +433,8 @@
+       }
+     }
+   }
++
++#endif  // _WIN32
+ 
+   // Pop transition.
+   self->PopManagedStackFragment(fragment);
+--- a/art/runtime/base/mutex-inl.h
++++ b/art/runtime/base/mutex-inl.h
+@@ -25,7 +25,9 @@
+ #include "base/value_object.h"
+ #include "thread.h"
+ 
+-#if ART_USE_FUTEXES
++#if defined(_WIN32)
++#include "art_futex_protocol.h"
++#elif ART_USE_FUTEXES
+ #include "linux/futex.h"
+ #include "sys/syscall.h"
+ #ifndef SYS_futex
+@@ -40,7 +42,11 @@
+ #if ART_USE_FUTEXES
+ static inline int futex(volatile int *uaddr, int op, int val, const struct timespec *timeout,
+                         volatile int *uaddr2, int val3) {
++#if defined(_WIN32)
++  return windows::Futex(uaddr, op, val, timeout, uaddr2, static_cast<uint32_t>(val3));
++#else
+   return syscall(SYS_futex, uaddr, op, val, timeout, uaddr2, val3);
++#endif
+ }
+ #endif  // ART_USE_FUTEXES
+ 
+--- a/art/runtime/base/mutex.h
++++ b/art/runtime/base/mutex.h
+@@ -33,7 +33,7 @@
+ #include "base/macros.h"
+ #include "locks.h"
+ 
+-#if defined(__linux__)
++#if defined(__linux__) || defined(_WIN32)
+ #define ART_USE_FUTEXES 1
+ #else
+ #define ART_USE_FUTEXES 0
+--- a/art/runtime/class_linker.cc
++++ b/art/runtime/class_linker.cc
+@@ -3501,7 +3501,13 @@
+   auto* ret = new (array_storage) LengthPrefixedArray<ArtMethod>(length);
+   CHECK(ret != nullptr);
+   for (size_t i = 0; i < length; ++i) {
+-    new(reinterpret_cast<void*>(&ret->At(i, method_size, method_alignment))) ArtMethod;
++    auto* method = new(reinterpret_cast<void*>(&ret->At(i, method_size, method_alignment))) ArtMethod;
++#if defined(_WIN32)
++    // ART's variable-stride method array cannot rely on the backing arena to zero pointer fields.
++    method->SetEntryPointFromQuickCompiledCodePtrSize(nullptr, image_pointer_size_);
++#else
++    UNUSED(method);
++#endif
+   }
+   return ret;
+ }
+--- a/art/runtime/compat_framework.cc
++++ b/art/runtime/compat_framework.cc
+@@ -51,7 +51,10 @@
+   if (already_reported) {
+     return;
+   }
+-  LOG(DEBUG) << "Compat change id reported: " << change_id << "; UID " << getuid()
++  LOG(DEBUG) << "Compat change id reported: " << change_id
++#if !defined(_WIN32)
++            << "; UID " << getuid()
++#endif
+             << "; state: " << ChangeStateToString(state);
+   // TODO(145743810): add an up call to java to log to statsd
+   reported_compat_changes_.emplace(change_id);
+--- a/art/runtime/debugger.cc
++++ b/art/runtime/debugger.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "debugger.h"
+ 
++#if !defined(_WIN32)
+ #include <sys/uio.h>
++#endif
+ 
+ #include <functional>
+ #include <memory>
+--- a/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
++++ b/art/runtime/entrypoints/quick/quick_alloc_entrypoints.cc
+@@ -194,7 +194,7 @@
+ }
+ 
+ // Generate the entrypoint functions.
+-#if !defined(__APPLE__) || !defined(__LP64__)
++#if !defined(_WIN32) && (!defined(__APPLE__) || !defined(__LP64__))
+ GENERATE_ENTRYPOINTS(_dlmalloc)
+ GENERATE_ENTRYPOINTS(_rosalloc)
+ GENERATE_ENTRYPOINTS(_bump_pointer)
+@@ -215,7 +215,12 @@
+ }
+ 
+ void ResetQuickAllocEntryPoints(QuickEntryPoints* qpoints) {
+-#if !defined(__APPLE__) || !defined(__LP64__)
++#if defined(_WIN32)
++  // Thread::InitTlsEntryPoints already installs fatal entries for compiled code.
++  UNUSED(qpoints);
++  return;
++#endif
++#if !defined(_WIN32) && (!defined(__APPLE__) || !defined(__LP64__))
+   switch (entry_points_allocator) {
+     case gc::kAllocatorTypeDlMalloc: {
+       SetQuickAllocEntryPoints_dlmalloc(qpoints, entry_points_instrumented);
+--- a/art/runtime/gc/allocator/dlmalloc.cc
++++ b/art/runtime/gc/allocator/dlmalloc.cc
+@@ -39,6 +39,10 @@
+ #pragma GCC diagnostic ignored "-Wstrict-aliasing"
+ #pragma GCC diagnostic ignored "-Wnull-pointer-arithmetic"
+ #pragma GCC diagnostic ignored "-Wexpansion-to-defined"
++#if defined(_WIN32)
++// Keep the target's ART-owned mspace and growth policy when dlmalloc sets Windows defaults.
++#define ART_WINDOWS_MSPACE 1
++#endif
+ #include "../../../external/dlmalloc/malloc.c"
+ // Note: malloc.c uses a DEBUG define to drive debug code. This interferes with the DEBUG severity
+ //       of libbase, so undefine it now.
+--- a/art/runtime/gc/heap.cc
++++ b/art/runtime/gc/heap.cc
+@@ -476,6 +476,7 @@
+   // Load image space(s).
+   std::vector<std::unique_ptr<space::ImageSpace>> boot_image_spaces;
+   MemMap heap_reservation;
++#if !defined(_WIN32)
+   if (space::ImageSpace::LoadBootImage(boot_class_path,
+                                        boot_class_path_locations,
+                                        boot_class_path_fds,
+@@ -506,7 +507,9 @@
+     if (kIsDebugBuild) {
+       VerifyBootImagesContiguity(boot_image_spaces_);
+     }
+-  } else {
++  } else
++#endif
++  {
+     if (foreground_collector_type_ == kCollectorTypeCC) {
+       // Need to use a low address so that we can allocate a contiguous 2 * Xmx space
+       // when there's no image (dex2oat for target).
+@@ -4652,7 +4655,11 @@
+ // be deterministic for a given process, but to vary randomly across processes. Empirically, the
+ // uids for processes for which this matters are distinct.
+ static uint32_t GetPseudoRandomFromUid() {
++#if defined(_WIN32)
++  std::default_random_engine rng(GetCurrentProcessId());
++#else
+   std::default_random_engine rng(getuid());
++#endif
+   std::uniform_int_distribution<int> dist(0, 19999);
+   return dist(rng);
+ }
+--- a/art/runtime/gc/space/image_space.cc
++++ b/art/runtime/gc/space/image_space.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "image_space.h"
+ 
++#if !defined(_WIN32)
+ #include <sys/statvfs.h>
++#endif
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+--- a/art/runtime/hidden_api.cc
++++ b/art/runtime/hidden_api.cc
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "hidden_api.h"
++#include "base/utils.h"
+ 
+ #include <nativehelper/scoped_local_ref.h>
+ #include <atomic>
+@@ -628,9 +629,15 @@
+     if (kIsTargetBuild && !kIsTargetLinux) {
+       uint32_t eventLogSampleRate = runtime->GetHiddenApiEventLogSampleRate();
+       // Assert that RAND_MAX is big enough, to ensure sampling below works as expected.
++#if !defined(_WIN32)
+       static_assert(RAND_MAX >= 0xffff, "RAND_MAX too small");
++#endif
+       if (eventLogSampleRate != 0) {
++#if defined(_WIN32)
++        const uint32_t sampled_value = GetRandomNumber<uint32_t>(0u, 0xffffu);
++#else
+         const uint32_t sampled_value = static_cast<uint32_t>(std::rand()) & 0xffff;
++#endif
+         if (sampled_value < eventLogSampleRate) {
+           member_signature.LogAccessToEventLog(sampled_value, access_method, deny_access);
+         }
+--- a/art/runtime/hprof/hprof.cc
++++ b/art/runtime/hprof/hprof.cc
+@@ -29,7 +29,9 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <sys/time.h>
++#if !defined(_WIN32)
+ #include <sys/uio.h>
++#endif
+ #include <time.h>
+ #include <unistd.h>
+ 
+@@ -671,9 +673,14 @@
+     __ AddU4(sizeof(uint32_t));
+ 
+     // The current time, in milliseconds since 0:00 GMT, 1/1/70.
++#if defined(_WIN32)
++    const timespec now = windows::ClockTime(true);
++    const uint64_t nowMs = static_cast<uint64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
++#else
+     timeval now;
+     const uint64_t nowMs = (gettimeofday(&now, nullptr) < 0) ? 0 :
+         (uint64_t)now.tv_sec * 1000 + now.tv_usec / 1000;
++#endif
+     // TODO: It seems it would be correct to use U8.
+     // U4: high word of the 64-bit time.
+     __ AddU4(static_cast<uint32_t>(nowMs >> 32));
+--- a/art/runtime/interpreter/interpreter.cc
++++ b/art/runtime/interpreter/interpreter.cc
+@@ -34,6 +34,9 @@
+ #include "stack.h"
+ #include "thread-inl.h"
+ #include "unstarted_runtime.h"
++#if defined(_WIN32)
++#include "art_interpreter_jni_windows.h"
++#endif
+ 
+ namespace art {
+ namespace interpreter {
+@@ -442,7 +445,12 @@
+     if (!Runtime::Current()->IsStarted()) {
+       UnstartedRuntime::Jni(self, method, receiver.Ptr(), args, result);
+     } else {
++#if defined(_WIN32)
++      receiver = method->IsStatic() ? nullptr : shadow_frame->GetVRegReference(0);
++      InterpreterJniWindows(self, method, std::string_view(shorty, shorty_len), receiver, args, result);
++#else
+       InterpreterJni(self, method, shorty, receiver, args, result);
++#endif
+     }
+   }
+   self->PopShadowFrame();
+--- a/art/runtime/jit/jit.cc
++++ b/art/runtime/jit/jit.cc
+@@ -655,7 +655,12 @@
+ 
+   // Seal writes now. Zygote and children will map the memory private in order
+   // to write to it.
++#if defined(_WIN32)
++  {  // Windows rejects the compiled code path before reaching this operation.
++    errno = ENOTSUP;
++#else
+   if (fcntl(fd_methods_, F_ADD_SEALS, F_SEAL_SEAL | F_SEAL_WRITE) == -1) {
++#endif
+     PLOG(WARNING) << "Failed to seal boot image methods file descriptor";
+     code_cache_->GetZygoteMap()->SetCompilationState(ZygoteCompilationState::kNotifiedFailure);
+     return;
+@@ -724,11 +729,16 @@
+         AlignDown(header.GetImageBegin() + section.Offset() + section.Size(), kPageSize);
+     if (page_end > page_start) {
+       uint64_t capacity = page_end - page_start;
++#if defined(_WIN32)
++      {  // No boot image remapping on the Windows interpreter.
++        errno = ENOTSUP;
++#else
+       if (mremap(child_mapping_methods.Begin() + offset,
+                  capacity,
+                  capacity,
+                  MREMAP_FIXED | MREMAP_MAYMOVE,
+                  page_start) == MAP_FAILED) {
++#endif
+         // Failing to remap is safe as the process will just use the old
+         // contents.
+         PLOG(WARNING) << "Failed mremap of boot image methods of " << space->GetImageFilename();
+@@ -1145,11 +1155,16 @@
+     }, space->Begin(), kRuntimePointerSize);
+ 
+     // Map the memory in the boot image range.
++#if defined(_WIN32)
++    {  // No boot image remapping on the Windows interpreter.
++      errno = ENOTSUP;
++#else
+     if (mremap(child_mapping_methods.Begin() + offset,
+                capacity,
+                capacity,
+                MREMAP_FIXED | MREMAP_MAYMOVE,
+                page_start) == MAP_FAILED) {
++#endif
+       PLOG(WARNING) << "Fail to mremap boot image methods for " << space->GetImageFilename();
+     }
+     offset += capacity;
+@@ -1263,7 +1278,12 @@
+       // behavior on private mappings after fork (the mapping becomes shared between
+       // parent and children), see b/143833776.
+       // We will seal the write once we are done writing to the shared mapping.
++#if defined(_WIN32)
++      {  // Windows rejects the compiled code path before reaching this operation.
++        errno = ENOTSUP;
++#else
+       if (fcntl(mem_fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW) == -1) {
++#endif
+         PLOG(WARNING) << "Failed to seal boot image methods file descriptor";
+         zygote_mapping_methods_ = MemMap();
+         return;
+--- a/art/runtime/jit/profile_saver.cc
++++ b/art/runtime/jit/profile_saver.cc
+@@ -17,7 +17,9 @@
+ #include "profile_saver.h"
+ 
+ #include <fcntl.h>
++#if !defined(_WIN32)
+ #include <sys/resource.h>
++#endif
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
+@@ -1267,7 +1269,11 @@
+         std::vector<std::string>(locations.size()));
+ 
+     for (const auto& location : locations) {
++#if defined(_WIN32)
++      UniqueCPtr<const char[]> location_real(_fullpath(nullptr, location.c_str(), 0));
++#else
+       UniqueCPtr<const char[]> location_real(realpath(location.c_str(), nullptr));
++#endif
+       // Note that it's ok if we cannot get the real path.
+       if (location_real != nullptr) {
+         resolved_locations_it->second.emplace_back(location_real.get());
+--- a/art/runtime/jni/check_jni.cc
++++ b/art/runtime/jni/check_jni.cc
+@@ -1655,7 +1655,12 @@
+   }
+ 
+   static uint8_t* DebugAlloc(size_t len) {
++#if defined(_WIN32)
++    void* result = VirtualAlloc(nullptr, len, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++    if (result == nullptr) result = MAP_FAILED;
++#else
+     void* result = mmap(nullptr, len, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
++#endif
+     if (result == MAP_FAILED) {
+       PLOG(FATAL) << "GuardedCopy::create mmap(" << len << ") failed";
+     }
+@@ -1663,7 +1668,11 @@
+   }
+ 
+   static void DebugFree(void* buf, size_t len) {
++#if defined(_WIN32)
++    if (!VirtualFree(buf, 0, MEM_RELEASE)) {
++#else
+     if (munmap(buf, len) != 0) {
++#endif
+       PLOG(FATAL) << "munmap(" << buf << ", " << len << ") failed";
+     }
+   }
+--- a/art/runtime/jni/java_vm_ext.cc
++++ b/art/runtime/jni/java_vm_ext.cc
+@@ -31,7 +31,9 @@
+ #include "check_jni.h"
+ #include "dex/dex_file-inl.h"
+ #include "entrypoints/entrypoint_utils-inl.h"
++#if !defined(_WIN32)
+ #include "fault_handler.h"
++#endif
+ #include "gc/allocation_record.h"
+ #include "gc/heap.h"
+ #include "gc_root-inl.h"
+@@ -49,7 +51,9 @@
+ #include "runtime-inl.h"
+ #include "runtime_options.h"
+ #include "scoped_thread_state_change-inl.h"
++#if !defined(_WIN32)
+ #include "sigchain.h"
++#endif
+ #include "thread-inl.h"
+ #include "thread_list.h"
+ #include "ti/agent.h"
+@@ -1107,10 +1111,12 @@
+     JNI_OnLoadFn jni_on_load = reinterpret_cast<JNI_OnLoadFn>(sym);
+     int version = (*jni_on_load)(this, nullptr);
+ 
++#if !defined(_WIN32)
+     if (IsSdkVersionSetAndAtMost(runtime_->GetTargetSdkVersion(), SdkVersion::kL)) {
+       // Make sure that sigchain owns SIGSEGV.
+       EnsureFrontOfChain(SIGSEGV);
+     }
++#endif
+ 
+     self->SetClassLoaderOverride(old_class_loader.get());
+ 
+--- a/art/runtime/jni/jni_internal.cc
++++ b/art/runtime/jni/jni_internal.cc
+@@ -36,7 +36,9 @@
+ #include "class_root-inl.h"
+ #include "dex/dex_file-inl.h"
+ #include "dex/utf-inl.h"
++#if !defined(_WIN32)
+ #include "fault_handler.h"
++#endif
+ #include "hidden_api.h"
+ #include "gc/accounting/card_table-inl.h"
+ #include "gc_root.h"
+--- a/art/runtime/lock_word-inl.h
++++ b/art/runtime/lock_word-inl.h
+@@ -53,7 +53,7 @@
+ 
+ inline LockWord::LockWord(Monitor* mon, uint32_t gc_state)
+     : value_(mon->GetMonitorId() | (gc_state << kGCStateShift) | (kStateFat << kStateShift)) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+   DCHECK_ALIGNED(mon, kMonitorIdAlignment);
+ #endif
+   DCHECK_EQ(FatLockMonitor(), mon);
+--- a/art/runtime/mirror/dex_cache-inl.h
++++ b/art/runtime/mirror/dex_cache-inl.h
+@@ -48,7 +48,14 @@
+   DexCachePair::Initialize(array);
+ }
+ 
+-template<typename T>
++#ifdef _WIN32
++template <typename T>
++static void InitializeArray(NativeDexCacheStorage<T>* array) {
++  NativeDexCachePair<T>::Initialize(array);
++}
++#endif
++
++template <typename T>
+ static void InitializeArray(GcRoot<T>*) {
+   // No special initialization is needed.
+ }
+@@ -103,7 +110,7 @@
+ }
+ 
+ template <typename T>
+-inline void NativeDexCachePair<T>::Initialize(std::atomic<NativeDexCachePair<T>>* dex_cache) {
++inline void NativeDexCachePair<T>::Initialize(NativeDexCacheStorage<T>* dex_cache) {
+   NativeDexCachePair<T> first_elem;
+   first_elem.object = nullptr;
+   first_elem.index = InvalidIndexForSlot(0);
+@@ -356,20 +363,29 @@
+ }
+ 
+ template <typename T>
+-NativeDexCachePair<T> DexCache::GetNativePair(std::atomic<NativeDexCachePair<T>>* pair_array,
++NativeDexCachePair<T> DexCache::GetNativePair(NativeDexCacheStorage<T>* pair_array,
+                                               size_t idx) {
++#ifdef _WIN32
++  static_assert(sizeof(*pair_array) == sizeof(NativeDexCachePair<T>));
++  return pair_array[idx].Load();
++#else
+   auto* array = reinterpret_cast<std::atomic<AtomicPair<uintptr_t>>*>(pair_array);
+   AtomicPair<uintptr_t> value = AtomicPairLoadAcquire(&array[idx]);
+   return NativeDexCachePair<T>(reinterpret_cast<T*>(value.first), value.second);
+-}
+-
+-template <typename T>
+-void DexCache::SetNativePair(std::atomic<NativeDexCachePair<T>>* pair_array,
++#endif
++}
++
++template <typename T>
++void DexCache::SetNativePair(NativeDexCacheStorage<T>* pair_array,
+                              size_t idx,
+                              NativeDexCachePair<T> pair) {
++#ifdef _WIN32
++  pair_array[idx].Store(pair);
++#else
+   auto* array = reinterpret_cast<std::atomic<AtomicPair<uintptr_t>>*>(pair_array);
+   AtomicPair<uintptr_t> v(reinterpret_cast<size_t>(pair.object), pair.index);
+   AtomicPairStoreRelease(&array[idx], v);
++#endif
+ }
+ 
+ template <typename T,
+--- a/art/runtime/mirror/dex_cache.h
++++ b/art/runtime/mirror/dex_cache.h
+@@ -18,6 +18,9 @@
+ #define ART_RUNTIME_MIRROR_DEX_CACHE_H_
+ 
+ #include "array.h"
++#ifdef _WIN32
++#include "art_atomic_pair_windows.h"
++#endif
+ #include "base/array_ref.h"
+ #include "base/bit_utils.h"
+ #include "base/locks.h"
+@@ -86,6 +89,16 @@
+   T* GetObjectForIndex(uint32_t idx) REQUIRES_SHARED(Locks::mutator_lock_);
+ };
+ 
++template <typename T> struct NativeDexCachePair;
++
++template <typename T>
++using NativeDexCacheStorage =
++#ifdef _WIN32
++    windows::NativeDexCacheStorage<NativeDexCachePair<T>>;
++#else
++    std::atomic<NativeDexCachePair<T>>;
++#endif
++
+ template <typename T> struct PACKED(2 * __SIZEOF_POINTER__) NativeDexCachePair {
+   T* object;
+   size_t index;
+@@ -98,7 +111,7 @@
+   NativeDexCachePair(const NativeDexCachePair<T>&) = default;
+   NativeDexCachePair& operator=(const NativeDexCachePair<T>&) = default;
+ 
+-  static void Initialize(std::atomic<NativeDexCachePair<T>>* dex_cache);
++  static void Initialize(NativeDexCacheStorage<T>* dex_cache);
+ 
+   static uint32_t InvalidIndexForSlot(uint32_t slot) {
+     // Since the cache size is a power of two, 0 will always map to slot 0.
+@@ -122,10 +135,10 @@
+ using StringDexCacheType = std::atomic<StringDexCachePair>;
+ 
+ using FieldDexCachePair = NativeDexCachePair<ArtField>;
+-using FieldDexCacheType = std::atomic<FieldDexCachePair>;
++using FieldDexCacheType = NativeDexCacheStorage<ArtField>;
+ 
+ using MethodDexCachePair = NativeDexCachePair<ArtMethod>;
+-using MethodDexCacheType = std::atomic<MethodDexCachePair>;
++using MethodDexCacheType = NativeDexCacheStorage<ArtMethod>;
+ 
+ using MethodTypeDexCachePair = DexCachePair<MethodType>;
+ using MethodTypeDexCacheType = std::atomic<MethodTypeDexCachePair>;
+@@ -420,11 +433,11 @@
+   void SetLocation(ObjPtr<String> location) REQUIRES_SHARED(Locks::mutator_lock_);
+ 
+   template <typename T>
+-  static NativeDexCachePair<T> GetNativePair(std::atomic<NativeDexCachePair<T>>* pair_array,
++  static NativeDexCachePair<T> GetNativePair(NativeDexCacheStorage<T>* pair_array,
+                                              size_t idx);
+ 
+   template <typename T>
+-  static void SetNativePair(std::atomic<NativeDexCachePair<T>>* pair_array,
++  static void SetNativePair(NativeDexCacheStorage<T>* pair_array,
+                             size_t idx,
+                             NativeDexCachePair<T> pair);
+ 
+@@ -466,7 +479,7 @@
+                                      // elements.
+   uint64_t resolved_call_sites_;     // GcRoot<CallSite>* array with num_resolved_call_sites_
+                                      // elements.
+-  uint64_t resolved_fields_;         // std::atomic<FieldDexCachePair>*, array with
++  uint64_t resolved_fields_;         // NativeDexCacheStorage<ArtField>*, array with
+                                      // num_resolved_fields_ elements.
+   uint64_t resolved_method_types_;   // std::atomic<MethodTypeDexCachePair>* array with
+                                      // num_resolved_method_types_ elements.
+--- a/art/runtime/monitor.cc
++++ b/art/runtime/monitor.cc
+@@ -109,7 +109,7 @@
+       lock_owner_sum_(0),
+       lock_owner_request_(nullptr),
+       monitor_id_(MonitorPool::ComputeMonitorId(this, self)) {
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+   DCHECK(false) << "Should not be reached in 64b";
+   next_free_ = nullptr;
+ #endif
+@@ -143,7 +143,7 @@
+       lock_owner_sum_(0),
+       lock_owner_request_(nullptr),
+       monitor_id_(id) {
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+   next_free_ = nullptr;
+ #endif
+   // We should only inflate a lock if the owner is ourselves or suspended. This avoids a race
+--- a/art/runtime/monitor.h
++++ b/art/runtime/monitor.h
+@@ -164,7 +164,7 @@
+   static bool Deflate(Thread* self, ObjPtr<mirror::Object> obj)
+       REQUIRES_SHARED(Locks::mutator_lock_) NO_THREAD_SAFETY_ANALYSIS;
+ 
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+   void* operator new(size_t size) {
+     // Align Monitor* as per the monitor ID field size in the lock word.
+     void* result;
+@@ -424,7 +424,7 @@
+   // The denser encoded version of this monitor as stored in the lock word.
+   MonitorId monitor_id_;
+ 
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+   // Free list for monitor pool.
+   Monitor* next_free_ GUARDED_BY(Locks::allocated_monitor_ids_lock_);
+ #endif
+--- a/art/runtime/monitor_pool.h
++++ b/art/runtime/monitor_pool.h
+@@ -20,7 +20,7 @@
+ #include "monitor.h"
+ 
+ #include "base/allocator.h"
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+ #include <stdint.h>
+ #include "base/atomic.h"
+ #include "runtime.h"
+@@ -35,7 +35,7 @@
+ class MonitorPool {
+  public:
+   static MonitorPool* Create() {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     return nullptr;
+ #else
+     return new MonitorPool();
+@@ -47,7 +47,7 @@
+                                 ObjPtr<mirror::Object> obj,
+                                 int32_t hash_code)
+       REQUIRES_SHARED(Locks::mutator_lock_) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     Monitor* mon = new Monitor(self, owner, obj, hash_code);
+     DCHECK_ALIGNED(mon, LockWord::kMonitorIdAlignment);
+     return mon;
+@@ -57,7 +57,7 @@
+   }
+ 
+   static void ReleaseMonitor(Thread* self, Monitor* monitor) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     UNUSED(self);
+     delete monitor;
+ #else
+@@ -66,7 +66,7 @@
+   }
+ 
+   static void ReleaseMonitors(Thread* self, MonitorList::Monitors* monitors) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     UNUSED(self);
+     STLDeleteElements(monitors);
+ #else
+@@ -75,7 +75,7 @@
+   }
+ 
+   static Monitor* MonitorFromMonitorId(MonitorId mon_id) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     return reinterpret_cast<Monitor*>(mon_id << LockWord::kMonitorIdAlignmentShift);
+ #else
+     return GetMonitorPool()->LookupMonitor(mon_id);
+@@ -83,7 +83,7 @@
+   }
+ 
+   static MonitorId MonitorIdFromMonitor(Monitor* mon) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     return reinterpret_cast<MonitorId>(mon) >> LockWord::kMonitorIdAlignmentShift;
+ #else
+     return mon->GetMonitorId();
+@@ -91,7 +91,7 @@
+   }
+ 
+   static MonitorId ComputeMonitorId(Monitor* mon, Thread* self) {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     UNUSED(self);
+     return MonitorIdFromMonitor(mon);
+ #else
+@@ -100,7 +100,7 @@
+   }
+ 
+   static MonitorPool* GetMonitorPool() {
+-#ifndef __LP64__
++#if UINTPTR_MAX == UINT32_MAX
+     return nullptr;
+ #else
+     return Runtime::Current()->GetMonitorPool();
+@@ -108,13 +108,13 @@
+   }
+ 
+   ~MonitorPool() {
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+     FreeInternal();
+ #endif
+   }
+ 
+  private:
+-#ifdef __LP64__
++#if UINTPTR_MAX == UINT64_MAX
+   // When we create a monitor pool, threads have not been initialized, yet, so ignore thread-safety
+   // analysis.
+   MonitorPool() NO_THREAD_SAFETY_ANALYSIS;
+--- a/art/runtime/oat_file.cc
++++ b/art/runtime/oat_file.cc
+@@ -18,7 +18,9 @@
+ 
+ #include <dlfcn.h>
+ #ifndef __APPLE__
++#if !defined(_WIN32)
+ #include <link.h>  // for dl_iterate_phdr.
++#endif
+ #endif
+ #include <unistd.h>
+ 
+@@ -1101,6 +1103,7 @@
+ // OatFile via dlopen //
+ ////////////////////////
+ 
++#if !defined(_WIN32)
+ class DlOpenOatFile final : public OatFileBase {
+  public:
+   DlOpenOatFile(const std::string& filename, bool executable)
+@@ -1683,6 +1686,8 @@
+   DCHECK(loaded || !error_msg->empty());
+   return loaded;
+ }
++
++#endif
+ 
+ class OatFileBackedByVdex final : public OatFileBase {
+  public:
+@@ -1879,6 +1884,10 @@
+                        ArrayRef<const int> dex_fds,
+                        /*inout*/MemMap* reservation,
+                        /*out*/std::string* error_msg) {
++#if defined(_WIN32)
++  *error_msg = "Windows ART refuses OAT and ODEX images";
++  return nullptr;
++#else
+   ScopedTrace trace("Open oat file " + oat_location);
+   CHECK(!oat_filename.empty()) << oat_location;
+   CheckLocation(oat_location);
+@@ -1948,6 +1957,7 @@
+                                                                 reservation,
+                                                                 error_msg);
+   return with_internal;
++#endif
+ }
+ 
+ OatFile* OatFile::Open(int zip_fd,
+@@ -1960,6 +1970,10 @@
+                        ArrayRef<const int> dex_fds,
+                        /*inout*/MemMap* reservation,
+                        /*out*/std::string* error_msg) {
++#if defined(_WIN32)
++  *error_msg = "Windows ART refuses OAT and ODEX file descriptors";
++  return nullptr;
++#else
+   CHECK(!oat_location.empty()) << oat_location;
+ 
+   std::string vdex_location = GetVdexFilename(oat_location);
+@@ -1977,6 +1991,7 @@
+                                                                 reservation,
+                                                                 error_msg);
+   return with_internal;
++#endif
+ }
+ 
+ OatFile* OatFile::OpenFromVdex(const std::vector<const DexFile*>& dex_files,
+--- a/art/runtime/oat_file_manager.cc
++++ b/art/runtime/oat_file_manager.cc
+@@ -17,6 +17,9 @@
+ #include "oat_file_manager.h"
+ 
+ #include <memory>
++#if defined(_WIN32)
++#include <filesystem>
++#endif
+ #include <queue>
+ #include <vector>
+ #include <sys/stat.h>
+@@ -187,6 +190,7 @@
+   Runtime* const runtime = Runtime::Current();
+ 
+   std::vector<std::unique_ptr<const DexFile>> dex_files;
++#if !defined(_WIN32)
+   std::unique_ptr<ClassLoaderContext> context(
+       ClassLoaderContext::CreateContextForClassLoader(class_loader, dex_elements));
+ 
+@@ -400,6 +404,11 @@
+     }
+   }
+ 
++#else
++  *out_oat_file = nullptr;
++  UNUSED(dex_elements, runtime);
++#endif
++
+   // If we arrive here with an empty dex files list, it means we fail to load
+   // it/them through an .oat file.
+   if (dex_files.empty()) {
+@@ -574,7 +583,11 @@
+     return true;
+   }
+ 
++#if defined(_WIN32)
++  auto last_slash = vdex_path_to_add.find_last_of("/\\");
++#else
+   auto last_slash = vdex_path_to_add.rfind('/');
++#endif
+   CHECK(last_slash != std::string::npos);
+   std::string vdex_dir = vdex_path_to_add.substr(0, last_slash + 1);
+ 
+@@ -585,6 +598,26 @@
+ 
+   std::vector<std::pair<time_t, std::string>> cache;
+ 
++#if defined(_WIN32)
++  std::error_code scan_error;
++  for (std::filesystem::directory_iterator it(std::filesystem::u8path(vdex_dir), scan_error), end;
++       !scan_error && it != end; it.increment(scan_error)) {
++    if (!it->is_regular_file(scan_error)) continue;
++    basename = it->path().filename().u8string();
++    if (!OatFileAssistant::IsAnonymousVdexBasename(basename)) continue;
++    struct stat metadata;
++    const auto file = it->path().u8string();
++    if (stat(file.c_str(), &metadata) != 0) {
++      *error_msg = "Failed to read anonymous VDEX file metadata";
++      return false;
++    }
++    cache.emplace_back(metadata.st_atime, file);
++  }
++  if (scan_error) {
++    *error_msg = "Could not enumerate the anonymous VDEX cache: " + scan_error.message();
++    return false;
++  }
++#else
+   DIR* c_dir = opendir(vdex_dir.c_str());
+   if (c_dir == nullptr) {
+     *error_msg = "Unable to open " + vdex_dir + " to delete unused vdex files";
+@@ -610,6 +643,7 @@
+     cache.push_back(std::make_pair(s.st_atime, fullname));
+   }
+   CHECK_EQ(0, closedir(c_dir)) << "Unable to close directory.";
++#endif
+ 
+   if (cache.size() < OatFileManager::kAnonymousVdexCacheSize) {
+     return true;
+--- a/art/runtime/parsed_options.cc
++++ b/art/runtime/parsed_options.cc
+@@ -110,7 +110,7 @@
+           .IntoKey(M::AgentPath)
+       .SetCategory("extended")
+       .Define("-Xbootclasspath:_")
+-          .WithType<ParseStringList<':'>>()  // std::vector<std::string>, split by :
++          .WithType<ParseStringList<kRuntimePathListSeparator>>()  // std::vector<std::string>, split by :
+           .IntoKey(M::BootClassPath)
+       .Define("-Xbootclasspathfds:_")
+           .WithType<ParseIntList<':'>>()
+@@ -179,14 +179,14 @@
+           .IntoKey(M::JITOptimizeThreshold)
+       .SetCategory("ART")
+       .Define("-Ximage:_")
+-          .WithType<ParseStringList<':'>>()
++          .WithType<ParseStringList<kRuntimePathListSeparator>>()
+           .IntoKey(M::Image)
+       .Define("-Xforcejitzygote")
+           .IntoKey(M::ForceJitZygote)
+       .Define("-Xprimaryzygote")
+           .IntoKey(M::PrimaryZygote)
+       .Define("-Xbootclasspath-locations:_")
+-          .WithType<ParseStringList<':'>>()  // std::vector<std::string>, split by :
++          .WithType<ParseStringList<kRuntimePathListSeparator>>()  // std::vector<std::string>, split by :
+           .IntoKey(M::BootClassPathLocations)
+       .Define("-Xjniopts:forcecopy")
+           .IntoKey(M::JniOptsForceCopy)
+@@ -663,7 +663,7 @@
+   // Set a default boot class path if we didn't get an explicit one via command line.
+   const char* env_bcp = getenv("BOOTCLASSPATH");
+   if (env_bcp != nullptr) {
+-    args.SetIfMissing(M::BootClassPath, ParseStringList<':'>::Split(env_bcp));
++    args.SetIfMissing(M::BootClassPath, ParseStringList<kRuntimePathListSeparator>::Split(env_bcp));
+   }
+ 
+   // Set a default class path if we didn't get an explicit one via command line.
+@@ -709,9 +709,9 @@
+     args.Set(M::BackgroundGc, BackgroundGcOption { background_collector_type_ });
+   }
+ 
+-  const ParseStringList<':'>* boot_class_path_locations = args.Get(M::BootClassPathLocations);
++  const ParseStringList<kRuntimePathListSeparator>* boot_class_path_locations = args.Get(M::BootClassPathLocations);
+   if (boot_class_path_locations != nullptr && boot_class_path_locations->Size() != 0u) {
+-    const ParseStringList<':'>* boot_class_path = args.Get(M::BootClassPath);
++    const ParseStringList<kRuntimePathListSeparator>* boot_class_path = args.Get(M::BootClassPath);
+     if (boot_class_path == nullptr ||
+         boot_class_path_locations->Size() != boot_class_path->Size()) {
+       Usage("The number of boot class path files does not match"
+@@ -733,16 +733,24 @@
+     }
+     // If `boot.art` exists in the ART APEX, it will be used. Otherwise, Everything will be JITed.
+     args.Set(M::Image,
+-             ParseStringList<':'>{{"boot.art!/apex/com.android.art/etc/boot-image.prof",
++             ParseStringList<kRuntimePathListSeparator>{{"boot.art!/apex/com.android.art/etc/boot-image.prof",
+                                    "/nonx/boot-framework.art!/system/etc/boot-image.prof"}});
+   }
+ 
++#if defined(_WIN32)
++  if (args.Exists(M::Image) || args.Exists(M::ForceJitZygote)) {
++    Usage("Windows ART starts from the boot DEX class path without a boot image");
++    return false;
++  }
++#else
+   if (!args.Exists(M::CompilerCallbacksPtr) && !args.Exists(M::Image)) {
+     const bool deny_art_apex_data_files = args.Exists(M::DenyArtApexDataFiles);
+     std::string image_locations =
+         GetDefaultBootImageLocation(GetAndroidRoot(), deny_art_apex_data_files);
+-    args.Set(M::Image, ParseStringList<':'>::Split(image_locations));
+-  }
++    args.Set(M::Image, ParseStringList<kRuntimePathListSeparator>::Split(image_locations));
++  }
++
++#endif
+ 
+   // 0 means no growth limit, and growth limit should be always <= heap size
+   if (args.GetOrDefault(M::HeapGrowthLimit) <= 0u ||
+--- a/art/runtime/runtime.cc
++++ b/art/runtime/runtime.cc
+@@ -16,16 +16,16 @@
+ 
+ #include "runtime.h"
+ 
++#ifdef __linux__
+ // sys/mount.h has to come before linux/fs.h due to redefinition of MS_RDONLY, MS_BIND, etc
+ #include <sys/mount.h>
+-#ifdef __linux__
+ #include <linux/fs.h>
+ #include <sys/prctl.h>
++#include <sys/syscall.h>
+ #endif
+ 
+ #include <fcntl.h>
+ #include <signal.h>
+-#include <sys/syscall.h>
+ 
+ #if defined(__APPLE__)
+ #include <crt_externs.h>  // for _NSGetEnviron
+@@ -79,7 +79,9 @@
+ #include "entrypoints/runtime_asm_entrypoints.h"
+ #include "entrypoints/entrypoint_utils-inl.h"
+ #include "experimental_flags.h"
++#if !defined(_WIN32)
+ #include "fault_handler.h"
++#endif
+ #include "gc/accounting/card_table-inl.h"
+ #include "gc/heap.h"
+ #include "gc/scoped_gc_critical_section.h"
+@@ -161,13 +163,21 @@
+ #include "quick/quick_method_frame_info.h"
+ #include "reflection.h"
+ #include "runtime_callbacks.h"
++#if !defined(_WIN32)
+ #include "runtime_common.h"
++#endif
+ #include "runtime_intrinsics.h"
+ #include "runtime_options.h"
+ #include "scoped_thread_state_change-inl.h"
++#if !defined(_WIN32)
+ #include "sigchain.h"
++#endif
++#if !defined(_WIN32)
+ #include "signal_catcher.h"
++#endif
++#if !defined(_WIN32)
+ #include "signal_set.h"
++#endif
+ #include "thread.h"
+ #include "thread_list.h"
+ #include "ti/agent.h"
+@@ -215,7 +225,9 @@
+ 
+ namespace {
+ 
+-#ifdef __APPLE__
++#if defined(_WIN32)
++inline char** GetEnviron() { return _environ; }
++#elif defined(__APPLE__)
+ inline char** GetEnviron() {
+   // When Google Test is built as a framework on MacOS X, the environ variable
+   // is unavailable. Apple's documentation (man environ) recommends using
+@@ -452,7 +464,9 @@
+   // Make sure our internal threads are dead before we start tearing down things they're using.
+   GetRuntimeCallbacks()->StopDebugger();
+   // Deletion ordering is tricky. Null out everything we've deleted.
++#if !defined(_WIN32)
+   delete signal_catcher_;
++#endif
+   signal_catcher_ = nullptr;
+ 
+   // Shutdown metrics reporting.
+@@ -492,7 +506,9 @@
+   }
+ 
+   // Shutdown the fault manager if it was initialized.
++#if !defined(_WIN32)
+   fault_manager.Shutdown();
++#endif
+ 
+   ScopedTrace trace2("Delete state");
+   delete monitor_list_;
+@@ -683,7 +699,9 @@
+     LOG(FATAL_WITHOUT_ABORT) << msg;
+   }
+ 
++#if !defined(_WIN32)
+   FlagRuntimeAbort();
++#endif
+ 
+   // Call the abort hook if we have one.
+   if (Runtime::Current() != nullptr && Runtime::Current()->abort_ != nullptr) {
+@@ -918,7 +936,9 @@
+ bool Runtime::Start() {
+   VLOG(startup) << "Runtime::Start entering";
+ 
++#if !defined(_WIN32)
+   CHECK(!no_sig_chain_) << "A started runtime should have sig chain enabled";
++#endif
+ 
+   // If a debug host build, disable ptrace restriction for debugging and test timeout thread dump.
+   // Only 64-bit as prctl() may fail in 32 bit userspace on a 64-bit kernel.
+@@ -1057,7 +1077,7 @@
+   if (jit_.get() != nullptr && jit_options_->GetSaveProfilingInfo() &&
+       !jit_options_->GetProfileSaverOptions().GetProfilePath().empty()) {
+     std::vector<std::string> dex_filenames;
+-    Split(class_path_string_, ':', &dex_filenames);
++    Split(class_path_string_, kRuntimePathListSeparator, &dex_filenames);
+ 
+     // We pass "" as the package name because at this point we don't know it. It could be the
+     // Zygote or it could be a dalvikvm cmd line execution. The package name will be re-set during
+@@ -1228,9 +1248,11 @@
+ }
+ 
+ void Runtime::StartSignalCatcher() {
++#if !defined(_WIN32)
+   if (!is_zygote_) {
+     signal_catcher_ = new SignalCatcher();
+   }
++#endif
+ }
+ 
+ bool Runtime::IsShuttingDown(Thread* self) {
+@@ -1394,7 +1416,7 @@
+   CHECK_EQ(static_cast<size_t>(sysconf(_SC_PAGE_SIZE)), kPageSize);
+ 
+   // Reload all the flags value (from system properties and device configs).
+-  ReloadAllFlags(__FUNCTION__);
++  ReloadAllFlags("Init");
+ 
+   deny_art_apex_data_files_ = runtime_options.Exists(Opt::DenyArtApexDataFiles);
+   if (deny_art_apex_data_files_) {
+@@ -1559,6 +1581,14 @@
+ 
+   fingerprint_ = runtime_options.ReleaseOrDefault(Opt::Fingerprint);
+ 
++#if defined(_WIN32)
++  if (!runtime_options.GetOrDefault(Opt::Interpret) || IsAotCompiler() || is_zygote_ ||
++      force_native_bridge_ || !runtime_options.GetOrDefault(Opt::NativeBridge).empty()) {
++    LOG(ERROR) << "Windows ART requires interpreter-only startup";
++    return false;
++  }
++  no_sig_chain_ = true;
++#endif
+   if (runtime_options.GetOrDefault(Opt::Interpret)) {
+     GetInstrumentation()->ForceInterpretOnly();
+   }
+@@ -1680,6 +1710,12 @@
+   callbacks_->AddThreadLifecycleCallback(Dbg::GetThreadLifecycleCallback());
+ 
+   jit_options_.reset(jit::JitOptions::CreateFromRuntimeArguments(runtime_options));
++#if defined(_WIN32)
++  if (jit_options_->UseJitCompilation() || jit_options_->GetSaveProfilingInfo()) {
++    LOG(ERROR) << "Windows ART does not support JIT compilation or profile saving";
++    return false;
++  }
++#endif
+   if (IsAotCompiler()) {
+     // If we are already the compiler at this point, we must be dex2oat. Don't create the jit in
+     // this case.
+@@ -1708,6 +1744,7 @@
+ 
+   small_irt_allocator_ = new SmallIrtAllocator();
+ 
++#if !defined(_WIN32)
+   BlockSignals();
+   InitPlatformSignalHandlers();
+ 
+@@ -1758,6 +1795,8 @@
+       }
+     }
+   }
++
++#endif  // !defined(_WIN32)
+ 
+   verifier_logging_threshold_ms_ = runtime_options.GetOrDefault(Opt::VerifierLoggingThreshold);
+ 
+@@ -2365,6 +2404,7 @@
+ }
+ 
+ void Runtime::BlockSignals() {
++#if !defined(_WIN32)
+   SignalSet signals;
+   signals.Add(SIGPIPE);
+   // SIGQUIT is used to dump the runtime's state (including stack traces).
+@@ -2372,6 +2412,7 @@
+   // SIGUSR1 is used to initiate a GC.
+   signals.Add(SIGUSR1);
+   signals.Block();
++#endif
+ }
+ 
+ bool Runtime::AttachCurrentThread(const char* thread_name, bool as_daemon, jobject thread_group,
+@@ -3311,7 +3352,11 @@
+ }
+ 
+ void Runtime::SetSignalHookDebuggable(bool value) {
++#if defined(_WIN32)
++  UNUSED(value);  // This interpreter installs no POSIX signal chain.
++#else
+   SkipAddSignalHandler(value);
++#endif
+ }
+ 
+ void Runtime::SetJniIdType(JniIdType t) {
+@@ -3358,6 +3403,16 @@
+                                   const uint8_t* map_begin,
+                                   const uint8_t* map_end,
+                                   const std::string& file_name) {
++#if defined(_WIN32)
++  const auto length = std::min({madvise_size_limit_bytes, map_size_bytes,
++                                static_cast<size_t>(map_end - map_begin)});
++  if (length != 0) {
++    WIN32_MEMORY_RANGE_ENTRY range{const_cast<uint8_t*>(map_begin), length};
++    if (!PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0)) {
++      LOG(WARNING) << "Windows could not prefetch " << file_name;
++    }
++  }
++#else
+   // Ideal blockTransferSize for madvising files (128KiB)
+   static constexpr size_t kIdealIoTransferSizeBytes = 128*1024;
+ 
+@@ -3397,6 +3452,7 @@
+       }
+     }
+   }
++#endif
+ }
+ 
+ bool Runtime::HasImageWithProfile() const {
+--- a/art/runtime/runtime_options.def
++++ b/art/runtime/runtime_options.def
+@@ -38,14 +38,14 @@
+ RUNTIME_OPTIONS_KEY (Unit,                PrimaryZygote)
+ RUNTIME_OPTIONS_KEY (Unit,                Help)
+ RUNTIME_OPTIONS_KEY (Unit,                ShowVersion)
+-RUNTIME_OPTIONS_KEY (ParseStringList<':'>,BootClassPath)           // std::vector<std::string>
+-RUNTIME_OPTIONS_KEY (ParseStringList<':'>,BootClassPathLocations)  // std::vector<std::string>
++RUNTIME_OPTIONS_KEY (ParseStringList<kRuntimePathListSeparator>,BootClassPath)           // std::vector<std::string>
++RUNTIME_OPTIONS_KEY (ParseStringList<kRuntimePathListSeparator>,BootClassPathLocations)  // std::vector<std::string>
+ RUNTIME_OPTIONS_KEY (ParseIntList<':'>,   BootClassPathFds)        // std::vector<int>
+ RUNTIME_OPTIONS_KEY (ParseIntList<':'>,   BootClassPathImageFds)   // std::vector<int>
+ RUNTIME_OPTIONS_KEY (ParseIntList<':'>,   BootClassPathVdexFds)    // std::vector<int>
+ RUNTIME_OPTIONS_KEY (ParseIntList<':'>,   BootClassPathOatFds)     // std::vector<int>
+ RUNTIME_OPTIONS_KEY (std::string,         ClassPath)
+-RUNTIME_OPTIONS_KEY (ParseStringList<':'>,Image)
++RUNTIME_OPTIONS_KEY (ParseStringList<kRuntimePathListSeparator>,Image)
+ RUNTIME_OPTIONS_KEY (Unit,                ForceJitZygote)
+ RUNTIME_OPTIONS_KEY (Unit,                CheckJni)
+ RUNTIME_OPTIONS_KEY (Unit,                JniOptsForceCopy)
+--- a/art/runtime/runtime_options.h
++++ b/art/runtime/runtime_options.h
+@@ -34,6 +34,12 @@
+ #include "verifier/verifier_enums.h"
+ 
+ namespace art {
++
++#if defined(_WIN32)
++inline constexpr char kRuntimePathListSeparator = ';';
++#else
++inline constexpr char kRuntimePathListSeparator = ':';
++#endif
+ 
+ class CompilerCallbacks;
+ class DexFile;
+--- a/art/runtime/stack_map.cc
++++ b/art/runtime/stack_map.cc
+@@ -83,12 +83,18 @@
+ StackMap CodeInfo::GetStackMapForNativePcOffset(uintptr_t pc, InstructionSet isa) const {
+   uint32_t packed_pc = StackMap::PackNativePc(pc, isa);
+   // Binary search.  All catch stack maps are stored separately at the end.
+-  auto it = std::partition_point(
+-      stack_maps_.begin(),
+-      stack_maps_.end(),
+-      [packed_pc](const StackMap& sm) {
+-        return sm.GetPackedNativePc() < packed_pc && sm.GetKind() != StackMap::Kind::Catch;
+-      });
++  uint32_t left = 0;
++  uint32_t right = stack_maps_.NumRows();
++  while (left < right) {
++    const uint32_t middle = left + (right - left) / 2;
++    const StackMap map = stack_maps_.GetRow(middle);
++    if (map.GetPackedNativePc() < packed_pc && map.GetKind() != StackMap::Kind::Catch) {
++      left = middle + 1;
++    } else {
++      right = middle;
++    }
++  }
++  auto it = stack_maps_.begin() + left;
+   // Start at the lower bound and iterate over all stack maps with the given native pc.
+   for (; it != stack_maps_.end() && (*it).GetNativePcOffset(isa) == pc; ++it) {
+     StackMap::Kind kind = static_cast<StackMap::Kind>((*it).GetKind());
+--- a/art/runtime/thread.cc
++++ b/art/runtime/thread.cc
+@@ -20,7 +20,9 @@
+ #include <pthread.h>
+ #include <signal.h>
+ #include <stdlib.h>
++#if !defined(_WIN32)
+ #include <sys/resource.h>
++#endif
+ #include <sys/time.h>
+ 
+ #if __has_feature(hwaddress_sanitizer)
+@@ -114,7 +116,9 @@
+ #include "verify_object.h"
+ #include "well_known_classes.h"
+ 
+-#if ART_USE_FUTEXES
++#if defined(_WIN32)
++#include "art_futex_protocol.h"
++#elif ART_USE_FUTEXES
+ #include "linux/futex.h"
+ #include "sys/syscall.h"
+ #ifndef SYS_futex
+@@ -738,6 +742,9 @@
+ // overflow is detected.  It is located right below the stack_begin_.
+ ATTRIBUTE_NO_SANITIZE_ADDRESS
+ void Thread::InstallImplicitProtection() {
++#if defined(_WIN32)
++  LOG(FATAL) << "The Windows interpreter uses explicit stack overflow checks";
++#else
+   uint8_t* pregion = tlsPtr_.stack_begin - kStackOverflowProtectedSize;
+   // Page containing current top of stack.
+   uint8_t* stack_top = FindStackTop();
+@@ -825,6 +832,7 @@
+   size_t unwanted_size =
+       reinterpret_cast<uintptr_t>(stack_top) - reinterpret_cast<uintptr_t>(pregion) - kPageSize;
+   madvise(pregion, unwanted_size, MADV_DONTNEED);
++#endif
+ }
+ 
+ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_size, bool is_daemon) {
+@@ -1244,7 +1252,11 @@
+       static constexpr uint32_t kNumSpins = 1000;
+       // Ugly, but keeps us from having to do anything on the reader side.
+       if (i > kNumSpins) {
++#if defined(_WIN32)
++        std::this_thread::sleep_for(std::chrono::microseconds(500));
++#else
+         usleep(500);
++#endif
+       }
+     }
+     // We saw the reader count drop to zero since we replaced the name; old one is now safe to
+@@ -1263,7 +1275,17 @@
+                            void** stack_base,
+                            size_t* stack_size,
+                            size_t* guard_size) {
+-#if defined(__APPLE__)
++#if defined(_WIN32)
++  CHECK_EQ(thread, pthread_self());
++  ULONG_PTR low, high;
++  GetCurrentThreadStackLimits(&low, &high);
++  MEMORY_BASIC_INFORMATION region{};
++  CHECK_NE(VirtualQuery(&low, &region, sizeof(region)), 0u);
++  CHECK_EQ(region.State, MEM_COMMIT);
++  *stack_base = region.AllocationBase;
++  *stack_size = high - reinterpret_cast<uintptr_t>(*stack_base);
++  *guard_size = 0u;  // Windows grows the stack with an OS-managed guard page.
++#elif defined(__APPLE__)
+   *stack_size = pthread_get_stacksize_np(thread);
+   void* stack_addr = pthread_get_stackaddr_np(thread);
+ 
+@@ -2009,6 +2031,9 @@
+     }
+   }
+ 
++#if defined(_WIN32)
++  os << "  | sysTid=" << tid << "\n";
++#else
+   os << "  | sysTid=" << tid
+      << " nice=" << getpriority(PRIO_PROCESS, static_cast<id_t>(tid))
+      << " cgrp=" << scheduler_group_name;
+@@ -2057,6 +2082,7 @@
+      << " stm=" << stime
+      << " core=" << task_cpu
+      << " HZ=" << sysconf(_SC_CLK_TCK) << "\n";
++#endif
+   if (thread != nullptr) {
+     os << "  | stack=" << reinterpret_cast<void*>(thread->tlsPtr_.stack_begin) << "-"
+         << reinterpret_cast<void*>(thread->tlsPtr_.stack_end) << " stackSize="
+@@ -4431,6 +4457,10 @@
+ }
+ 
+ bool Thread::ProtectStack(bool fatal_on_error) {
++#if defined(_WIN32)
++  if (fatal_on_error) LOG(FATAL) << "Implicit stack protection is unavailable in the Windows interpreter";
++  return false;
++#else
+   void* pregion = tlsPtr_.stack_begin - kStackOverflowProtectedSize;
+   VLOG(threads) << "Protecting stack at " << pregion;
+   if (mprotect(pregion, kStackOverflowProtectedSize, PROT_NONE) == -1) {
+@@ -4442,12 +4472,17 @@
+     return false;
+   }
+   return true;
++#endif
+ }
+ 
+ bool Thread::UnprotectStack() {
++#if defined(_WIN32)
++  return false;
++#else
+   void* pregion = tlsPtr_.stack_begin - kStackOverflowProtectedSize;
+   VLOG(threads) << "Unprotecting stack at " << pregion;
+   return mprotect(pregion, kStackOverflowProtectedSize, PROT_READ|PROT_WRITE) == 0;
++#endif
+ }
+ 
+ void Thread::PushVerifier(verifier::MethodVerifier* verifier) {
+--- a/art/runtime/thread_list.cc
++++ b/art/runtime/thread_list.cc
+@@ -49,7 +49,10 @@
+ #include "trace.h"
+ #include "well_known_classes.h"
+ 
+-#if ART_USE_FUTEXES
++#if defined(_WIN32)
++#include "art_futex_protocol.h"
++#include <TlHelp32.h>
++#elif ART_USE_FUTEXES
+ #include "linux/futex.h"
+ #include "sys/syscall.h"
+ #ifndef SYS_futex
+@@ -124,7 +127,11 @@
+ 
+ void ThreadList::DumpNativeStacks(std::ostream& os) {
+   MutexLock mu(Thread::Current(), *Locks::thread_list_lock_);
++#if defined(_WIN32)
++  std::unique_ptr<BacktraceMap> map;
++#else
+   std::unique_ptr<BacktraceMap> map(BacktraceMap::Create(getpid()));
++#endif
+   for (const auto& thread : list_) {
+     os << "DUMPING THREAD " << thread->GetTid() << "\n";
+     DumpNativeStack(os, thread->GetTid(), map.get(), "\t");
+@@ -159,6 +166,27 @@
+ }
+ 
+ void ThreadList::DumpUnattachedThreads(std::ostream& os, bool dump_native_stack) {
++#if defined(_WIN32)
++  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
++  if (snapshot == INVALID_HANDLE_VALUE) return;
++  const DWORD process = GetCurrentProcessId();
++  Thread* self = Thread::Current();
++  THREADENTRY32 entry{};
++  entry.dwSize = sizeof(entry);
++  if (Thread32First(snapshot, &entry)) {
++    do {
++      if (entry.th32OwnerProcessID != process) continue;
++      const auto tid = static_cast<pid_t>(entry.th32ThreadID);
++      bool attached;
++      {
++        MutexLock mu(self, *Locks::thread_list_lock_);
++        attached = FindThreadByTid(tid) != nullptr;
++      }
++      if (!attached) DumpUnattachedThread(os, tid, dump_native_stack);
++    } while (Thread32Next(snapshot, &entry));
++  }
++  CloseHandle(snapshot);
++#else
+   DIR* d = opendir("/proc/self/task");
+   if (!d) {
+     return;
+@@ -181,6 +209,7 @@
+     }
+   }
+   closedir(d);
++#endif
+ }
+ 
+ // Dump checkpoint timeout in milliseconds. Larger amount on the target, since the device could be
+@@ -195,7 +224,9 @@
+         // Avoid verifying count in case a thread doesn't end up passing through the barrier.
+         // This avoids a SIGABRT that would otherwise happen in the destructor.
+         barrier_(0, /*verify_count_on_shutdown=*/false),
++#if !defined(_WIN32)
+         backtrace_map_(dump_native_stack ? BacktraceMap::Create(getpid()) : nullptr),
++#endif
+         dump_native_stack_(dump_native_stack) {
+     if (backtrace_map_ != nullptr) {
+       backtrace_map_->SetSuffixesToIgnore(std::vector<std::string> { "oat", "odex" });
+--- a/art/runtime/thread_pool.cc
++++ b/art/runtime/thread_pool.cc
+@@ -18,7 +18,9 @@
+ #include "thread_pool.h"
+ 
+ #include <sys/mman.h>
++#if !defined(_WIN32)
+ #include <sys/resource.h>
++#endif
+ #include <sys/time.h>
+ 
+ #include <pthread.h>
+@@ -40,7 +42,7 @@
+ 
+ static constexpr bool kMeasureWaitTime = false;
+ 
+-#if defined(__BIONIC__)
++#if defined(__BIONIC__) || defined(_WIN32)
+ static constexpr bool kUseCustomThreadPoolStack = false;
+ #else
+ static constexpr bool kUseCustomThreadPoolStack = true;
+@@ -72,11 +74,15 @@
+   const char* reason = "new thread pool worker thread";
+   pthread_attr_t attr;
+   CHECK_PTHREAD_CALL(pthread_attr_init, (&attr), reason);
++#if defined(_WIN32)
++  CHECK_PTHREAD_CALL(pthread_attr_setstacksize, (&attr, stack_size), reason);
++#else
+   if (kUseCustomThreadPoolStack) {
+     CHECK_PTHREAD_CALL(pthread_attr_setstack, (&attr, stack_.Begin(), stack_.Size()), reason);
+   } else {
+     CHECK_PTHREAD_CALL(pthread_attr_setstacksize, (&attr, stack_size), reason);
+   }
++#endif
+   CHECK_PTHREAD_CALL(pthread_create, (&pthread_, &attr, &Callback, this), reason);
+   CHECK_PTHREAD_CALL(pthread_attr_destroy, (&attr), reason);
+ }
+@@ -86,9 +92,9 @@
+ }
+ 
+ void ThreadPoolWorker::SetPthreadPriority(int priority) {
++#if defined(ART_TARGET_ANDROID)
+   CHECK_GE(priority, PRIO_MIN);
+   CHECK_LE(priority, PRIO_MAX);
+-#if defined(ART_TARGET_ANDROID)
+   int result = setpriority(PRIO_PROCESS, pthread_gettid_np(pthread_), priority);
+   if (result != 0) {
+     PLOG(ERROR) << "Failed to setpriority to :" << priority;
+--- a/art/runtime/trace.cc
++++ b/art/runtime/trace.cc
+@@ -14,9 +14,13 @@
+  * limitations under the License.
+  */
+ 
++#include <pthread.h>
++
+ #include "trace.h"
+ 
++#if !defined(_WIN32)
+ #include <sys/uio.h>
++#endif
+ #include <unistd.h>
+ 
+ #include "android-base/macros.h"
+--- a/art/runtime/verifier/method_verifier.cc
++++ b/art/runtime/verifier/method_verifier.cc
+@@ -4679,12 +4679,13 @@
+           illegal_field_access = true;
+         } else {
+           ClassAccessor accessor(*dex_file_, GetClassDef());
+-          illegal_field_access = (accessor.GetInstanceFields().end() ==
+-              std::find_if(accessor.GetInstanceFields().begin(),
+-                           accessor.GetInstanceFields().end(),
+-                           [field_idx] (const ClassAccessor::Field& f) {
+-                             return f.GetIndex() == field_idx;
+-                           }));
++          illegal_field_access = true;
++          for (const ClassAccessor::Field& f : accessor.GetInstanceFields()) {
++            if (f.GetIndex() == field_idx) {
++              illegal_field_access = false;
++              break;
++            }
++          }
+         }
+       } else if (field->GetDeclaringClass() != GetDeclaringClass().GetClass()) {
+         illegal_field_access = true;
+--- a/external/dlmalloc/malloc.c
++++ b/external/dlmalloc/malloc.c
+@@ -543,8 +543,15 @@
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ #include <tchar.h>
++#ifndef HAVE_MMAP
+ #define HAVE_MMAP 1
++#endif
++#ifndef HAVE_MORECORE
+ #define HAVE_MORECORE 0
++#endif
++#if defined(ART_WINDOWS_MSPACE)
++#define DEFAULT_GRANULARITY ((size_t)4096)
++#endif
+ #define LACKS_UNISTD_H
+ #define LACKS_SYS_PARAM_H
+ #define LACKS_SYS_MMAN_H
+--- a/libcore/luni/src/main/native/libcore_io_Memory.cpp
++++ b/libcore/luni/src/main/native/libcore_io_Memory.cpp
+@@ -27,7 +27,11 @@
+ #include <nativehelper/jni_macros.h>
+ 
+ #include "JniConstants.h"
++#if defined(_WIN32)
++#include <byteswap.h>
++#else
+ #include "Portability.h"
++#endif
+ #include "ScopedBytes.h"
+ 
+ // Use packed structures for access to unaligned data on targets with alignment restrictions.
+--- a/libcore/ojluni/src/main/native/FileDescriptor_md.c
++++ b/libcore/ojluni/src/main/native/FileDescriptor_md.c
+@@ -22,7 +22,11 @@
+  * or visit www.oracle.com if you need additional information or have any
+  * questions.
+  */
++#if defined(_WIN32)
++#include <io.h>
++#else
+ #include <sys/socket.h>
++#endif
+ #include <sys/types.h>
+ 
+ #include "jni.h"
+@@ -63,11 +67,17 @@
+ }
+ 
+ JNIEXPORT jboolean JNICALL FileDescriptor_isSocket(JNIEnv *env, jclass ignored, jint fd) {
++#if defined(_WIN32)
++    // The Windows libcore adapter supplies CRT file descriptors only.
++    (void)fd;
++    return JNI_FALSE;
++#else
+     // BEGIN Android-changed: isSocket - do not clear socket error code
+     int domain;
+     socklen_t domain_length = sizeof(domain);
+     return TEMP_FAILURE_RETRY(getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &domain_length)) == 0;
+     // END Android-changed: isSocket - do not clear socket error code
++#endif
+ }
+ 
+ static JNINativeMethod gMethods[] = {
+--- a/libcore/ojluni/src/main/native/System.c
++++ b/libcore/ojluni/src/main/native/System.c
+@@ -27,6 +27,15 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#if defined(_WIN32)
++#include <direct.h>
++#define getcwd _getcwd
++extern long long art_windows_monotonic_nanoseconds(void);
++#endif
++#if defined(_WIN32)
++#include <direct.h>
++#define getcwd _getcwd
++#endif
+ 
+ #include <log/log.h>
+ 
+@@ -253,7 +262,11 @@
+ 
+ static jlong System_nanoTime() {
+   struct timespec now;
++#if defined(_WIN32)
++  return art_windows_monotonic_nanoseconds();
++#else
+   clock_gettime(CLOCK_MONOTONIC, &now);
++#endif
+   return now.tv_sec * 1000000000LL + now.tv_nsec;
+ }
+ 
+--- a/libcore/ojluni/src/main/native/jni_util_md.c
++++ b/libcore/ojluni/src/main/native/jni_util_md.c
+@@ -24,6 +24,9 @@
+  */
+ 
+ #include <string.h>
++#if defined(_WIN32)
++#include <sys/cdefs.h>
++#endif
+ 
+ #include "jni.h"
+ #include "jni_util.h"
+--- a/libnativehelper/JniConstants.c
++++ b/libnativehelper/JniConstants.c
+@@ -16,7 +16,11 @@
+ 
+ #include "JniConstants.h"
+ 
++#if defined(_WIN32)
++#include <windows.h>
++#else
+ #include <pthread.h>
++#endif
+ #include <stdbool.h>
+ #include <stddef.h>
+ #include <string.h>
+@@ -110,10 +114,21 @@
+     return field;
+ }
+ 
++#if defined(_WIN32)
++static INIT_ONCE g_initialized = INIT_ONCE_STATIC_INIT;
++#else
+ static pthread_once_t g_initialized = PTHREAD_ONCE_INIT;
+ static JNIEnv* g_init_env;
+-
++#endif
++
++#if defined(_WIN32)
++static BOOL CALLBACK InitializeConstants(PINIT_ONCE once, PVOID parameter, PVOID* context) {
++    (void)once;
++    (void)context;
++    JNIEnv* g_init_env = (JNIEnv*)parameter;
++#else
+ static void InitializeConstants() {
++#endif
+     // Initialize cached classes.
+ #define JCLASS_INITIALIZE(cls, signature, androidOnly)                      \
+     CLASS_NAME(cls) = FindClass(g_init_env, signature, androidOnly);
+@@ -133,14 +148,23 @@
+         FindField(g_init_env, CLASS_NAME(cls), #field, signature, isStatic);
+     JFIELDID_CONSTANTS_LIST(JFIELDID_INITIALIZE)
+ #undef JFIELDID_INITIALIZE
++#if defined(_WIN32)
++    return TRUE;
++#endif
+ }
+ 
+ void EnsureInitialized(JNIEnv* env) {
+     // This method has to be called in every cache accesses because library can be built
+     // 2 different ways and existing usage for compat version doesn't have a good hook for
+     // initialization and is widely used.
++#if defined(_WIN32)
++    if (!InitOnceExecuteOnce(&g_initialized, InitializeConstants, env, NULL)) {
++        (*env)->FatalError(env, "Could not initialize the Windows JNI constants cache");
++    }
++#else
+     g_init_env = env;
+     pthread_once(&g_initialized, InitializeConstants);
++#endif
+ }
+ 
+ // API exported by libnativehelper_api.h.
+@@ -164,8 +188,12 @@
+ 
+     // If jniConstantsUninitialize is called, runtime has shutdown. Reset
+     // state as some tests re-start the runtime.
++#if defined(_WIN32)
++    InitOnceInitialize(&g_initialized);
++#else
+     pthread_once_t o = PTHREAD_ONCE_INIT;
+     memcpy(&g_initialized, &o, sizeof(o));
++#endif
+ }
+ 
+ //

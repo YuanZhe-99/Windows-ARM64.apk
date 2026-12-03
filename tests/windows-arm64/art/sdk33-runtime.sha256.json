@@ -1,0 +1,54 @@
+{
+  "apex/com.android.art/javalib/core-oj.jar": {
+    "bytes": 5290635,
+    "sha256": "5d3d6cd751b2cf7e011e7ddf22c1faf876375103b899180d5f4e73263151c1d4"
+  },
+  "apex/com.android.art/javalib/core-libart.jar": {
+    "bytes": 563021,
+    "sha256": "77f6189f5b86d6325def87dd3c236a27759c930645a844eca05a31ba34430ed1"
+  },
+  "apex/com.android.art/javalib/okhttp.jar": {
+    "bytes": 406869,
+    "sha256": "5fabb92532a3dca846a9c6efa555bb8fffb2159929ed3e737a6b10b0526e257d"
+  },
+  "apex/com.android.art/javalib/bouncycastle.jar": {
+    "bytes": 1477845,
+    "sha256": "d0ef8e3ae3e23dd2967477b82dcd65e5b3662d977eaa1c00b43b9b65afd1a8f1"
+  },
+  "apex/com.android.art/javalib/apache-xml.jar": {
+    "bytes": 1230332,
+    "sha256": "f079846c14ef74ef3a99ae315f5cb43eba8f49974b5d4678ad8ef96b9800242b"
+  },
+  "apex/com.android.conscrypt/javalib/conscrypt.jar": {
+    "bytes": 464421,
+    "sha256": "fc7fcd77c30436d5fc2e91921a2e36158c54d1ecf93b83c9bf7bcf01e12a4fe3"
+  },
+  "apex/com.android.i18n/javalib/core-icu4j.jar": {
+    "bytes": 2851772,
+    "sha256": "76a960b03a8f33e20d92465f5dffc8d9649afcf5844f91b00edf0cdfc8d55834"
+  },
+  "apex/com.android.i18n/etc/icu/icudt70l.dat": {
+    "bytes": 26511280,
+    "sha256": "2dd315acabc0c94f72a1763d345cae2332a2d3a202da0e9a4866d1d0d67c5eeb"
+  },
+  "apex/com.android.tzdata/etc/icu/icu_tzdata.dat": {
+    "bytes": 240720,
+    "sha256": "bf27f2ac92bc24aac6d7be1e7e35596d3ed92a2bfd88aaefa992539f3dcb56a3"
+  },
+  "apex/com.android.tzdata/etc/tz/telephonylookup.xml": {
+    "bytes": 248,
+    "sha256": "c4f513434536ad23132bf22945e187317cfb2c47a9dd767e2f809357f6a7ca9a"
+  },
+  "apex/com.android.tzdata/etc/tz/tz_version": {
+    "bytes": 17,
+    "sha256": "aaab9ab74eca63b8d917370e4e01750155b4a395c40fe9363e26ec45dcd05bf9"
+  },
+  "apex/com.android.tzdata/etc/tz/tzdata": {
+    "bytes": 481827,
+    "sha256": "e59a68844f61767bf36d8ddadf9286f1f73306ed8db0eff1253968ebbd45854c"
+  },
+  "apex/com.android.tzdata/etc/tz/tzlookup.xml": {
+    "bytes": 36976,
+    "sha256": "a4b15a17e51fe40cff9be5802c282891f7ae1ef1bd226e05246e4348d05d44e3"
+  }
+}
