@@ -12,4 +12,6 @@ public final class PaintKt {
     }
     public static native void _nSetShader(long paintPtr, long shaderPtr);
     public static native void _nSetImageFilter(long paintPtr, long filterPtr);
+    /** Sets the paint's straight ARGB color. */
+    public static native void _nSetColor(long paintPtr, int argb);
 }
