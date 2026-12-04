@@ -92,6 +92,11 @@ file leaves the defaults. The `demo` folder keeps the sample run apart from a re
 `internal/winapk` (`Runtime`) implements the runtime ↔ front-end contract over `winapk.exe` and
 one per-APK runtime process (`winapk run --embed <token>`).
 
+`LaunchSpec.VM` selects the managed backend. An empty value uses the default JVM. `VMART` sends
+`--vm=art` and defaults graphics to `off`. The experimental ART launch requires an installed
+`bin/art` bundle, a DEX APK without guest libraries, and native and graphics modes set to `off`.
+The same frame and control channel serves both backends. [ART fixture guide](../../tests/windows-arm64/art/README.md)
+
 | Call | Runtime contract |
 |---|---|
 | `Doctor(ctx, javaHome)` | `winapk doctor --json`: `Report` with the Java runtime found (own or chosen, native ARM64 or not), the machine, GPU/Vulkan/ANGLE inventory, Mac.apk commit, and each feature's level (`works`, `experimental`, `unavailable`) |

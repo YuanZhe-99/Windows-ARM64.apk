@@ -364,3 +364,5 @@ Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品�
 `hello-art-view.apk` 夹具通过现有 Framework 运行应用自有 `View`。嵌入探针在 400×800 处读回预期中心像素 `ac6824ff`，并经真实管道向 Activity 传递按下和抬起事件。呈现省略逻辑计入 ART 绘制后，共享内存收到绿色重绘像素 `119933ff`。调整到 480×620 后仍读回绿色像素。首次停止在 VM 销毁时触发了 FLS 回调断言。让 Windows 线程清理开始后的键释放回调直接返回，`Boot.run` 正常返回，APK 进程退出码为 0。产品 Java 套件也通过全部 43 项。独立 E0 探针仍明确要求并记录 `DestroyJavaVM` 返回。
 
 嵌入验收脚本在停止期间持续读取管道事件。完整运行在同一进程中通过指针、像素、调整尺寸和进程退出检查。同一 APK 在独立窗口响应 Win32 指针消息，客户区像素变为 RGB `119933`，关闭后退出码为 0。本地证据为 `build/art-study/art-view-embed-010/` 与 `build/art-study/art-view-standalone-001/` 下的 `frame.json` 和 `run/receipt.json`。
+
+实验性产品入口 `winapk run --vm=art` 也能在独立窗口启动 View APK 并呈现 200×280 像素。`TestRealARTRuntimeEmbed` 通过 Go `Runtime.Launch` 使用同一产品入口，验证重新挂接 API、指针输入和调整尺寸后的连续出帧、提交字符 `界` 和 Back 的可见响应，以及停止后退出码为 0。管道 `OVERLAPPED` 缓冲区固定到 Windows 完成连接或确认取消。由于 VM 可能直到进程退出才释放 APK 与 Framework 文件，启动器将已核验输入存入按内容寻址的代码目录。

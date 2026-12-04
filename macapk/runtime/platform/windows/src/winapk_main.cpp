@@ -164,7 +164,7 @@ void PrintText(const Report& r) {
 int Usage() {
     fputs("usage: winapk doctor [--json] [--present] [--no-jvm] [--java-home <dir>]\n"
           "       winapk inspect <apk> [--json]\n"
-          "       winapk run <apk> [--native=off|restricted] [--profile=N0|N1|N2] [--graphics=off|auto|vulkan|d3d11]\n"
+          "       winapk run <apk> [--vm=jvm|art] [--native=off|restricted] [--profile=N0|N1|N2] [--graphics=off|auto|vulkan|d3d11]\n"
           "                        [--data-dir <dir>] [--java-home <dir>] [--size <w>x<h>]\n"
           "       winapk dex <apk> <out.jar> [--java-home <dir>]\n"
           "       winapk --version\n", stderr);
@@ -200,7 +200,8 @@ int wmain(int argc, wchar_t** argv) {
         ra.apk = full(argv[2]);
         for (int i = 3; i < argc; ++i) {
             std::wstring a = argv[i];
-            if (a.rfind(L"--native=", 0) == 0) ra.native = a.substr(9);
+            if (a.rfind(L"--vm=", 0) == 0) ra.vm = a.substr(5);
+            else if (a.rfind(L"--native=", 0) == 0) ra.native = a.substr(9);
             else if (a.rfind(L"--profile=", 0) == 0) ra.profile = a.substr(10);
             else if (a.rfind(L"--graphics=", 0) == 0) ra.graphics = a.substr(11);
             else if (a == L"--data-dir" && i + 1 < argc) ra.dataDir = full(argv[++i]);

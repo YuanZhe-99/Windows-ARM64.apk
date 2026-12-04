@@ -73,6 +73,8 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
 
 `internal/winapk`（`Runtime`）基于 `winapk.exe` 与每个 APK 一个的运行时进程（`winapk run --embed <token>`）实现运行时 ↔ 前端契约。
 
+`LaunchSpec.VM` 选择托管后端，空值使用默认 JVM。`VMART` 传递 `--vm=art`，图形模式默认 `off`。ART 实验入口要求已暂存的 `bin/art`、含 DEX 且无客体库的 APK，以及设为 `off` 的原生与图形模式。两个后端共用帧与控制通道。 [ART 夹具指南](../../tests/windows-arm64/art/README.md)
+
 | 调用 | 运行时契约 |
 |---|---|
 | `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report`，包括找到的 Java 运行时（自带或选定、是否原生 ARM64）、机器信息、GPU/Vulkan/ANGLE 清单、Mac.apk 提交，以及每项功能的级别（`works`、`experimental`、`unavailable`） |

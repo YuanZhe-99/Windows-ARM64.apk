@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,6 +43,7 @@ type embedChannel struct {
 	pipeH     windows.Handle
 	connEv    windows.Handle
 	connOv    windows.Overlapped
+	connPin   runtime.Pinner
 	connected bool
 	pipe      *os.File
 	pending   []string
@@ -80,17 +82,6 @@ func newEmbedChannel() (*embedChannel, error) {
 		_ = windows.CloseHandle(pipeH)
 		return nil, fmt.Errorf("create pipe event: %w", err)
 	}
-	var ov windows.Overlapped
-	ov.HEvent = ev
-	connected := false
-	if err := windows.ConnectNamedPipe(pipeH, &ov); err == nil || errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
-		connected = true
-	} else if !errors.Is(err, windows.ERROR_IO_PENDING) {
-		_ = windows.CloseHandle(ev)
-		_ = windows.CloseHandle(pipeH)
-		return nil, fmt.Errorf("listen embed pipe: %w", err)
-	}
-
 	totalBytes := uint64(embedHeaderLen) + uint64(embedMaxPixels)*4*2
 	mapName, err := windows.UTF16PtrFromString(`Local\winapk-frame-` + token)
 	if err != nil {
@@ -121,16 +112,27 @@ func newEmbedChannel() (*embedChannel, error) {
 	hdr.seq = 0
 	hdr.maxPixels = embedMaxPixels
 
-	return &embedChannel{
-		token:     token,
-		pipeH:     pipeH,
-		connEv:    ev,
-		connOv:    ov,
-		connected: connected,
-		mapH:      mapH,
-		hdr:       hdr,
-		mem:       mem,
-	}, nil
+	c := &embedChannel{
+		token:  token,
+		pipeH:  pipeH,
+		connEv: ev,
+		connOv: windows.Overlapped{HEvent: ev},
+		mapH:   mapH,
+		hdr:    hdr,
+		mem:    mem,
+	}
+	// Windows completes the overlapped connect after this call has returned.
+	c.connPin.Pin(&c.connOv)
+	if err := windows.ConnectNamedPipe(pipeH, &c.connOv); err == nil || errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
+		c.connected = true
+		c.connPin.Unpin()
+	} else if !errors.Is(err, windows.ERROR_IO_PENDING) {
+		c.connected = true
+		c.connPin.Unpin()
+		c.close()
+		return nil, fmt.Errorf("listen embed pipe: %w", err)
+	}
+	return c, nil
 }
 
 // mapSharedFrameBuffer maps mapH and converts the OS address to Go-managed header
@@ -171,6 +173,17 @@ func (c *embedChannel) accept(stopCh <-chan struct{}) (*os.File, error) {
 	defer c.mu.Unlock()
 	if c.closed.Load() {
 		return nil, errors.New("embed channel closed")
+	}
+	if !c.connected {
+		var transferred uint32
+		err := windows.GetOverlappedResult(c.pipeH, &c.connOv, &transferred, false)
+		if !errors.Is(err, windows.ERROR_IO_INCOMPLETE) {
+			c.connected = true
+			c.connPin.Unpin()
+		}
+		if err != nil {
+			return nil, fmt.Errorf("accept embed pipe: %w", err)
+		}
 	}
 	if c.connEv != 0 {
 		_ = windows.CloseHandle(c.connEv)
@@ -261,6 +274,13 @@ func (c *embedChannel) close() {
 	if c.pipe != nil {
 		_ = c.pipe.Close()
 		c.pipe = nil
+	}
+	if !c.connected && c.pipeH != 0 {
+		_ = windows.CancelIoEx(c.pipeH, &c.connOv)
+		var transferred uint32
+		_ = windows.GetOverlappedResult(c.pipeH, &c.connOv, &transferred, true)
+		c.connected = true
+		c.connPin.Unpin()
 	}
 	if c.connEv != 0 {
 		_ = windows.CloseHandle(c.connEv)

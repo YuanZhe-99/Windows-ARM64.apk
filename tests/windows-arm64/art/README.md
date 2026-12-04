@@ -72,3 +72,22 @@ Use the same ART probe, Framework DEX archive and product bridge as above. `test
 `test_framework_canvas.ps1` uses a Framework JAR and its DEX archive built with the ART raster changes. Place the product's `bin/skia` directory beside the ART runtime DLL. The probe enables `winapk.art.raster` in its own process and checks a solid rectangle, translated intersection clips, save and restore, and default-font text on mutable Android `Bitmap` objects. It detaches the raster before recycling the bitmaps. Text shaping and the remaining Canvas operations require separate coverage.
 
 `test_win32_frames.ps1 -ViewApk` uses the generated `hello-art-view.apk`, the `ApkFrameworkProbe` DEX from `test_apk_framework.ps1` as `-ApkBootDex`, and the staged system resources as `-FrameworkResourceApk`. It waits for the APK's own center pixel, sends a pointer gesture and verifies the changed pixel before and after resize. It then sends `stop` and records the bootstrap return and process exit. With `-Standalone`, it reads the client pixel from the APK's window, clicks via Win32 messages and waits for the changed pixel and clean window close. In-app text input and frontend reattachment need separate checks.
+
+## Experimental product launch
+
+Stage an ART Release build, its locked SDK inputs, the raster-enabled Framework DEX archive and the product's Skiko files beside `winapk.exe`. The staging command verifies the boot inputs before making the bundle visible.
+
+```powershell
+& "$recipe/stage_winapk_art.ps1" -ArtBin "$build/bin" -FrameworkDex $frameworkDex `
+    -RuntimeInputs $runtimeInputs -SkiaDir "$product/bin/skia" -WinapkBin "$product/bin"
+& "$product/bin/winapk.exe" run $helloArtViewApk --vm=art --graphics=off --native=off
+```
+
+`winapk run` inspects the APK, caches a verified copy of the APK and Framework DEX under the package's code directory, and starts ART in-process. The Go client selects this path through `LaunchSpec.VM = VMART`. The existing pipe and shared frame transport are used for embedding. The default backend is `jvm`. ART launches currently admit DEX APKs without guest libraries and use the opt-in software raster path.
+
+Run the Go integration test on Windows ARM64 after staging the bundle. It uses pixel changes to verify the reattachment API, pointer input, resize, Unicode text and Back, then checks that `Stop` exits zero.
+
+```powershell
+$env:WINAPK_ART_TEST_APK = (Resolve-Path $helloArtViewApk).Path
+go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
+```

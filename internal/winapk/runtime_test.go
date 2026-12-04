@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -196,6 +197,98 @@ func TestStorageAndJavaInstall(t *testing.T) {
 
 // TestRealRuntimeEmbed exercises Doctor, Inspect and `--embed` frame/input/resize/stop
 // against the built ARM64 `winapk.exe` and `hello-java.apk` when present.
+// TestRealARTRuntimeEmbed verifies the launch and frame contract for the source-owned ART View APK.
+func TestRealARTRuntimeEmbed(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
+		t.Skip("requires Windows ARM64 host")
+	}
+	rt := NewRuntime("")
+	if rt.Executable() == "" {
+		t.Skip("winapk.exe not built")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(rt.Executable()), "art", "framework.jar")); err != nil {
+		t.Skip("experimental ART bundle not staged")
+	}
+	apk := os.Getenv("WINAPK_ART_TEST_APK")
+	if apk == "" {
+		t.Skip("set WINAPK_ART_TEST_APK to the hello-art-view.apk fixture")
+	}
+	if _, err := os.Stat(apk); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	type sample struct {
+		width, height int
+		pixel         color.RGBA
+	}
+	pixels := make(chan sample, 64)
+	ended := make(chan State, 1)
+	proc, err := rt.Launch(LaunchSpec{Path: apk, VM: VMART, DataDir: t.TempDir(), Width: 320, Height: 480}, func(s State) {
+		if s.Phase == Stopped || s.Phase == Failed {
+			select {
+			case ended <- s:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = proc.Kill() })
+	proc.SetFrameHandler(func(img *image.RGBA) {
+		w, h := img.Rect.Dx(), img.Rect.Dy()
+		select {
+		case pixels <- sample{w, h, img.RGBAAt(img.Rect.Min.X+w/2, img.Rect.Min.Y+h/2)}:
+		default:
+		}
+	})
+	waitPixel := func(want color.RGBA, previous sample) sample {
+		t.Helper()
+		for {
+			select {
+			case s := <-pixels:
+				if s.pixel == want && (previous.width == 0 || s.width != previous.width || s.height != previous.height) {
+					return s
+				}
+			case s := <-ended:
+				t.Fatalf("ART exited before frame %v: %s (%s), log %s: %v", want, s.Phase, s.Category, s.LogPath, s.Log)
+			case <-ctx.Done():
+				t.Fatalf("timed out waiting for ART frame %v", want)
+			}
+		}
+	}
+	waitPixel(color.RGBA{0xac, 0x68, 0x24, 0xff}, sample{})
+	if !proc.Reattach(true) || !proc.Reattach(false) {
+		t.Fatal("ART process rejected Reattach")
+	}
+	proc.SendPointer(PointerDown, 80, 80)
+	proc.SendPointer(PointerUp, 80, 80)
+	green := color.RGBA{0x11, 0x99, 0x33, 0xff}
+	before := waitPixel(green, sample{})
+	if err := proc.Resize(480, 620); err != nil {
+		t.Fatal(err)
+	}
+	waitPixel(green, before)
+	proc.SendText("界")
+	waitPixel(color.RGBA{0xcc, 0x77, 0x11, 0xff}, sample{})
+	if err := proc.Back(); err != nil {
+		t.Fatal(err)
+	}
+	waitPixel(color.RGBA{0x91, 0x32, 0xb0, 0xff}, sample{})
+	if err := proc.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case s := <-ended:
+		if s.Phase != Stopped || s.ExitCode != 0 {
+			t.Fatalf("ART stop: %s (%s), exit %d, log %s", s.Phase, s.Category, s.ExitCode, s.LogPath)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for ART stop")
+	}
+}
+
 func TestRealRuntimeEmbed(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
 		t.Skip("requires Windows ARM64 host")

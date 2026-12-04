@@ -170,9 +170,19 @@ const (
 	NativeRestricted Native = "restricted"
 )
 
+// ManagedVM selects the APK process's managed runtime.
+type ManagedVM string
+
+const (
+	VMJVM ManagedVM = "jvm"
+	VMART ManagedVM = "art"
+)
+
 // LaunchSpec is how an APK starts.
 type LaunchSpec struct {
 	Path string
+	// VM selects the managed runtime. An empty value uses the default JVM.
+	VM ManagedVM
 	// JavaHome is the folder the person chose, "" for the one Doctor found.
 	JavaHome string
 	// DataDir is the App data root, "" for DefaultDataDir().

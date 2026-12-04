@@ -404,7 +404,11 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 	}
 	gfx := spec.Graphics
 	if gfx == "" {
-		gfx = "auto"
+		if spec.VM == VMART {
+			gfx = "off"
+		} else {
+			gfx = "auto"
+		}
 	}
 	dataDir := spec.DataDir
 	if dataDir == "" {
@@ -417,6 +421,9 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 		"--native=" + string(native),
 		"--graphics=" + gfx,
 		"--size", fmt.Sprintf("%dx%d", w, h),
+	}
+	if spec.VM != "" {
+		args = append(args, "--vm="+string(spec.VM))
 	}
 	if native == NativeRestricted && spec.Profile != "" {
 		args = append(args, "--profile="+string(spec.Profile))
@@ -700,6 +707,8 @@ func classifyLogLine(raw string) (level, stage, msg, category string) {
 			stage = "dex.convert"
 		case strings.HasPrefix(msg, "stage jvm-created"):
 			stage = "jvm.start"
+		case strings.HasPrefix(msg, "stage art-created"):
+			stage = "art.start"
 		case strings.Contains(msg, "GLES"), strings.Contains(msg, "EGL"), strings.Contains(msg, "Vulkan"):
 			stage = "gfx.select"
 		case strings.HasPrefix(msg, "stage guest-libraries"):
