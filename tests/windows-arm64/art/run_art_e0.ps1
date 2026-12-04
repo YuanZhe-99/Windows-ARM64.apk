@@ -147,6 +147,7 @@ if ($ProbeRaster) { $args += '-Dwinapk.art.raster=true' }
 foreach ($arg in $args) { $start.ArgumentList.Add($arg) }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $process = [Diagnostics.Process]::Start($start)
+$process.Id | Set-Content -LiteralPath (Join-Path $Output 'pid.txt')
 $stdout = $process.StandardOutput.ReadToEndAsync()
 $stderrPath = Join-Path $Output 'stderr.log'
 $stderrLog = [IO.File]::Open($stderrPath, 'CreateNew', 'Write', 'ReadWrite')

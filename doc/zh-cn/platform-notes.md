@@ -362,3 +362,5 @@ Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品�
 扩展后的 `test_framework_canvas.ps1` 验证了原生 Skia 平移、矩形求交裁剪、交集为空时绘制、变换与裁剪恢复，以及 `Canvas.drawText` 默认字体字形的可见像素和边界。在 ARM64 ART 上退出码为 0。旋转、缩放、文本排版和通用 Paint 模式仍需单独验证。本轮 ART 后端暂缓 Vulkan 验收。
 
 `hello-art-view.apk` 夹具通过现有 Framework 运行应用自有 `View`。嵌入探针在 400×800 处读回预期中心像素 `ac6824ff`，并经真实管道向 Activity 传递按下和抬起事件。呈现省略逻辑计入 ART 绘制后，共享内存收到绿色重绘像素 `119933ff`。调整到 480×620 后仍读回绿色像素。首次停止在 VM 销毁时触发了 FLS 回调断言。让 Windows 线程清理开始后的键释放回调直接返回，`Boot.run` 正常返回，APK 进程退出码为 0。产品 Java 套件也通过全部 43 项。独立 E0 探针仍明确要求并记录 `DestroyJavaVM` 返回。
+
+嵌入验收脚本在停止期间持续读取管道事件。完整运行在同一进程中通过指针、像素、调整尺寸和进程退出检查。同一 APK 在独立窗口响应 Win32 指针消息，客户区像素变为 RGB `119933`，关闭后退出码为 0。本地证据为 `build/art-study/art-view-embed-010/` 与 `build/art-study/art-view-standalone-001/` 下的 `frame.json` 和 `run/receipt.json`。

@@ -20,7 +20,6 @@ $PSNativeCommandUseErrorActionPreference = $true
 New-Item -ItemType Directory $Output | Out-Null
 $root = (Resolve-Path -LiteralPath $Output).ProviderPath
 if ($ViewApk) {
-    if ($Standalone) { throw 'The APK frame test uses the embedded control pipe' }
     $ViewApk = (Resolve-Path -LiteralPath $ViewApk).ProviderPath
     $ApkBootDex = (Resolve-Path -LiteralPath $ApkBootDex).ProviderPath
 } else {
@@ -61,6 +60,7 @@ public static class ArtFrameWindow {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int l, t, r, b; }
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
 }
 '@
 } else {
@@ -87,10 +87,17 @@ try {
     if ($Standalone) {
         $timer = [Diagnostics.Stopwatch]::StartNew()
         $painted = $false
-        while (!$painted -and $timer.Elapsed.TotalSeconds -lt 15 -and
+        $sentPointer = $false
+        $visibleTimeout = if ($ViewApk) { 215 } else { 15 }
+        $pidFile = Join-Path $options.Output 'pid.txt'
+        while (!$painted -and $timer.Elapsed.TotalSeconds -lt $visibleTimeout -and
                $job.State -notin 'Completed', 'Failed', 'Stopped') {
-            $window = Get-Process -Name art_vm_probe -ErrorAction SilentlyContinue |
-                Where-Object MainWindowTitle -eq $options.FixtureArgument | Select-Object -First 1
+            $window = if (Test-Path -LiteralPath $pidFile) {
+                $windowPid = 0
+                if ([int]::TryParse((Get-Content -LiteralPath $pidFile -Raw), [ref]$windowPid)) {
+                    Get-Process -Id $windowPid -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne ([IntPtr]::Zero)
+                }
+            }
             if ($window) {
                 $rect = [ArtFrameWindow+Rect]::new()
                 if ([ArtFrameWindow]::GetClientRect($window.MainWindowHandle, [ref]$rect) -and $rect.r -gt 8 -and $rect.b -gt 8) {
@@ -100,7 +107,19 @@ try {
                         $dc = $graphics.GetHdc()
                         try { $printed = [ArtFrameWindow]::PrintWindow($window.MainWindowHandle, $dc, 3) }
                         finally { $graphics.ReleaseHdc($dc) }
-                        $painted = $printed -and ($image.GetPixel(8, 8).ToArgb() -band 0xffffff) -eq 0x2468ac
+                        if ($printed -and $ViewApk) {
+                            $x = [int][Math]::Floor($rect.r / 2)
+                            $y = [int][Math]::Floor($rect.b / 2)
+                            $sample = $image.GetPixel($x, $y).ToArgb() -band 0xffffff
+                            if (!$sentPointer -and $sample -eq 0xac6824) {
+                                $coordinates = [IntPtr]::new($x -bor ($y -shl 16))
+                                $sentPointer = [ArtFrameWindow]::PostMessageW($window.MainWindowHandle, 0x0201, [UIntPtr]::new(1), $coordinates) -and
+                                    [ArtFrameWindow]::PostMessageW($window.MainWindowHandle, 0x0202, [UIntPtr]::Zero, $coordinates)
+                            }
+                            $painted = $sentPointer -and $sample -eq 0x119933
+                        } elseif ($printed) {
+                            $painted = ($image.GetPixel(8, 8).ToArgb() -band 0xffffff) -eq 0x2468ac
+                        }
                     } finally {
                         $graphics.Dispose()
                         $image.Dispose()
@@ -110,9 +129,12 @@ try {
             if (!$painted) { Start-Sleep -Milliseconds 50 }
         }
         if (!$painted -or !$window.CloseMainWindow()) { throw 'Standalone window did not show its expected pixel or accept close' }
-        if (!(Wait-Job -Job $job -Timeout 10) -or $job.State -ne 'Completed') { throw 'Standalone probe did not stop cleanly' }
+        $visibleStopTimeout = if ($ViewApk) { 30 } else { 10 }
+        if (!(Wait-Job -Job $job -Timeout $visibleStopTimeout)) { throw 'Standalone probe did not stop cleanly' }
         Receive-Job $job
-        @{ passed = $true; clientRgb = '2468ac' } | ConvertTo-Json | Set-Content "$root/frame.json"
+        if ($job.State -ne 'Completed') { throw 'Standalone probe did not stop cleanly' }
+        $rgb = if ($ViewApk) { '119933' } else { '2468ac' }
+        @{ passed = $true; clientRgb = $rgb; pointerChangedClientRgb = $sentPointer } | ConvertTo-Json | Set-Content "$root/frame.json"
         return
     }
     if (!$connection.Wait(10000)) { throw 'ART process did not connect to the embed pipe' }
@@ -169,10 +191,13 @@ try {
     }
     if (!$resized) { throw "Timed out waiting for the requested frame (initial=$initialWidth x $initialHeight; input=$changed)" }
     $writer.WriteLine('stop')
+    # Keep draining the bridge's event pipe while Boot and the window close.
+    $remainingEvents = $reader.ReadToEndAsync()
     $stopTimeout = if ($ViewApk) { 30 } else { 10 }
     if (!(Wait-Job -Job $job -Timeout $stopTimeout)) { throw "ART did not stop within $stopTimeout seconds" }
     Receive-Job $job
     if ($job.State -ne 'Completed') { throw 'ART did not stop cleanly' }
+    if (!$remainingEvents.Wait(1000)) { throw 'ART left its event pipe open after process exit' }
     $receipt = [ordered]@{ passed = $true; initialWidth = $initialWidth; initialHeight = $initialHeight; width = $width; height = $height }
     if ($ViewApk) { $receipt.pointerChangedCenterRgba = '119933ff' }
     else { $receipt.firstRgba = '2468acff'; $receipt.lastRgba = 'ac6824ff' }
