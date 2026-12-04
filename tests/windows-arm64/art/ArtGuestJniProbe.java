@@ -1,4 +1,5 @@
 import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 
 /** Exercises the existing Windows ELF/JNI bridge against a real ART class loader. */
 public final class ArtGuestJniProbe {
@@ -24,5 +25,21 @@ public final class ArtGuestJniProbe {
             throw new AssertionError("Guest JNI load count or export result differed");
         }
         System.out.println("elf.jni.load-count=1 value=43");
+        Method matrix = activity.getDeclaredMethod("nativeMatrix", String.class, int[].class, double.class, long.class);
+        matrix.setAccessible(true);
+        int[] values = {7};
+        if (!"JNI:nested".equals(matrix.invoke(null, "JNI", values, 3.25, 4294967297L)) || values[0] != 99) {
+            throw new AssertionError("Guest JNI nested callback or array differed");
+        }
+        System.out.println("elf.jni.nested-callback=PASS");
+
+        try {
+            load.invoke(null, app, "not-shipped.so");
+            throw new AssertionError("Unadmitted ELF opened");
+        } catch (InvocationTargetException failure) {
+            if (!(failure.getCause() instanceof UnsatisfiedLinkError) ||
+                    !failure.getCause().getMessage().startsWith("GUEST_ABI_UNSUPPORTED:")) throw failure;
+        }
+        System.out.println("elf.jni.unadmitted=REJECTED");
     }
 }
