@@ -42,6 +42,8 @@ public class Canvas {
     private Bitmap bitmap;
     private BufferedImage image;       // == bitmap.macapkAwtImage() when present
     private Graphics2D g;              // current graphics context
+    private ArtRasterCanvas artRaster;
+    static final boolean ART_RASTER = Boolean.getBoolean("winapk.art.raster");
 
     // Transform stack for save() / restore(). Stores AffineTransform
     // snapshots; we can extend to clip + paint state later as apps
@@ -60,7 +62,7 @@ public class Canvas {
     // encode that as the singleton sentinel NO_CLIP, swapped back to
     // null on restore(). Java2D's setClip(null) is the correct
     // "clear the user clip" call per Graphics.setClip javadoc.
-    private static final java.awt.Shape NO_CLIP = new java.awt.Rectangle(
+    private static final java.awt.Shape NO_CLIP = ART_RASTER ? null : new java.awt.Rectangle(
         Integer.MIN_VALUE / 2, Integer.MIN_VALUE / 2,
         Integer.MAX_VALUE,     Integer.MAX_VALUE);
     private final Deque<java.awt.Shape> clipStack = new ArrayDeque<>();
@@ -343,7 +345,7 @@ public class Canvas {
      *  offscreen bitmap with the node's transform/clip/alpha), reporting
      *  true completes the record->replay chain. v1.0.124 set this false
      *  because drawRenderNode didn't exist yet; that's no longer true. */
-    public boolean isHardwareAccelerated() { return true; }
+    public boolean isHardwareAccelerated() { return !ART_RASTER; }
     /** AOSP `Canvas.getDensity` -- in DPI per inch. Used by some
      *  drawing paths to scale stroke widths / text sizes. Default
      *  unscaled = 160 (the AOSP "medium DPI" baseline). */
@@ -351,6 +353,14 @@ public class Canvas {
     public void setDensity(int d) {}
 
     public void setBitmap(Bitmap b) {
+        if (ART_RASTER) {
+            if (b != null) b.artRasterPixels();
+            ArtRasterCanvas next = b == null ? null : new ArtRasterCanvas(b.getWidth(), b.getHeight());
+            if (artRaster != null) artRaster.close();
+            artRaster = next;
+            bitmap = b;
+            return;
+        }
         this.bitmap = b;
         if (b == null) { image = null; g = null; return; }
         image = b.macapkAwtImage();
@@ -965,6 +975,10 @@ public class Canvas {
         try { drawColorUntraced(color); } finally { drawCost(t0, "color", null); }
     }
     private void drawColorUntraced(int color) {
+        if (artRaster != null) {
+            bitmap.eraseColor(color);
+            return;
+        }
         macapkFillWholeCanvas(color, AlphaComposite.Src);
     }
     public void drawARGB(int a, int r, int gg, int b) {
@@ -1191,6 +1205,11 @@ public class Canvas {
         try { drawRectUntraced(l, t, r, b, p); } finally { drawCost(t0, "rect "+(int)(r-l)+"x"+(int)(b-t), p); }
     }
     private void drawRectUntraced(float l, float t, float r, float b, Paint p) {
+        if (artRaster != null) {
+            artRaster.drawRect(bitmap.artRasterPixels(), l, t, r, b, p);
+            macapkGenBump();
+            return;
+        }
         if (g == null || p == null) return;
         sGlobalRect++;
         com.macapk.loader.GfxTrace.real("Canvas.drawRect");
@@ -1547,7 +1566,7 @@ public class Canvas {
         "1".equals(System.getenv("MACAPK_FRAMESPEED_CLIPSPAN_THIN_FOR_TEST"));
     /** Any width above 1 makes LoopPipe.fill take the span-iterator path
      *  (SunGraphics2D.validateBasicStroke :1068-1078: STROKE_WIDE). */
-    private static final java.awt.BasicStroke CLIPSPAN_WIDE_STROKE = new java.awt.BasicStroke(2f);
+    private static final java.awt.BasicStroke CLIPSPAN_WIDE_STROKE = ART_RASTER ? null : new java.awt.BasicStroke(2f);
     /** Eight mask bytes at a time for the readback scan (runs are long). */
     private static final java.lang.invoke.VarHandle CLIPSPAN_LONGS =
         java.lang.invoke.MethodHandles.byteArrayViewVarHandle(long[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -6776,5 +6795,3 @@ public class Canvas {
     }
 
 }
-
-

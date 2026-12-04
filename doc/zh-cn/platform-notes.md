@@ -356,3 +356,5 @@ Windows ARM64 `libjavacrypto.dll` 使用锁定的 Conscrypt 与 BoringSSL 源码
 Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品的 ARM64 Skiko DLL。原生 Skia 光栅表面的 16 个像素均读回预期 ARGB `ff2468ac`，进程退出码 0。同一运行时 DLL 通过 E0。探针使用显式的本机加载路径，结果仅覆盖光栅表面。Framework Canvas、文本、GLES 和 Vulkan 仍需各自验证。
 
 扩展光栅探针还用 Windows Skiko 字体管理器解析 Segoe UI，并以 20 像素字号绘制 `ART`。读回确认预期区域内有白色字形，区域外保留蓝色底色。此项覆盖 Canvas 实现所需的本机字体和光栅操作。
+
+显式启用的 Framework `Canvas` 现在通过 Skia 在可写 `ARGB_8888` 位图上绘制实心矩形。`test_framework_canvas.ps1` 在原生 ART 上逐一核对 96 个前景和背景像素，解除光栅绑定后退出码为 0。同一 ART 链接产物通过 E0。Win32 呈现器由独立探针验证。View 帧、`Canvas` 文本与变换、交互式 APK 验收仍待完成。

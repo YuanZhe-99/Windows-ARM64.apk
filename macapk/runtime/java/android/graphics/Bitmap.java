@@ -919,6 +919,7 @@ public final class Bitmap implements android.os.Parcelable {
      *  Allocates a real ARGB BufferedImage that Canvas / Graphics2D
      *  can paint into. */
     public static Bitmap createBitmapWithCanvasBacking(int w, int h) {
+        if (Canvas.ART_RASTER) return createBitmap(w, h, Config.ARGB_8888);
         Bitmap b = new Bitmap();
         b.width = w; b.height = h; b.config = Config.ARGB_8888;
         if (w > 0 && h > 0) {
@@ -2007,6 +2008,16 @@ public final class Bitmap implements android.os.Parcelable {
         }
         return argbBuffer;
     }
+
+    /** Provides writable straight-ARGB storage to the ART raster Canvas. */
+    int[] artRasterPixels() {
+        checkRecycled("Canvas cannot draw on a recycled bitmap");
+        if (!isMutable() || config != Config.ARGB_8888) {
+            throw new IllegalArgumentException("ART Canvas requires a mutable ARGB_8888 bitmap");
+        }
+        if (argbBuffer == null) argbBuffer = macapkAllocBuffer();
+        return argbBuffer;
+    }
     /** Internal: Canvas.setBitmap lazily attaches a BufferedImage to a
      *  Bitmap that was created via createBitmap(w,h,Config) so the new
      *  Canvas has somewhere to paint. Bitmap reuse is permitted -- the
@@ -2043,8 +2054,10 @@ public final class Bitmap implements android.os.Parcelable {
     private BufferedImage argbView;
     private int[] argbViewSrc;
     static final boolean ARGB_VIEW = !"0".equals(System.getenv("MACAPK_BITMAP_ARGB_VIEW"));
-    private static final java.awt.image.DirectColorModel ARGB_CM =
-        (java.awt.image.DirectColorModel) java.awt.image.ColorModel.getRGBdefault();
+    private static final class AwtArgbModel {
+        static final java.awt.image.DirectColorModel INSTANCE =
+            (java.awt.image.DirectColorModel) java.awt.image.ColorModel.getRGBdefault();
+    }
     /** Internal (Canvas draw path): a TYPE_INT_ARGB view that SHARES argbBuffer's storage,
      *  or null when there is no argbBuffer. See ARGB_VIEW above. */
     public BufferedImage macapkArgbView() {
@@ -2055,9 +2068,9 @@ public final class Bitmap implements android.os.Parcelable {
         if (v != null && argbViewSrc == a && v.getWidth() == w && v.getHeight() == h) return v;
         java.awt.image.DataBufferInt db = new java.awt.image.DataBufferInt(a, w * h);
         java.awt.image.WritableRaster r = java.awt.image.Raster.createPackedRaster(db, w, h, w,
-            new int[] { ARGB_CM.getRedMask(), ARGB_CM.getGreenMask(), ARGB_CM.getBlueMask(),
-                        ARGB_CM.getAlphaMask() }, null);
-        v = new BufferedImage(ARGB_CM, r, false, null);
+            new int[] { AwtArgbModel.INSTANCE.getRedMask(), AwtArgbModel.INSTANCE.getGreenMask(),
+                        AwtArgbModel.INSTANCE.getBlueMask(), AwtArgbModel.INSTANCE.getAlphaMask() }, null);
+        v = new BufferedImage(AwtArgbModel.INSTANCE, r, false, null);
         argbView = v;
         argbViewSrc = a;
         return v;
@@ -2487,4 +2500,3 @@ public final class Bitmap implements android.os.Parcelable {
     public void setHeight(int height) { reconfigure(getWidth(), height, getConfig()); }
     public void setConfig(Config config) { reconfigure(getWidth(), getHeight(), config); }
 }
-

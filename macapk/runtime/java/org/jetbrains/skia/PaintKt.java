@@ -14,4 +14,6 @@ public final class PaintKt {
     public static native void _nSetImageFilter(long paintPtr, long filterPtr);
     /** Sets the paint's straight ARGB color. */
     public static native void _nSetColor(long paintPtr, int argb);
+    /** Sets whether Skia antialiases the primitive's edges. */
+    public static native void _nSetAntiAlias(long paintPtr, boolean enabled);
 }

@@ -24,6 +24,7 @@ then inputs, returns, side effects and notes where non-trivial).
 | `internal/version` | Product version | `Version`, `Older` |
 | `tools/checkdocs` | Documentation mirror check | `main` |
 | `tests/windows-arm64/art` | Standalone Android 13 r84 ARM64 ART build, E0 moving GC, paired DEX fixtures, APK Framework, Win32 present and Skia raster probes ([development.md](../development.md)) | `build_release.ps1`, `test_backends.ps1`, `test_apk_framework.ps1`, `test_win32_frames.ps1`, `test_skia_raster.ps1` |
+| `macapk/runtime/java/android/graphics/ArtRasterCanvas.java` | Experimental Windows ART Skia raster backing for mutable ARGB_8888 bitmaps | `Canvas.setBitmap`, `ArtRasterCanvas.drawRect`, `Bitmap.artRasterPixels` |
 | `build-lock.json` | Recorded followed upstreams and locked backend dependencies; ANGLE P5a host paths verified separately | `followed`, `host.angle.hostVerification`, `deferred` |
 | `go.mod` | Front-end/tool dependencies; excludes generated backend downloads from Go wildcard package discovery | `ignore ./build`, `tool`, `require` |
 | `scripts/windows/angle-args.gn` | P5a ARM64 ANGLE DLL recipe: Vulkan and D3D11, system loader, no optional software/WebGPU/OpenCL backend | `Build-Angle`, `target_cpu`, `angle_enable_vulkan`, `angle_use_custom_libvulkan` |

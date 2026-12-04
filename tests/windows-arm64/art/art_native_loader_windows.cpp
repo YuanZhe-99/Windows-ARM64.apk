@@ -16,16 +16,19 @@ std::string BootstrapDll(std::string_view name) {
                                                    "libopenjdkd.so", "libe0probe.so", "libjavacrypto.so"};
     bool recognized = false;
     for (const auto library : libraries) recognized |= name == library;
-    if (!recognized) return {};
+    const bool skiko = name == "libwinapk_skiko.so";
+    if (!recognized && !skiko) return {};
     HMODULE module{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<const wchar_t*>(&BootstrapDll), &module)) return {};
     wchar_t path[32768];
     const DWORD length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
     if (!length || length >= ARRAYSIZE(path)) return {};
+    const auto directory = std::filesystem::path(path).parent_path();
+    if (skiko) return (directory / "skia" / "skiko-windows-arm64.dll").u8string();
     std::string dll(name.substr(0, name.size() - 3));
     dll += ".dll";
-    return (std::filesystem::path(path).parent_path() / dll).u8string();
+    return (directory / dll).u8string();
 }
 }
 

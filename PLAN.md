@@ -480,6 +480,8 @@ W5 的 APK 试点为 `NOT_RUN`。独立 ART 用于 DEX 语义对照。重新评�
 3. 通过单独夹具验证 ART 后端声明的客体 ELF/JNI、GLES 与 Vulkan 能力。记录实际加载的宿主库、驱动及显式失败行为。
 4. 交付本机已验证的 ARM64 构建、后端参数、能力报告、协议和失败样例。G5 独立设备复现与发布门禁暂缓。
 
+ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心矩形读回。下一增量接入文本、变换和裁剪，再用真实 View 帧验收输入与呈现。
+
 试点已在原生 ART 中注册现有 Win32 JNI 桥，通过 `hello-java.apk` 的二进制 Manifest、资源表、Activity 类加载和构造。APK 通过 ART 自带的 `PathClassLoader` 加载，包含空格和中文的资源路径及缺失文件响应已验收。`hello-art-lifecycle.apk` 在实际 `Boot.run` 中读取资源，`onCreate` 正常返回后执行 `onResume`。T03 交互窗口帧仍待验收，现有 Framework 的绘制路径依赖 ART 缺失的 `java.awt`。
 
 公开的适配补丁、构建脚本和回归夹具见 [ART 夹具指南](tests/windows-arm64/art/README.md)。原始实验计划、构建产物和验收记录保存在 Git 忽略的 `build/art-study/`。
