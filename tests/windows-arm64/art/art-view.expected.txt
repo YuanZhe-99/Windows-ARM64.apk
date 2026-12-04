@@ -1,0 +1,13 @@
+awt.link=java.lang.ClassNotFoundException:java.awt.GraphicsEnvironment
+awt.link.cause=java.lang.ClassNotFoundException:java.awt.GraphicsEnvironment
+framework.boot.link=PASS
+framework.resources.link=PASS
+framework.activity.link=PASS
+apk.manifest.activity=org.winapk.fixture.artview.MainActivity
+apk.activity.link=PASS
+apk.activity.construct=PASS
+apk.resources.package=org.winapk.fixture.artview
+apk.missing=FileNotFoundException
+apk.nio.signature.tail=4b0304
+apk.crypto.sha256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+framework.boot.run=RETURNED

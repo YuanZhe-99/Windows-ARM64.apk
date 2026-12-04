@@ -13,6 +13,7 @@ param(
     [string] $EmbedToken,
     [string] $FrameworkResourceApk,
     [switch] $ProbeBoot,
+    [switch] $ProbeRaster,
     [string] $FixtureDll,
     [string] $ExpectedOutput
 )
@@ -138,15 +139,18 @@ if ($ProbeBoot) {
     New-Item -ItemType Directory -Path (Join-Path $Output '.macapk-code') | Out-Null
     # The build already supplies the platform resource APK. Keep all data written by Boot under Output.
     $args += '-Dwinart.probe.boot=true', '-Dmacapk.android.root=android-data', '-Xms128m', '-Xmx512m'
-    $timeoutSeconds = 120
+    $timeoutSeconds = if ($ProbeRaster) { 240 } else { 120 }
 } else {
     $args += '-Xms16m', '-Xmx128m'
 }
+if ($ProbeRaster) { $args += '-Dwinapk.art.raster=true' }
 foreach ($arg in $args) { $start.ArgumentList.Add($arg) }
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $process = [Diagnostics.Process]::Start($start)
 $stdout = $process.StandardOutput.ReadToEndAsync()
-$stderr = $process.StandardError.ReadToEndAsync()
+$stderrPath = Join-Path $Output 'stderr.log'
+$stderrLog = [IO.File]::Open($stderrPath, 'CreateNew', 'Write', 'ReadWrite')
+$stderr = $process.StandardError.BaseStream.CopyToAsync($stderrLog)
 $peakWorkingSet = 0L
 while (!$process.WaitForExit(20) -and $watch.Elapsed.TotalSeconds -lt $timeoutSeconds) {
     $process.Refresh()
@@ -156,9 +160,9 @@ $timeout = !$process.HasExited
 if ($timeout) { $process.Kill($true); $process.WaitForExit() }
 $watch.Stop()
 $outText = $stdout.GetAwaiter().GetResult()
-$errText = $stderr.GetAwaiter().GetResult()
+try { [void]$stderr.GetAwaiter().GetResult() } finally { $stderrLog.Dispose() }
+$errText = Get-Content -LiteralPath $stderrPath -Raw
 $outText | Set-Content (Join-Path $Output 'stdout.log')
-$errText | Set-Content (Join-Path $Output 'stderr.log')
 $gc = [regex]::Match($outText, '(?m)^E0_MOVING_GC before=0x([0-9a-f]+) after=0x([0-9a-f]+) count=(\d+)->(\d+)')
 $modules = [ordered]@{}
 $loadedFixtureHash = $null
@@ -191,6 +195,9 @@ $markedExit = $outText.Contains('ART_WINDOWS_PROBE_PROCESS_PASS')
 if ($MainClass -eq 'Win32FrameProbe' -and $outText.Contains('ART_WINDOWS_HOST_BRIDGE_REGISTER_OK')) {
     # The bridge fixture asserts the native loop returned; E0 independently asserts VM teardown.
     $markedExit = $fixturePassed
+}
+if ($ProbeBoot -and $ProbeRaster -and $outText.Contains('ART_WINDOWS_HOST_BRIDGE_REGISTER_OK')) {
+    $markedExit = $outText.Contains('ART_WINDOWS_FIXTURE_RETURNED')
 }
 $passed = !$timeout -and $process.ExitCode -eq 0 -and $fixturePassed -and $outText.Contains('ART_WINDOWS_VM_CREATE_OK') -and $markedExit
 [ordered]@{

@@ -986,7 +986,7 @@ public class Canvas {
     private void drawColorUntraced(int color) {
         if (artRaster != null) {
             artRaster.drawColor(bitmap.artRasterPixels(), color);
-            macapkGenBump();
+            macapkMarkInk();
             return;
         }
         macapkFillWholeCanvas(color, AlphaComposite.Src);
@@ -1217,7 +1217,7 @@ public class Canvas {
     private void drawRectUntraced(float l, float t, float r, float b, Paint p) {
         if (artRaster != null) {
             artRaster.drawRect(bitmap.artRasterPixels(), l, t, r, b, p);
-            macapkGenBump();
+            macapkMarkInk();
             return;
         }
         if (g == null || p == null) return;
@@ -2435,7 +2435,7 @@ public class Canvas {
         if (artRaster != null) {
             if (text != null && p != null && !text.isEmpty()) {
                 artRaster.drawText(bitmap.artRasterPixels(), text, x, y, p);
-                macapkGenBump();
+                macapkMarkInk();
             }
             return;
         }

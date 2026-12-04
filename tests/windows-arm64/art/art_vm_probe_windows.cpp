@@ -200,6 +200,10 @@ int wmain(int argc, wchar_t** argv) {
     const bool passed = RegisterHostBridge(env) && RunFixture(env);
     ReportModules();
     if (env->ExceptionCheck()) ReportJavaException(env);
+    if (passed) {
+        std::puts("ART_WINDOWS_FIXTURE_RETURNED");
+        std::fflush(stdout);
+    }
     const jint destroyed = vm->DestroyJavaVM();
     if (!passed || destroyed != JNI_OK) return 1;
     std::puts("ART_WINDOWS_PROBE_PROCESS_PASS");

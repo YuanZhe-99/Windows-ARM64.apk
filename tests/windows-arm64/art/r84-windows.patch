@@ -1876,7 +1876,33 @@
    if (thread != nullptr) {
      os << "  | stack=" << reinterpret_cast<void*>(thread->tlsPtr_.stack_begin) << "-"
          << reinterpret_cast<void*>(thread->tlsPtr_.stack_end) << " stackSize="
-@@ -4431,6 +4457,10 @@
+@@ -2308,7 +2334,15 @@
+   }
+ }
+ 
++#if defined(_WIN32)
++// FlsFree can call the destructor for suspended daemon threads during VM teardown.
++static std::atomic<bool> windows_thread_key_releasing{false};
++#endif
++
+ void Thread::ThreadExitCallback(void* arg) {
++#if defined(_WIN32)
++  if (windows_thread_key_releasing.load(std::memory_order_acquire)) return;
++#endif
+   Thread* self = reinterpret_cast<Thread*>(arg);
+   if (self->tls32_.thread_exit_check_count == 0) {
+     LOG(WARNING) << "Native thread exiting without having called DetachCurrentThread (maybe it's "
+@@ -2370,6 +2404,9 @@
+ 
+ void Thread::Shutdown() {
+   CHECK(is_started_);
++#if defined(_WIN32)
++  windows_thread_key_releasing.store(true, std::memory_order_release);
++#endif
+   is_started_ = false;
+   CHECK_PTHREAD_CALL(pthread_key_delete, (Thread::pthread_key_self_), "self key");
+   MutexLock mu(Thread::Current(), *Locks::thread_suspend_count_lock_);
+@@ -4431,6 +4468,10 @@
  }
  
  bool Thread::ProtectStack(bool fatal_on_error) {
@@ -1887,7 +1913,7 @@
    void* pregion = tlsPtr_.stack_begin - kStackOverflowProtectedSize;
    VLOG(threads) << "Protecting stack at " << pregion;
    if (mprotect(pregion, kStackOverflowProtectedSize, PROT_NONE) == -1) {
-@@ -4442,12 +4472,17 @@
+@@ -4442,12 +4483,17 @@
      return false;
    }
    return true;
