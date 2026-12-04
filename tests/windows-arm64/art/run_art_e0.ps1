@@ -10,6 +10,7 @@ param(
     [string[]] $ClassPathFiles = @(),
     [string] $FixtureApk,
     [string] $HostBridge,
+    [string] $GuestFixtureDir,
     [string] $EmbedToken,
     [string] $FrameworkResourceApk,
     [switch] $ProbeBoot,
@@ -105,6 +106,7 @@ $start.Environment['ANDROID_DATA'] = Join-Path $Output 'android-data'
 [void]$start.Environment.Remove('WINART_FIXTURE_ARG')
 [void]$start.Environment.Remove('WINART_FIXTURE_DLL')
 [void]$start.Environment.Remove('WINART_HOST_BRIDGE')
+[void]$start.Environment.Remove('WINART_FIXTURE_GUEST')
 [void]$start.Environment.Remove('WINART_FIXTURE_EMBED')
 if ($MainClass -ne 'E0Probe') { $start.Environment['WINART_FIXTURE_CLASS'] = $MainClass }
 if ($FixtureArgument) { $start.Environment['WINART_FIXTURE_ARG'] = $FixtureArgument }
@@ -116,6 +118,10 @@ if ($HostBridge) {
     $HostBridge = (Resolve-Path -LiteralPath $HostBridge).ProviderPath
     Assert-Arm64Pe $HostBridge
     $start.Environment['WINART_HOST_BRIDGE'] = $HostBridge
+}
+if ($GuestFixtureDir) {
+    if (!$HostBridge) { throw 'The ELF fixture requires the product host bridge' }
+    $start.Environment['WINART_FIXTURE_GUEST'] = (Resolve-Path -LiteralPath $GuestFixtureDir).ProviderPath
 }
 if ($EmbedToken) {
     if (!$HostBridge -or $EmbedToken -notmatch '^[a-f0-9]{24}$') { throw 'Invalid bridge embed token' }

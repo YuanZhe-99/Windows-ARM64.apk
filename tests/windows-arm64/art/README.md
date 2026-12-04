@@ -91,3 +91,5 @@ Run the Go integration test on Windows ARM64 after staging the bundle. It uses p
 $env:WINAPK_ART_TEST_APK = (Resolve-Path $helloArtViewApk).Path
 go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
 ```
+
+`test_guest_jni_art.ps1` uses the product's `hello-jni.apk`, the product bridge and its adjacent `guest` helpers. It extracts the three T09 ARM64 libraries, records their hashes and calls the existing N1 bridge with the ART app class loader. It checks one-time `JNI_OnLoad`, JNI registration and export binding. The product ART launch still limits admission to pure Java APKs while ordinary guest library loading and GLES integration are under test.

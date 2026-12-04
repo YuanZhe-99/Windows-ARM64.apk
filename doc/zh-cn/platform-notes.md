@@ -366,3 +366,5 @@ Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品�
 嵌入验收脚本在停止期间持续读取管道事件。完整运行在同一进程中通过指针、像素、调整尺寸和进程退出检查。同一 APK 在独立窗口响应 Win32 指针消息，客户区像素变为 RGB `119933`，关闭后退出码为 0。本地证据为 `build/art-study/art-view-embed-010/` 与 `build/art-study/art-view-standalone-001/` 下的 `frame.json` 和 `run/receipt.json`。
 
 实验性产品入口 `winapk run --vm=art` 也能在独立窗口启动 View APK 并呈现 200×280 像素。`TestRealARTRuntimeEmbed` 通过 Go `Runtime.Launch` 使用同一产品入口，验证重新挂接 API、指针输入和调整尺寸后的连续出帧、提交字符 `界` 和 Back 的可见响应，以及停止后退出码为 0。管道 `OVERLAPPED` 缓冲区固定到 Windows 完成连接或确认取消。由于 VM 可能直到进程退出才释放 APK 与 Framework 文件，启动器将已核验输入存入按内容寻址的代码目录。
+
+`test_guest_jni_art.ps1` 利用 ART 和自有 T09 APK 测试现有 Windows N1 ELF/JNI 桥。宿主探针把 ART APK 类加载器传给客体桥。两次请求 `libhello.so` 只执行一次它自己的 `JNI_OnLoad`。ART 调用显式注册的方法取得 1，调用按导出名绑定的方法取得 43，进程退出码为 0。ART 上普通 APK 的 `System.loadLibrary` 接线和 GLES 路线仍待验证。

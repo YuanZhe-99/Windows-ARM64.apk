@@ -5,6 +5,7 @@
 #include <tlhelp32.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,18 @@ bool RegisterHostBridge(JNIEnv* env) {
             std::fputs("ART_WINDOWS_HOST_BRIDGE_EMBED_FAIL\n", stderr);
             return false;
         }
+    }
+    wchar_t libraries[32768]{};
+    const DWORD guest_length = GetEnvironmentVariableW(L"WINART_FIXTURE_GUEST", libraries, ARRAYSIZE(libraries));
+    if (guest_length) {
+        // The fixture supplies the screened APK's own three arm64-v8a libraries.
+        const auto helperDir = std::filesystem::path(path).parent_path() / L"guest";
+        wchar_t data[32768]{};
+        const DWORD data_length = GetEnvironmentVariableW(L"ANDROID_DATA", data, ARRAYSIZE(data));
+        using Configure = void (*)(const wchar_t*, const wchar_t*, const wchar_t*, const char*, const char*);
+        const auto configure = reinterpret_cast<Configure>(dlsym(module, "winapk_bridge_configure_guest"));
+        if (guest_length >= ARRAYSIZE(libraries) || !data_length || data_length >= ARRAYSIZE(data) || !configure) return false;
+        configure(libraries, helperDir.c_str(), data, "libhello.so\nlibdependency.so\nlibversion.so", "N1");
     }
     using Register = jboolean (*)(JNIEnv*);
     const auto bind = reinterpret_cast<Register>(dlsym(module, "winapk_bridge_register"));
