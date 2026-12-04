@@ -13,14 +13,46 @@ public final class FrameworkCanvasProbe {
         paint.setColor(0xffac6824);
         canvas.drawColor(0xff2468ac);
         canvas.drawRect(2, 2, 6, 5, paint);
+        int base = canvas.save();
+        if (base != 1 || canvas.getSaveCount() != 2) throw new AssertionError("Bad initial save count");
+        canvas.translate(7, 2);
+        if (!canvas.clipRect(1, 1, 3, 4)) throw new AssertionError("Clip unexpectedly empty");
+        canvas.drawColor(0xff119933);
+        if (canvas.clipRect(4, 5, 7, 9)) throw new AssertionError("Disjoint clip stayed nonempty");
+        canvas.drawColor(0xffff00ff);
+        canvas.restoreToCount(base);
+        if (canvas.getSaveCount() != 1) throw new AssertionError("Saved clip was not restored");
+        canvas.drawRect(0, 0, 1, 1, paint);
         for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 12; x++) {
                 int expected = x >= 2 && x < 6 && y >= 2 && y < 5 ? 0xffac6824 : 0xff2468ac;
+                if (x >= 8 && x < 10 && y >= 3 && y < 6) expected = 0xff119933;
+                if (x == 0 && y == 0) expected = 0xffac6824;
                 if (bitmap.getPixel(x, y) != expected) throw new AssertionError("Wrong pixel at " + x + "," + y);
             }
         }
         canvas.setBitmap(null);
         bitmap.recycle();
         System.out.println("framework.canvas.rect=PASS");
+        System.out.println("framework.canvas.clip-transform=PASS");
+
+        Bitmap text = Bitmap.createBitmapWithCanvasBacking(64, 48);
+        canvas.setBitmap(text);
+        canvas.drawColor(0xff2468ac);
+        paint.setColor(0xffffffff);
+        paint.setTextSize(20);
+        canvas.drawText("ART", 4, 28, paint);
+        int visible = 0;
+        for (int y = 0; y < 48; y++) {
+            for (int x = 0; x < 64; x++) {
+                int pixel = text.getPixel(x, y);
+                if (pixel == 0xffffffff) visible++;
+                if (y >= 29 && pixel != 0xff2468ac) throw new AssertionError("Glyph escaped its bounds");
+            }
+        }
+        if (visible < 30) throw new AssertionError("Canvas text did not draw visible glyphs");
+        canvas.setBitmap(null);
+        text.recycle();
+        System.out.println("framework.canvas.text=PASS");
     }
 }

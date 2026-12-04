@@ -358,3 +358,5 @@ Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品�
 扩展光栅探针还用 Windows Skiko 字体管理器解析 Segoe UI，并以 20 像素字号绘制 `ART`。读回确认预期区域内有白色字形，区域外保留蓝色底色。此项覆盖 Canvas 实现所需的本机字体和光栅操作。
 
 显式启用的 Framework `Canvas` 现在通过 Skia 在可写 `ARGB_8888` 位图上绘制实心矩形。`test_framework_canvas.ps1` 在原生 ART 上逐一核对 96 个前景和背景像素，解除光栅绑定后退出码为 0。同一 ART 链接产物通过 E0。Win32 呈现器由独立探针验证。View 帧、`Canvas` 文本与变换、交互式 APK 验收仍待完成。
+
+扩展后的 `test_framework_canvas.ps1` 验证了原生 Skia 平移、矩形求交裁剪、交集为空时绘制、变换与裁剪恢复，以及 `Canvas.drawText` 默认字体字形的可见像素和边界。在 ARM64 ART 上退出码为 0。旋转、缩放、文本排版和通用 Paint 模式仍需单独验证。本轮 ART 后端暂缓 Vulkan 验收。

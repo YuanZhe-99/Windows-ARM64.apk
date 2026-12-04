@@ -482,6 +482,7 @@ public class Canvas {
     // explicit saveCount mirror so getSaveCount() returns 1 on a
     // fresh canvas to match AOSP exactly.
     public int save() {
+        if (artRaster != null) return artRaster.save();
         if (g != null) {
             txStack.push(new AffineTransform(g.getTransform()));
             // v1.0.121: snapshot clip alongside transform. Env-gated --
@@ -500,6 +501,7 @@ public class Canvas {
         return txStack.size();
     }
     public void restore() {
+        if (artRaster != null) { artRaster.restore(); return; }
         if (g != null && !txStack.isEmpty()) {
             // M9: if this save introduced an offscreen layer, composite it
             // back onto its parent (with the layer's alpha) BEFORE restoring
@@ -566,7 +568,7 @@ public class Canvas {
     }
     private static final boolean SAVE_CLIP =
         !"0".equals(System.getenv("MACAPK_SAVE_CLIP"));
-    public int  getSaveCount() { return txStack.size() + 1; }
+    public int getSaveCount() { return artRaster != null ? artRaster.saveCount() : txStack.size() + 1; }
     public void restoreToCount(int saveCount) {
         // ⚠ TWO GUARDS, both needed to avoid an INFINITE LOOP.
         // save() only pushes when `g != null`, so on a Canvas with no backing
@@ -579,6 +581,10 @@ public class Canvas {
         // rather than throw, because a hang is the worse failure and this is a
         // cleanup path callers run in `finally`.
         if (saveCount < 1) return;
+        if (artRaster != null) {
+            while (artRaster.saveCount() > saveCount) artRaster.restore();
+            return;
+        }
         while (!txStack.isEmpty() && txStack.size() >= saveCount) restore();
     }
 
@@ -789,7 +795,10 @@ public class Canvas {
     }
 
     // --- Transforms ---------------------------------------------------
-    public void translate(float dx, float dy) { if (g != null) g.translate(dx, dy); }
+    public void translate(float dx, float dy) {
+        if (artRaster != null) artRaster.translate(dx, dy);
+        else if (g != null) g.translate(dx, dy);
+    }
     public void scale(float sx, float sy)     { if (g != null) g.scale(sx, sy); }
     /** AOSP pivot variant: scale about (px, py). Same contract as
      *  translate(px, py); scale(sx, sy); translate(-px, -py).
@@ -976,7 +985,8 @@ public class Canvas {
     }
     private void drawColorUntraced(int color) {
         if (artRaster != null) {
-            bitmap.eraseColor(color);
+            artRaster.drawColor(bitmap.artRasterPixels(), color);
+            macapkGenBump();
             return;
         }
         macapkFillWholeCanvas(color, AlphaComposite.Src);
@@ -2422,6 +2432,13 @@ public class Canvas {
 
     // --- Text ---------------------------------------------------------
     public void drawText(String text, float x, float y, Paint p) {
+        if (artRaster != null) {
+            if (text != null && p != null && !text.isEmpty()) {
+                artRaster.drawText(bitmap.artRasterPixels(), text, x, y, p);
+                macapkGenBump();
+            }
+            return;
+        }
         if (g == null || p == null || text == null) return;
         sGlobalText++;
         com.macapk.loader.GfxTrace.real("Canvas.drawText");
@@ -4595,6 +4612,7 @@ public class Canvas {
     private static final boolean REAL_CLIP =
         !"0".equals(System.getenv("MACAPK_REAL_CLIP"));
     public boolean clipRect(float l, float t, float r, float b) {
+        if (artRaster != null) return artRaster.clipRect(l, t, r, b);
         if (g == null || !REAL_CLIP) return true;
         // ⚠ THIS USED TO TRUNCATE TO int IN USER SPACE, BEFORE THE TRANSFORM.
         // AOSP passes floats straight through (Canvas.clipRect -> nClipRect
@@ -4681,6 +4699,7 @@ public class Canvas {
      *  contract dispatchDraw promises. APK code keeps the
      *  rollback knob; our own per-child clip does not. */
     public boolean macapkClipChildRect(int l, int t, int r, int b) {
+        if (artRaster != null) return artRaster.clipRect(l, t, r, b);
         if (g == null) return true;
         int w = r - l, h = b - t;
         if (w <= 0 || h <= 0) {
