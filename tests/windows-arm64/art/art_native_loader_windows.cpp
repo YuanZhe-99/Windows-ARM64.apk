@@ -1,6 +1,7 @@
 #include "nativeloader/native_loader.h"
 
 #include "dlfcn.h"
+#include "art_guest_callbacks.h"
 
 #include <windows.h>
 #include <cstdlib>
@@ -8,6 +9,15 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+
+ArtGuestLoad art_windows_guest_load = nullptr;
+ArtGuestBind art_windows_guest_bind = nullptr;
+
+/// Installs the product-owned guest callbacks before the VM starts.
+extern "C" __declspec(dllexport) void winart_configure_guest(ArtGuestLoad load, ArtGuestBind bind) {
+    art_windows_guest_load = load;
+    art_windows_guest_bind = bind;
+}
 
 namespace {
 /// Resolves ART's known bootstrap library names to adjacent native PE DLLs.

@@ -1,5 +1,9 @@
 # 版本历史
 
+## 未发布
+
+- 2026-12-10。Windows ARM64 ART 交接使用通过验收的 Mac.apk `93c0351`、Go `1.27.4` 和 MyGo `v0.10.0` 构建。上游检查得到 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo 稳定版 `v0.11.1`。本次交接暂缓更新依赖。 [ART 构建和验收](platform-notes.md#art-apk-framework-探针)
+
 ## 0.1.7（2026-11-27）
 
 - 2026-11-27：修复 CI 与发布包缺少 ARM64 ANGLE DLL 的问题（`build.yml`、`build.ps1`、`stage-app-resources.ps1`、`package.ps1`）：将 `Build-Angle` 纳入 `-Component All`（并基于 `build-lock.json` 做内容校验快速跳过），在 `build.yml` 的 `deps` 缓存键中加入 `angle-args.gn` 与 `angle-toolchain.patch` 哈希以刷新旧缓存并在 `windows-11-arm` 上构建/缓存 `bin\angle\`，同时让 `stage-app-resources.ps1` 与 `package.ps1 -Target Bundle` 强制校验并包含 `bin\angle\libEGL.dll`、`libGLESv2.dll`、`d3dcompiler_47.dll`、`angle.json` 与 `licenses\ANGLE-LICENSE` 而不再静默跳过（消除 Flutter/GLES 应用的 `EGL_NOT_INITIALIZED` 崩溃）。合并 Mac.apk `main` 至 `93c0351`（上游 v1.0.2404；保留 Windows `Options.nativeLoadRedirect` / `GuestRepoint` 重定向）；已检查 Go 1.27.4 与 MyGo v0.10.0（均未变更）；打标并发布 `v0.1.7`。

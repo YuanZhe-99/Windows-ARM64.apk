@@ -93,9 +93,16 @@ file leaves the defaults. The `demo` folder keeps the sample run apart from a re
 one per-APK runtime process (`winapk run --embed <token>`).
 
 `LaunchSpec.VM` selects the managed backend. An empty value uses the default JVM. `VMART` sends
-`--vm=art` and defaults graphics to `off`. The experimental ART launch requires an installed
-`bin/art` bundle, a DEX APK without guest libraries, and native and graphics modes set to `off`.
-The same frame and control channel serves both backends. [ART fixture guide](../../tests/windows-arm64/art/README.md)
+`--vm=art` and defaults graphics to `off`. The experimental ART launch requires a matching
+`bin/art` bundle and a DEX APK. For software-rendered APKs, the same frame and control channel
+serves both backends. Guest libraries require `NativeRestricted` and the appropriate profile.
+Select `Graphics: "d3d11"` with profile `N2` for the experimental standalone guest GLES path.
+The frontend handoff covers software-rendered embedded frames. [ART fixture guide](../../tests/windows-arm64/art/README.md)
+
+For frontend integration, launch the user-selected APK with `LaunchSpec{Path: path, VM: VMART}` and
+subscribe to `State`. Register `Process.SetFrameHandler` for RGBA8 frames, route input through
+`Process`, and call `Reattach` when moving the bitmap to another window. The executable and its
+`bin/art` directory come from the same build. [Windows ARM64 verification](platform-notes.md#art-apk-framework-probe)
 
 | Call | Runtime contract |
 |---|---|

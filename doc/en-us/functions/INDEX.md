@@ -23,7 +23,7 @@ then inputs, returns, side effects and notes where non-trivial).
 | `tests/windows-arm64/guest-elf` | Guest ELF sources: `n0` (T05), `negative` (T06), `modules` (T07), `threads` (T08), `jni` (T09 foundation); build parameters, dependencies and expected results/refusals | `fixtures.psd1`, `root_value`, `t08_case`, `t09_case` |
 | `internal/version` | Product version | `Version`, `Older` |
 | `tools/checkdocs` | Documentation mirror check | `main` |
-| `tests/windows-arm64/art` | Standalone Android 13 r84 ARM64 ART build, E0 moving GC, paired DEX fixtures, APK Framework, Win32 present and Skia raster probes ([development.md](../development.md)) | `build_release.ps1`, `test_backends.ps1`, `test_apk_framework.ps1`, `test_win32_frames.ps1`, `test_skia_raster.ps1` |
+| `tests/windows-arm64/art` | Standalone Android 13 r84 ARM64 ART build, E0 moving GC, paired DEX fixtures, APK Framework, Win32 present, Skia raster and guest JNI probes ([development.md](../development.md)) | `build_release.ps1`, `test_backends.ps1`, `test_apk_framework.ps1`, `test_win32_frames.ps1`, `test_skia_raster.ps1`, `test_guest_jni_art.ps1`, `stage_winapk_art.ps1` |
 | `macapk/runtime/java/android/graphics/ArtRasterCanvas.java` | Experimental Windows ART Skia raster backing for mutable ARGB_8888 bitmaps | `Canvas.setBitmap`, `ArtRasterCanvas.drawRect`, `Bitmap.artRasterPixels` |
 | `build-lock.json` | Recorded followed upstreams and locked backend dependencies; ANGLE P5a host paths verified separately | `followed`, `host.angle.hostVerification`, `deferred` |
 | `go.mod` | Front-end/tool dependencies; excludes generated backend downloads from Go wildcard package discovery | `ignore ./build`, `tool`, `require` |

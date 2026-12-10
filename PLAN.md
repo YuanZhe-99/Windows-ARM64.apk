@@ -482,9 +482,9 @@ W5 的 APK 试点为 `NOT_RUN`。独立 ART 用于 DEX 语义对照。重新评�
 
 ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心矩形读回。下一增量接入文本、变换和裁剪，再用真实 View 帧验收输入与呈现。
 
-产品启动入口计划使用显式 `winapk run --vm=art`，由后端验证并加载独立的 ARM64 ART 运行文件，继续使用现有 APK 检查和窗口控制。初次接入只接受已经具备验收夹具的纯 Java、软件绘制范围。
+产品启动入口使用显式 `winapk run --vm=art`，由后端验证并加载独立的 ARM64 ART 运行文件，沿用现有 APK 检查和窗口控制。客体增量复用已有 ELF/JNI 桥，将普通库加载限定在已登记的 APK 类加载器和该 APK 已准入的库名，并通过真实夹具核对加载及绑定。
 
-试点已在原生 ART 中注册现有 Win32 JNI 桥，通过 `hello-java.apk` 的二进制 Manifest、资源表、Activity 类加载和构造。APK 通过 ART 自带的 `PathClassLoader` 加载，包含空格和中文的资源路径及缺失文件响应已验收。`hello-art-lifecycle.apk` 在实际 `Boot.run` 中读取资源，`onCreate` 正常返回后执行 `onResume`。T03 交互窗口帧仍待验收，现有 Framework 的绘制路径依赖 ART 缺失的 `java.awt`。
+试点已在原生 ART 中注册现有 Win32 JNI 桥，通过 `hello-java.apk` 的二进制 Manifest、资源表、Activity 类加载和构造。APK 通过 ART 自带的 `PathClassLoader` 加载，包含空格和中文的资源路径及缺失文件响应已验收。`hello-art-lifecycle.apk` 在实际 `Boot.run` 中读取资源，`onCreate` 正常返回后执行 `onResume`。`hello-art-view.apk` 已通过独立窗口呈现和 Go 嵌入契约的出帧、调整尺寸、点击、文字、返回与停止；通用 T03 控件路径仍涉及 ART 缺失的 `java.awt`。 [详细结果](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
 
 公开的适配补丁、构建脚本和回归夹具见 [ART 夹具指南](tests/windows-arm64/art/README.md)。原始实验计划、构建产物和验收记录保存在 Git 忽略的 `build/art-study/`。
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "art_jni_call_windows.h"
+#include "art_guest_callbacks.h"
 
 #include "art_method-inl.h"
 #include "class_linker-inl.h"
@@ -51,6 +52,17 @@ inline void InterpreterJniWindows(Thread* self, ArtMethod* method, std::string_v
 
     ClassLinker* linker = Runtime::Current()->GetClassLinker();
     const void* entry = linker->GetRegisteredNative(self, method);
+    if (!entry && art_windows_guest_bind && !critical) {
+        ScopedLocalRef<jclass> type(soa.Env(), soa.AddLocalReference<jclass>(method->GetDeclaringClass()));
+        ScopedLocalRef<jobject> loader(soa.Env(), soa.AddLocalReference<jobject>(method->GetDeclaringClass()->GetClassLoader()));
+        if (self->IsExceptionPending()) return;
+        if (loader.get()) {
+            ScopedThreadStateChange native(self, ThreadState::kNative);
+            art_windows_guest_bind(soa.Env(), loader.get(), type.get());
+        }
+        if (self->IsExceptionPending()) return;
+        entry = linker->GetRegisteredNative(self, method);
+    }
     if (!entry) {
         std::string diagnostic;
         entry = soa.Env()->GetVm()->FindCodeForNativeMethod(method, &diagnostic, /*can_suspend=*/true);

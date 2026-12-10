@@ -92,7 +92,9 @@ public class MainActivity extends Activity {
             System.load(path);
             Runtime.getRuntime().load(path);
             boolean refused = false;
-            try { System.load(new java.io.File(getFilesDir(), "libhello.so").getAbsolutePath()); }
+            String outside = new java.io.File(getFilesDir(), "libhello.so").getAbsolutePath();
+            if (Boolean.getBoolean("winapk.art.bootstrap") && !outside.startsWith("/")) outside = "/" + outside;
+            try { System.load(outside); }
             catch (UnsatisfiedLinkError expected) {
                 refused = expected.getMessage().startsWith("GUEST_ABI_UNSUPPORTED:");
             }

@@ -781,8 +781,13 @@ public final class Boot {
      *  non-null, as before (the pre-1588 apktool-tree fallback was deleted
      *  at v1.0.1590). */
     private static File resolveNativeLibraryDir(String apkPath, String appDir) {
-        if (GuestNativeLoader.restricted())
-            return new File(System.getProperty("winapk.guestLibraryDir"));
+        if (GuestNativeLoader.restricted()) {
+            String directory = System.getProperty("winapk.guestLibraryDir");
+            if (Boolean.getBoolean("winapk.art.bootstrap")) {
+                directory = "/" + directory.replace('\\', '/');
+            }
+            return new File(directory);
+        }
         File installed = InstalledSplits.nativeLibDir(apkPath);
         if (installed != null) return installed;
         return new File(appDir, "lib_native");
@@ -1513,6 +1518,7 @@ public final class Boot {
                                         stubLibrary, new File(appDir),
                                         translator, apkPath);
             Thread.currentThread().setContextClassLoader(appCl);
+            if (artBootstrap) GuestNativeLoader.setArtAppLoader(appCl);
 
             // v1.0.173: eagerly create the HotSpot ClassLoaderData (and its
             // unnamed java.lang.Module) for the AppClassLoader and the system
@@ -1901,8 +1907,11 @@ public final class Boot {
         // lib-main/lib-compressed, crash logs -- wrote into a directory an update
         // or reinstall replaces. Move what apps already wrote there home, once,
         // before any app code (or SoLoader lookup below) runs.
-        migrateAppDataOutOfCodeDir(new File(appDir), persistentDataDir);
-        ensureCodeDirLinks(new File(appDir), persistentDataDir);
+        // ART has its own staged DEX code directory and no legacy JVM code-directory data.
+        if (!artBootstrap) {
+            migrateAppDataOutOfCodeDir(new File(appDir), persistentDataDir);
+            ensureCodeDirLinks(new File(appDir), persistentDataDir);
+        }
         if (appCl instanceof AppClassLoader aclData) aclData.macapkSetDataDir(persistentDataDir);
         // AOSP ActivityThread.handleBindApplication: "Pass data directory path
         // to ART ... should be set before any application code is loaded."

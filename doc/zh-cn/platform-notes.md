@@ -367,4 +367,14 @@ Windows ART 放行 JNI 1.8 后，`test_skia_raster.ps1` 在 ART 中加载产品�
 
 实验性产品入口 `winapk run --vm=art` 也能在独立窗口启动 View APK 并呈现 200×280 像素。`TestRealARTRuntimeEmbed` 通过 Go `Runtime.Launch` 使用同一产品入口，验证重新挂接 API、指针输入和调整尺寸后的连续出帧、提交字符 `界` 和 Back 的可见响应，以及停止后退出码为 0。管道 `OVERLAPPED` 缓冲区固定到 Windows 完成连接或确认取消。由于 VM 可能直到进程退出才释放 APK 与 Framework 文件，启动器将已核验输入存入按内容寻址的代码目录。
 
-`test_guest_jni_art.ps1` 利用 ART 和自有 T09 APK 测试现有 Windows N1 ELF/JNI 桥。宿主探针把 ART APK 类加载器传给客体桥。两次请求 `libhello.so` 只执行一次它自己的 `JNI_OnLoad`。ART 调用显式注册的方法取得 1，调用按导出名绑定的方法取得 43，进程退出码为 0。ART 上普通 APK 的 `System.loadLibrary` 接线和 GLES 路线仍待验证。
+`test_guest_jni_art.ps1` 利用 ART 和自有 T09 APK 测试现有 Windows N1 ELF/JNI 桥。探针验证两次请求只执行一次 `JNI_OnLoad`、显式注册和导出绑定分别返回 1 和 43、嵌套 Java 回调以及拒绝未准入库。产品入口将主 APK 类加载器的库请求交给同一桥接层。ART 版的 `ApplicationInfo.nativeLibraryDir` 使用斜杠前缀，通过 Android 的绝对路径检查。原生桥按准入列表解析库名，并检查绝对路径请求是否位于该 APK 的暂存目录。
+
+在 Windows 11 ARM64 build 26300 上，普通 T09 APK 通过产品 ART 入口报告 `native.value=43 checks=PASS matrix=PASS`。矩阵验证 `System` 和 `Runtime` 按库名及准入绝对路径加载、延迟导出绑定、显式 JNI 注册、Java 异常往返和客体工作线程挂接 ART。它还检查 `JNI_OnLoad` 版本错误、缺失库及无关绝对路径的拒绝。关闭原生模式启动 T09 时，CLI 在创建 ART 前返回 64。
+
+T11 通过产品 ART 入口，使用 N2 和随构建提供的 ARM64 ANGLE `libEGL.dll`、`libGLESv2.dll` 与 D3D 编译器。渲染器报告 Qualcomm Adreno 8cx Gen 3、D3D11 驱动 `30.0.4122.4000`，最高 GLES 3.0。夹具验证了 360×720 的混合三角形中心像素、最小化时的 `EGL_BAD_SURFACE`、恢复后的 360×720 回读，以及 EGL 表面重建后的 424×752 回读。EGL 释放完成，进程退出码为 0。显式选择 Vulkan 时，CLI 在 ART 启动前返回 64。这次调整尺寸跨越了 Framework 资源限定阈值，在 Activity 线程同步重建索引约耗时 38 秒。测试给重建预留 90 秒并保留精确的像素和尺寸断言。该结果的范围限于独立窗口 T11。
+
+前端交接构建使用产品版本 `0.1.7`、Mac.apk `93c0351`、Go `1.27.4` 和 MyGo `v0.10.0`。`check-requirements.ps1`、`build.ps1 -Component All`、`test.ps1 -Suite Host`、`test.ps1 -Suite ApkJni`、ART CTest（23/23）、E0 移动 GC 探针和 `TestRealARTRuntimeEmbed` 在 Windows ARM64 上通过。ART 链接包含 216 个运行时编译单元，未解析符号为零。宿主构建检查 ARM64 PE 文件，夹具构建检查 AArch64 客体 ELF 文件。前端使用同一构建中的 `winapk.exe`、同目录的桥接库、资源和配套 `bin/art`。
+
+JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动、嵌入式 Java 夹具及受限 N1 APK 矩阵通过。G4 因缺少厂商原生 ARM64 Vulkan ICD 仍为 `BLOCKED`。本次交接的 ART Vulkan 运行测试、G5、D 发布层和 macOS 回归为 `NOT_RUN`。
+
+工作区构建位于 `build/windows-arm64/bin/`。使用时将 `art/`、`angle/`、`guest/`、`skia/` 和 `tools/` 与 `winapk.exe` 及其 DLL 放在同一目录。`stage_winapk_art.ps1` 使用配套运行时和 Framework 输入暂存该布局。T09 和 T11 验收套件的本机日志位于 `build/windows-arm64/test-data/logs/`。 [构建及夹具命令](../../tests/windows-arm64/art/README.md)

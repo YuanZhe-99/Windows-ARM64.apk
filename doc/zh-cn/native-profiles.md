@@ -12,6 +12,8 @@ APK 路径使用它。该路径在本机为已声明、自有源码的 C/JNI 子
 | N1，受限的 C/JNI ELF（依赖、导入、构造函数、JNI） | 已声明 C/Bionic/JNI 子集及普通 NDK API-30 APK 夹具通过 G3；默认关闭，排除项见下文 |
 | N2，引擎与图形运行时 | 本机验证了 N2 Bionic/NDK 引擎运行时（`T16`）、客体 EGL/GLES 1.1–3.1（`T11`）、客体 Vulkan 1.0–1.3（`T13`）及真实 Flutter Impeller GPU APK 交互渲染（[图形能力](graphics-capabilities.md)） |
 
+ART 实验入口复用该加载器和 JNI 桥，支持图形关闭时的 N1 以及 D3D11 下的 N2。ART 分派已注册的原生方法，并在主 APK 类加载器首次调用原生方法时绑定 ELF 导出。已验收的子集见 ART 夹具结果。 [平台备注](platform-notes.md#art-apk-framework-探针)
+
 ## N0
 
 由经审计的源码、以已知参数构建的共享库：无依赖、无 libc、无 TLS、无构造与析构函数、无 IFUNC、无系统调用、不使用

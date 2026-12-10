@@ -926,17 +926,19 @@
    }
 --- a/art/runtime/jni/java_vm_ext.cc
 +++ b/art/runtime/jni/java_vm_ext.cc
-@@ -31,7 +31,9 @@
+@@ -31,7 +31,11 @@
  #include "check_jni.h"
  #include "dex/dex_file-inl.h"
  #include "entrypoints/entrypoint_utils-inl.h"
 +#if !defined(_WIN32)
  #include "fault_handler.h"
++#else
++#include "art_guest_callbacks.h"
 +#endif
  #include "gc/allocation_record.h"
  #include "gc/heap.h"
  #include "gc_root-inl.h"
-@@ -49,7 +51,9 @@
+@@ -49,7 +53,9 @@
  #include "runtime-inl.h"
  #include "runtime_options.h"
  #include "scoped_thread_state_change-inl.h"
@@ -946,7 +948,7 @@
  #include "thread-inl.h"
  #include "thread_list.h"
  #include "ti/agent.h"
-@@ -67,6 +71,11 @@
+@@ -67,6 +73,11 @@
  static constexpr size_t kWeakGlobalsMax = 51200;
  
  bool JavaVMExt::IsBadJniVersion(int version) {
@@ -958,7 +960,24 @@
    // We don't support JNI_VERSION_1_1. These are the only other valid versions.
    return version != JNI_VERSION_1_2 && version != JNI_VERSION_1_4 && version != JNI_VERSION_1_6;
  }
-@@ -1107,10 +1116,12 @@
+@@ -960,6 +971,16 @@
+     class_loader_allocator = class_linker->GetAllocatorForClassLoader(loader.Ptr());
+     CHECK(class_loader_allocator != nullptr);
+   }
++#if defined(_WIN32)
++  if (art_windows_guest_load != nullptr && class_loader != nullptr) {
++    char message[1024]{};
++    const int routed = art_windows_guest_load(env, class_loader, path.c_str(), message, sizeof(message));
++    if (routed != 0) {
++      if (routed < 0) *error_msg = message;
++      return routed > 0;
++    }
++  }
++#endif
+   if (library != nullptr) {
+     // Use the allocator pointers for class loader equality to avoid unnecessary weak root decode.
+     if (library->GetClassLoaderAllocator() != class_loader_allocator) {
+@@ -1107,10 +1128,12 @@
      JNI_OnLoadFn jni_on_load = reinterpret_cast<JNI_OnLoadFn>(sym);
      int version = (*jni_on_load)(this, nullptr);
  

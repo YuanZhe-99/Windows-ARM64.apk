@@ -117,4 +117,7 @@ public final class GuestNativeLoader {
 
     /** Offers a class's native declarations to the bridge's JNI short/long export resolver. */
     private static native void bindNative(Class<?> type);
+
+    /** Identifies the single ART app class loader before any APK code can load a library. */
+    static native void setArtAppLoader(ClassLoader loader);
 }

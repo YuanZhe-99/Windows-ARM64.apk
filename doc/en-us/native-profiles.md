@@ -15,6 +15,8 @@ CFG build. Default-build and CFG-build results are reported separately.
 | N1, a restricted C/JNI ELF (dependencies, imports, constructors, JNI) | declared C/Bionic/JNI subset and ordinary NDK API-30 APK fixture pass G3; off by default, with the exclusions below |
 | N2, engine & graphics runtime | N2 Bionic/NDK engine runtime (`T16`), guest EGL/GLES 1.1–3.1 (`T11`), guest Vulkan 1.0–1.3 (`T13`), and real Flutter Impeller GPU APK rendering verified on this PC ([graphics-capabilities.md](graphics-capabilities.md)) |
 
+The experimental ART entry reuses this loader and JNI bridge for N1 with graphics off and for N2 with D3D11. ART dispatches registered native methods and binds ELF exports on first invocation from the main APK class loader. See the ART fixture results for the exercised subset. [Platform notes](platform-notes.md#art-apk-framework-probe)
+
 ## N0
 
 A shared library built from audited source with known parameters: no dependency, no libc, no TLS,

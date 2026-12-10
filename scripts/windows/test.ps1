@@ -38,14 +38,14 @@ and hardware TLS/syscall/register access remain refused. Each probe has a
 60-second deadline. Build first: build.ps1 -Component NativeProbe.
 
 .PARAMETER Suite
-Host, Java, Native, Bionic, Jni, ApkJni, GraphicsHost, GraphicsJava, Surface, GraphicsGuest,
+Host, Java, Native, Bionic, Jni, ApkJni, ArtGuest, GraphicsHost, GraphicsJava, Surface, GraphicsGuest,
 VulkanWsi, DexJob, Package, or a targeted Bionic subset.
 .PARAMETER PackageZip
 Local runtime ZIP from package.ps1, required for Package.
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Host', 'HostServices', 'Audio', 'Agsl', 'EngineN2', 'Java', 'Native', 'Bionic', 'Modules', 'Memory', 'Io', 'Faults', 'Format', 'Libraries', 'Jni', 'ApkJni', 'GraphicsHost', 'GraphicsJava', 'Surface', 'GraphicsGuest', 'VulkanWsi', 'DexJob', 'Package', 'Stability')]
+    [ValidateSet('Host', 'HostServices', 'Audio', 'Agsl', 'EngineN2', 'Java', 'Native', 'Bionic', 'Modules', 'Memory', 'Io', 'Faults', 'Format', 'Libraries', 'Jni', 'ApkJni', 'ArtGuest', 'GraphicsHost', 'GraphicsJava', 'Surface', 'GraphicsGuest', 'VulkanWsi', 'DexJob', 'Package', 'Stability')]
     [string]$Suite = 'Host',
     [string]$PackageZip
 )
@@ -214,8 +214,8 @@ public static class WinApkTestWin {
 "@
 
 <# Starts winapk run on an APK at $script:appSize (points) with its log in $Log; returns the process. #>
-function Start-App([string]$Apk, [string]$Data, [string]$Log, [string]$Native = 'off', [string]$Graphics = 'off', [string]$Profile = '') {
-    $args = @('run', "`"$Apk`"", '--data-dir', "`"$Data`"", '--size', $script:appSize, "--native=$Native", "--graphics=$Graphics")
+function Start-App([string]$Apk, [string]$Data, [string]$Log, [string]$Native = 'off', [string]$Graphics = 'off', [string]$Profile = '', [string]$Vm = 'jvm') {
+    $args = @('run', "`"$Apk`"", '--data-dir', "`"$Data`"", '--size', $script:appSize, "--native=$Native", "--graphics=$Graphics", "--vm=$Vm")
     if ($Profile) { $args += "--profile=$Profile" }
     Start-Process -FilePath $winapk -ArgumentList $args `
         -RedirectStandardError $Log -RedirectStandardOutput "$Log.out" -PassThru -NoNewWindow
@@ -1092,8 +1092,41 @@ function Test-Surface {
     }
 }
 
-<# Runs two explicit guest backends and the same APK with Vulkan hidden from the child. #>
-function Test-GraphicsGuest {
+<# Runs T09 against ART's ordinary APK loader and checks the launcher's opt-in boundary. #>
+function Test-ArtGuest {
+    $script:appSize = '200x280'
+    $logs = Join-Path $out 'test-data\logs'
+    New-Item -ItemType Directory -Force $logs | Out-Null
+    $data = Join-Path $out 'test-data\art-guest'
+    $apk = Join-Path $repo 'tests\fixtures\hello-jni.apk'
+    $record = Get-Content (Join-Path $repo 'tests\fixtures\hello-jni.json') -Raw | ConvertFrom-Json
+    Check 'T09.art.hash' ($record.apkSha256 -eq (Get-FileHash $apk).Hash.ToLower()) 'APK source/build record'
+    $log = Join-Path $logs 'T09-art-off.log'
+    $p = Start-App $apk $data $log 'off' 'off' '' 'art'
+    try {
+        Check 'T09.art.opt-in' ($p.WaitForExit(10000) -and $p.ExitCode -eq 64 -and
+            (Read-Log $log) -match 'APK_UNSUPPORTED:.*restricted mode') 'guest APK refused before ART startup'
+    } finally {
+        if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+        $p.Dispose()
+    }
+    $log = Join-Path $logs 'T09-art-restricted.log'
+    $p = Start-App $apk $data $log 'restricted' 'off' 'N1' 'art'
+    try {
+        $result = Wait-Log $log 'JNI: native\.(value|error)=[^\r\n]+' 180 $p
+        $h = Find-AppWindow $p.Id 'Hello JNI' 5 $p
+        $code = if ($h) { Close-App $h $p } else { $null }
+        Check 'T09.art.restricted' ($result -and $result.Value -eq 'JNI: native.value=43 checks=PASS matrix=PASS' -and
+            $code -eq 0 -and (Read-Log $log) -match 'stage art-created') "$(if ($result) { $result.Value }); exit=$code"
+    } finally {
+        if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+        $p.Dispose()
+    }
+    Test-GraphicsGuest -Vm art
+}
+
+<# Runs guest GLES window lifecycle checks on each explicitly selected backend. #>
+function Test-GraphicsGuest([string]$Vm = 'jvm') {
     $apk = Join-Path $repo 'tests\fixtures\hello-guest-gles.apk'
     $record = Get-Content (Join-Path $repo 'tests\fixtures\hello-guest-gles.json') -Raw | ConvertFrom-Json
     Check 'T11.hash' ((Get-FileHash $apk).Hash.ToLower() -eq $record.apkSha256) 'APK and NDK build record'
@@ -1102,11 +1135,25 @@ function Test-GraphicsGuest {
     $logs = Join-Path $out 'test-data\logs'
     New-Item -ItemType Directory -Force $logs | Out-Null
     $data = Join-Path $out 'test-data\graphics-guest'
-    foreach ($variant in @(
+    $variants = @(
         @{ Name = 'd3d11'; Request = 'd3d11'; Unavailable = $false },
         @{ Name = 'vulkan'; Request = 'vulkan'; Unavailable = $false },
         @{ Name = 'vulkan-unavailable'; Request = 'vulkan'; Unavailable = $true }
-    )) {
+    )
+    if ($Vm -eq 'art') {
+        $variants = @(@{ Name = 'art-d3d11'; Request = 'd3d11'; Unavailable = $false })
+        $data = Join-Path $out 'test-data\art-graphics-guest'
+        $log = Join-Path $logs 'T11-art-vulkan-refused.log'
+        $p = Start-App $apk $data $log 'restricted' 'vulkan' 'N2' 'art'
+        try {
+            Check 'T11.art.backend-refusal' ($p.WaitForExit(10000) -and $p.ExitCode -eq 64 -and
+                (Read-Log $log) -match 'APK_UNSUPPORTED:.*N2 with D3D11') 'unsupported ART graphics selection refused before VM startup'
+        } finally {
+            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            $p.Dispose()
+        }
+    }
+    foreach ($variant in $variants) {
         $log = Join-Path $logs "T11-$($variant.Name).log"
         $saved = @{}
         foreach ($key in 'VK_DRIVER_FILES', 'VK_ICD_FILENAMES', 'VK_LOADER_DRIVERS_SELECT', 'JAVA_TOOL_OPTIONS') {
@@ -1119,11 +1166,12 @@ function Test-GraphicsGuest {
                 $env:VK_LOADER_DRIVERS_SELECT = '*not-an-installed-icd*'
             }
             $env:JAVA_TOOL_OPTIONS = "$($saved.JAVA_TOOL_OPTIONS) -Xcheck:jni"
-            $p = Start-App $apk $data $log 'restricted' $variant.Request
+            $p = Start-App $apk $data $log 'restricted' $variant.Request 'N2' $Vm
         } finally { Set-TestEnv $saved }
         try {
-            $h = Find-AppWindow $p.Id 'Guest GLES' 15 $p
-            $first = Wait-Log $log 'T11: (PASS initial=(\d+x\d+)|EGL_NOT_INITIALIZED|FAIL [^\r\n]+)' 15 $p
+            $startup = if ($Vm -eq 'art') { 180 } else { 15 }
+            $first = Wait-Log $log 'T11: (PASS initial=(\d+x\d+)|EGL_NOT_INITIALIZED|FAIL [^\r\n]+)' $startup $p
+            $h = Find-AppWindow $p.Id 'Guest GLES' 5 $p
             if (!$h -or !$first) {
                 Check "T11.$($variant.Name)" $false 'no initial outcome or window; see APK log'
                 continue
@@ -1158,7 +1206,9 @@ function Test-GraphicsGuest {
                 [WinApkTestWin]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, ($wr.R - $wr.L + 64), ($wr.B - $wr.T + 32), 0x16) -and
                 [WinApkTestWin]::GetClientRect($h, [ref]$rc)
             $extent = "$($rc.R)x$($rc.B)"
-            $after = if ($resized) { Wait-Log $log "T11: (PASS recreated=$extent\b|FAIL [^\r\n]+)" 10 $p }
+            # A size qualifier can trigger a synchronous framework-res reparse in the ART interpreter.
+            $resizeTimeout = if ($Vm -eq 'art') { 90 } else { 10 }
+            $after = if ($resized) { Wait-Log $log "T11: (PASS recreated=$extent\b|FAIL [^\r\n]+)" $resizeTimeout $p }
             $code = Close-App $h $p
             $text = Read-Log $log
             Check "T11.$($variant.Name)" ($initial -and $after -and $after.Value -eq "T11: PASS recreated=$extent" -and
@@ -1166,7 +1216,8 @@ function Test-GraphicsGuest {
                 $text -match "guest EGL request=$($variant.Request) backend=$($variant.Request)" -and
                 $text -match "guest GLES renderer backend=$($variant.Request) name=ANGLE" -and
                 $text -match 'guest EGL teardown complete' -and
-                $text -notmatch 'WARNING in native method|FATAL ERROR in native method|GRAPHICS_RENDER_FAILED|T11: FAIL') "APK readback through minimize/restore and resize; recreated $extent; EGL teardown"
+                $text -notmatch 'WARNING in native method|FATAL ERROR in native method|GRAPHICS_RENDER_FAILED|T11: FAIL') `
+                "initial=$($first.Groups[2].Value); $($minimized.Value); $($restore.Value); expected=$extent; observed=$(if ($after) { $after.Value }); exit=$code"
         } finally {
             if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
             $p.Dispose()
@@ -1604,7 +1655,7 @@ function Test-EngineN2 {
     }
 }
 
-switch ($Suite) { 'Host' { Test-Host } 'HostServices' { Test-HostServices } 'Audio' { Test-Audio } 'Agsl' { Test-Agsl } 'EngineN2' { Test-EngineN2 } 'Java' { Test-Java } 'Native' { Test-Native } 'Bionic' { Test-Bionic } 'Modules' { Test-Modules } 'Memory' { Test-Bionic -Command memory } 'Io' { Test-Bionic -Command io } 'Faults' { Test-Bionic -Command faults } 'Format' { Test-Bionic -Command format } 'Libraries' { Test-Libraries } 'Jni' { Test-Jni } 'ApkJni' { Test-ApkJni } 'GraphicsHost' { Test-GraphicsHost } 'GraphicsJava' { Test-GraphicsJava } 'Surface' { Test-Surface } 'GraphicsGuest' { Test-GraphicsGuest } 'VulkanWsi' { Test-VulkanWsi } 'DexJob' { Test-DexJob } 'Package' { Test-Package } 'Stability' { & "$PSScriptRoot\test-stability.ps1"; if ($LASTEXITCODE) { $script:failed++ } } }
+switch ($Suite) { 'Host' { Test-Host } 'HostServices' { Test-HostServices } 'Audio' { Test-Audio } 'Agsl' { Test-Agsl } 'EngineN2' { Test-EngineN2 } 'Java' { Test-Java } 'Native' { Test-Native } 'Bionic' { Test-Bionic } 'Modules' { Test-Modules } 'Memory' { Test-Bionic -Command memory } 'Io' { Test-Bionic -Command io } 'Faults' { Test-Bionic -Command faults } 'Format' { Test-Bionic -Command format } 'Libraries' { Test-Libraries } 'Jni' { Test-Jni } 'ApkJni' { Test-ApkJni } 'ArtGuest' { Test-ArtGuest } 'GraphicsHost' { Test-GraphicsHost } 'GraphicsJava' { Test-GraphicsJava } 'Surface' { Test-Surface } 'GraphicsGuest' { Test-GraphicsGuest } 'VulkanWsi' { Test-VulkanWsi } 'DexJob' { Test-DexJob } 'Package' { Test-Package } 'Stability' { & "$PSScriptRoot\test-stability.ps1"; if ($LASTEXITCODE) { $script:failed++ } } }
 if ($script:failed -gt 0) { Write-Host "$script:failed check(s) failed"; exit 1 }
 Write-Host 'all checks passed'
 exit 0

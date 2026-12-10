@@ -10,6 +10,8 @@
 #include "../../../../guest/jni/bridge.h"
 
 #include <windows.h>
+#include <atomic>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -39,6 +41,26 @@ struct GuestRuntime {
 };
 // Process lifetime: never run a JNI destructor after HotSpot or while Java workers remain.
 GuestRuntime* runtime = nullptr;
+std::atomic<jobject> artAppLoader{};
+std::atomic<jobject> artFrameworkLoader{};
+
+/// Retains the sole ART APK loader so bootstrap and Framework PE libraries stay in ART's host loader.
+void SetArtAppLoader(JNIEnv* env, jclass, jobject loader) {
+    if (!loader || artAppLoader.load()) return;
+    jclass type = env->FindClass("java/lang/ClassLoader");
+    const auto method = type ? env->GetMethodID(type, "getParent", "()Ljava/lang/ClassLoader;") : nullptr;
+    if (!method) return;
+    jobject parent = env->CallObjectMethod(loader, method);
+    if (!parent || env->ExceptionCheck()) return;
+    std::lock_guard lock(guestMutex);
+    if (artAppLoader.load()) return;
+    const auto framework = env->NewGlobalRef(parent);
+    if (!framework) return;
+    const auto app = env->NewGlobalRef(loader);
+    if (!app) { env->DeleteGlobalRef(framework); return; }
+    artFrameworkLoader.store(framework);
+    artAppLoader.store(app);
+}
 
 /// Reports a stable loading category without clearing a hook's pending Java exception.
 void Reject(JNIEnv* env, const guest::LoadError& error) {
@@ -89,7 +111,7 @@ void Open(JNIEnv* env, jclass, jobject loader, jstring name) {
                         AddNdkPlatformLibraries(libandroid, libraries);
                         libraries.push_back(std::move(libandroid));
                         AddGuestGraphicsLibraries(libraries);
-                        AddGuestVulkanLibrary(libraries);
+                        if (!artAppLoader.load()) AddGuestVulkanLibrary(libraries);
                     }
                 }
                 value->modules = std::make_unique<guest::ModuleSet>(config.libraries, combinedImports, libraries, n2);
@@ -134,11 +156,81 @@ bool RegisterGuest(JNIEnv* env) {
     JNINativeMethod methods[] = {
         {const_cast<char*>("openNative"), const_cast<char*>("(Ljava/lang/ClassLoader;Ljava/lang/String;)V"), reinterpret_cast<void*>(&Open)},
         {const_cast<char*>("bindNative"), const_cast<char*>("(Ljava/lang/Class;)V"), reinterpret_cast<void*>(&BindExports)},
+        {const_cast<char*>("setArtAppLoader"), const_cast<char*>("(Ljava/lang/ClassLoader;)V"), reinterpret_cast<void*>(&SetArtAppLoader)},
     };
-    return Bind(env, "com/macapk/loader/GuestNativeLoader", methods, 2);
+    return Bind(env, "com/macapk/loader/GuestNativeLoader", methods, static_cast<int>(std::size(methods)));
 }
 
 }  // namespace winapk::bridge
+
+/// Routes a native library request from ART's designated APK loader to the existing guest service.
+/// Returns: zero for another loader, one on success, negative with a diagnostic on failure.
+extern "C" __declspec(dllexport) int winapk_bridge_art_load(JNIEnv* env, jobject loader, const char* path,
+                                                           char* error, size_t errorSize) {
+    using namespace winapk::bridge;
+    const jobject owner = artAppLoader.load();
+    if (!loader || !owner || env->IsSameObject(loader, artFrameworkLoader.load())) return 0;
+    if (!env->IsSameObject(loader, owner)) {
+        std::snprintf(error, errorSize, "GUEST_ABI_UNSUPPORTED: additional ART ClassLoader is not admitted");
+        return -1;
+    }
+    const std::string request(path);
+    const auto slash = request.find_last_of("/\\");
+    const std::string name = request.substr(slash == std::string::npos ? 0 : slash + 1);
+    if (config.libraries.empty()) {
+        std::snprintf(error, errorSize, "GUEST_NATIVE_DISABLED: %s", name.c_str());
+        return -1;
+    }
+    if (slash != std::string::npos) {
+        try {
+            const auto staged = std::filesystem::path(config.libraries) / std::filesystem::u8path(name);
+            const auto expected = L"/" + staged.generic_wstring();
+            const auto text = env->NewString(reinterpret_cast<const jchar*>(expected.data()),
+                                             static_cast<jsize>(expected.size()));
+            const char* encoded = text ? env->GetStringUTFChars(text, nullptr) : nullptr;
+            const bool matches = encoded && request == encoded;
+            if (encoded) env->ReleaseStringUTFChars(text, encoded);
+            if (text) env->DeleteLocalRef(text);
+            if (!matches) {
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                std::snprintf(error, errorSize, "GUEST_ABI_UNSUPPORTED: library outside admitted APK directory");
+                return -1;
+            }
+        } catch (const std::filesystem::filesystem_error&) {
+            std::snprintf(error, errorSize, "GUEST_ABI_UNSUPPORTED: invalid guest library path");
+            return -1;
+        }
+    }
+    jstring id = env->NewStringUTF(name.c_str());
+    if (id) { Open(env, nullptr, loader, id); env->DeleteLocalRef(id); }
+    if (id && !env->ExceptionCheck()) return 1;
+    auto exception = env->ExceptionOccurred();
+    env->ExceptionClear();
+    std::string message = "GUEST_ABI_UNSUPPORTED: ART guest library load failed";
+    if (exception) {
+        const jclass type = env->GetObjectClass(exception);
+        const auto getMessage = type ? env->GetMethodID(type, "getMessage", "()Ljava/lang/String;") : nullptr;
+        if (getMessage) {
+            auto text = static_cast<jstring>(env->CallObjectMethod(exception, getMessage));
+            if (text && !env->ExceptionCheck()) { message = Utf8(env, text); env->DeleteLocalRef(text); }
+        }
+        if (type) env->DeleteLocalRef(type);
+        env->DeleteLocalRef(exception);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
+    std::snprintf(error, errorSize, "%s", message.c_str());
+    return -1;
+}
+
+/// Binds late native declarations in the ART app class through the existing ELF export resolver.
+extern "C" __declspec(dllexport) void winapk_bridge_art_bind(JNIEnv* env, jobject loader, jclass type) {
+    using namespace winapk::bridge;
+    const jobject owner = artAppLoader.load();
+    if (!loader || !owner || !env->IsSameObject(loader, owner)) return;
+    GuestRuntime* current;
+    { std::lock_guard lock(guestMutex); current = runtime; }
+    if (current) current->jni->BindExports(env, type);
+}
 
 /// Configures the one APK namespace before its JVM starts, without running guest code.
 extern "C" __declspec(dllexport) void winapk_bridge_configure_guest(

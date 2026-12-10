@@ -1,5 +1,9 @@
 # Version history
 
+## Unreleased
+
+- 2026-12-10. The Windows ARM64 ART handoff uses the tested Mac.apk `93c0351`, Go `1.27.4` and MyGo `v0.10.0` build. Upstream checks found Mac.apk `86d4005`, Go `1.27.5` and MyGo stable `v0.11.1`. Dependency updates were deferred for this handoff. [ART build and acceptance](platform-notes.md#art-apk-framework-probe)
+
 ## 0.1.7 (2026-11-27)
 
 - 2026-11-27: fixed missing ARM64 ANGLE DLLs in CI and release packages (`build.yml`, `build.ps1`, `stage-app-resources.ps1`, `package.ps1`): `Build-Angle` is now part of `-Component All` (with content-verified fast skip against `build-lock.json`), `build.yml` invalidates the stale `deps` cache when `angle-args.gn` or `angle-toolchain.patch` changes so `bin\angle\` is built and cached on `windows-11-arm`, and both `stage-app-resources.ps1` and `package.ps1 -Target Bundle` now require `bin\angle\libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`, `angle.json`, and `licenses\ANGLE-LICENSE` instead of silently skipping them (preventing `EGL_NOT_INITIALIZED` crashes in Flutter/GLES apps). Merged Mac.apk `main` to `93c0351` (upstream v1.0.2404; preserved Windows `Options.nativeLoadRedirect` / `GuestRepoint` routing); checked Go 1.27.4 and MyGo v0.10.0 (unchanged); tagged and released `v0.1.7`.

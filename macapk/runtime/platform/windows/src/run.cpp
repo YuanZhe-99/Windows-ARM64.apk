@@ -98,13 +98,22 @@ bool StageArt(const std::wstring& bundle, const std::wstring& apkPath, const std
 
 /// Opens the native ARM64 ART runtime and creates the one interpreter VM for this process.
 JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const ArtStage& stage,
-                  int densityDpi, JavaVM** vm) {
+                  const std::wstring& native, const std::wstring& graphics, const std::wstring& guestLibraries, int densityDpi,
+                  HMODULE bridge, JavaVM** vm) {
     const std::wstring dll = bundle + L"\\libart-link-probe.dll";
     if (PeArch(dll) != "arm64") return nullptr;
     HMODULE module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     using Create = jint (JNICALL*)(JavaVM**, void**, void*);
     const auto create = module ? reinterpret_cast<Create>(GetProcAddress(module, "JNI_CreateJavaVM")) : nullptr;
     if (!create) return nullptr;
+    using ArtLoad = int (*)(JNIEnv*, jobject, const char*, char*, size_t);
+    using ArtBind = void (*)(JNIEnv*, jobject, jclass);
+    using Configure = void (*)(ArtLoad, ArtBind);
+    const auto configure = reinterpret_cast<Configure>(GetProcAddress(module, "winart_configure_guest"));
+    const auto loadGuest = reinterpret_cast<ArtLoad>(GetProcAddress(bridge, "winapk_bridge_art_load"));
+    const auto bindGuest = reinterpret_cast<ArtBind>(GetProcAddress(bridge, "winapk_bridge_art_bind"));
+    if (!configure || !loadGuest || !bindGuest) return nullptr;
+    configure(loadGuest, bindGuest);
     const std::wstring apex = bundle + L"\\inputs\\apex\\com.android.";
     std::string boot = "-Xbootclasspath:";
     for (const auto* jar : {L"art/core-oj.jar", L"art/core-libart.jar", L"art/okhttp.jar",
@@ -124,7 +133,8 @@ JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const
     std::vector<std::string> values{
         boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms128m", "-Xmx512m",
         "-Djava.class.path=" + Utf8(stage.relative) + "/framework.jar", "-Djava.library.path=.",
-        "-Dwinapk.art.bootstrap=true", "-Dwinapk.art.raster=true", "-Dwinapk.guestNative=off", "-Dwinapk.graphics=off",
+        "-Dwinapk.art.bootstrap=true", "-Dwinapk.art.raster=true", "-Dwinapk.guestNative=" + Utf8(native),
+        "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries), "-Dwinapk.graphics=" + Utf8(graphics),
         "-Dmacapk.android.root=../../android", "-Dmacapk.display.density=" + std::to_string(densityDpi),
         std::string("-Dmacapk.runtime.version=") + WINAPK_VERSION,
     };
@@ -521,10 +531,14 @@ int Run(const RunArgs& a) {
         Log("INSTALL_FAILED_INVALID_APK: package name \"" + apk.packageName + "\" is not a valid Java package name");
         return 65;
     }
-    if (art && (a.native != L"off" || !apk.nativeLibs.empty() || apk.dexCount == 0 ||
-                a.graphics != L"off" || apk.vulkanRequired)) {
-        Log("APK_UNSUPPORTED: experimental ART requires a DEX APK without guest libraries or required Vulkan, and --graphics=off --native=off");
-        return 64;
+    if (art) {
+        const bool software = a.graphics == L"off" &&
+            (a.native == L"off" ? apk.nativeLibs.empty() : profile == L"N1");
+        const bool gles = a.graphics == L"d3d11" && a.native == L"restricted" && profile == L"N2";
+        if (apk.dexCount == 0 || apk.vulkanRequired || (!software && !gles)) {
+            Log("APK_UNSUPPORTED: experimental ART needs DEX and restricted mode for guest libraries (N1 with graphics off or N2 with D3D11)");
+            return 64;
+        }
     }
     Log("package " + apk.packageName + " " + apk.versionName + " (" + std::to_string(apk.versionCode) + "), " +
         std::to_string(apk.dexCount) + " DEX, minSdk " + std::to_string(apk.minSdk) + ", targetSdk " + std::to_string(apk.targetSdk));
@@ -575,9 +589,25 @@ int Run(const RunArgs& a) {
 
     bool hasCode = false;
     BuildId id;
+    ArtStage artStage;
     if (!art) id = {Sha256File(lib + L"\\macapk-loader.jar"), Sha256File(lib + L"\\android-framework.jar")};
     std::wstring guestLibraries;
     std::string admitted;
+    if (art) {
+        if (!StageArt(artBundle, a.apk, appDir, artStage)) {
+            Log("IO_ERROR: could not stage ART's relative DEX paths");
+            return 74;
+        }
+        ApkInfo staged;
+        if (const auto error = InspectApk((artStage.path / L"base.apk").wstring(), staged); !error.empty() ||
+            staged.packageName != apk.packageName || staged.dexCount == 0 ||
+            (a.native == L"off" && !staged.nativeLibs.empty()) || staged.vulkanRequired) {
+            Log("INSTALL_FAILED_INVALID_APK: staged ART APK differs from the inspected package");
+            return 65;
+        }
+        apk = std::move(staged);
+    }
+    const std::wstring apkPath = art ? (artStage.path / L"base.apk").wstring() : a.apk;
     if (a.native == L"restricted") {
         if (profile != L"N0") {
             for (const auto& name : {L"libwinapk-bionic.so", L"libwinapk-jni.so"}) {
@@ -591,24 +621,14 @@ int Run(const RunArgs& a) {
                 return 69;
             }
         }
-        if (auto error = StageLibraries(a, apk, appDir, android, guestLibraries, admitted); !error.empty()) {
+        RunArgs admittedArgs = a;
+        admittedArgs.apk = apkPath;
+        if (auto error = StageLibraries(admittedArgs, apk, appDir, android, guestLibraries, admitted); !error.empty()) {
             Log(error);
             return error.starts_with("IO_ERROR") ? 74 : 65;
         }
     }
-    ArtStage artStage;
-    if (art) {
-        if (!StageArt(artBundle, a.apk, appDir, artStage)) {
-            Log("IO_ERROR: could not stage ART's relative DEX paths");
-            return 74;
-        }
-        ApkInfo staged;
-        if (const auto error = InspectApk((artStage.path / L"base.apk").wstring(), staged); !error.empty() ||
-            staged.packageName != apk.packageName || staged.dexCount == 0 || !staged.nativeLibs.empty() || staged.vulkanRequired) {
-            Log("INSTALL_FAILED_INVALID_APK: staged ART APK differs from the inspected package");
-            return 65;
-        }
-    } else if (int rc = StageCode(a, jvm, id, appDir, hasCode)) return rc;
+    if (!art) if (int rc = StageCode(a, jvm, id, appDir, hasCode)) return rc;
 
     // The bridge sets the app's size before Java asks for it; load only from bin + System32, never PATH or CWD.
     HMODULE bridge = LoadLibraryExW((bin + L"\\winapk-bridge.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -638,7 +658,6 @@ int Run(const RunArgs& a) {
     // This process only. MACAPK_BUILD_JAVA_ID keys the app's own dynamic-DEX cache
     // (dalvik.system.MacApkDexConverter), as upstream's main.cpp exports it from build-id.txt.
     SetEnvironmentVariableW(L"MACAPK_FW_RES_APK", fwres.c_str());
-    const std::wstring apkPath = art ? (artStage.path / L"base.apk").wstring() : a.apk;
     SetEnvironmentVariableW(L"WINAPK_APK_PATH", apkPath.c_str());
     if (art) SetEnvironmentVariableW(L"MACAPK_APK_PATH", apkPath.c_str());
     else SetEnvironmentVariableW(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()).c_str());
@@ -670,7 +689,8 @@ int Run(const RunArgs& a) {
     };
     std::string err;
     JavaVM* vm = nullptr;
-    JNIEnv* env = art ? CreateArt(artBundle, android, artStage, densityDpi, &vm) : CreateJvm(Wide(jvm.home), opts, &vm, err);
+    JNIEnv* env = art ? CreateArt(artBundle, android, artStage, a.native, a.graphics, guestLibraries, densityDpi, bridge, &vm)
+                       : CreateJvm(Wide(jvm.home), opts, &vm, err);
     if (!env) { Log("DEPENDENCY_MISSING: " + (art ? std::string("could not create Windows ARM64 ART") : err)); return 69; }
     if (art) Log("stage art-created (Android 13 r84, arm64)");
     else Log("stage jvm-created (" + jvm.vendor + " " + jvm.version + ", " + jvm.home + ")");

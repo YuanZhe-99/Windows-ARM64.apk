@@ -75,15 +75,20 @@ Use the same ART probe, Framework DEX archive and product bridge as above. `test
 
 ## Experimental product launch
 
-Stage an ART Release build, its locked SDK inputs, the raster-enabled Framework DEX archive and the product's Skiko files beside `winapk.exe`. The staging command verifies the boot inputs before making the bundle visible.
+Build the product with `scripts/windows/build.ps1 -Component All`. Convert the resulting Framework and loader JARs with D8 using the locked SDK inputs. Stage the resulting archive with the ART Release build and the product's Skiko files beside `winapk.exe`. The staging command verifies the boot inputs before making the bundle visible.
 
 ```powershell
+$libraries = @(Get-ChildItem "$runtimeInputs/apex" -Filter '*.jar' -File -Recurse |
+    Sort-Object FullName | ForEach-Object { '--lib'; $_.FullName })
+$frameworkDex = "$build/framework.dex.zip"
+& "$jdk/bin/java.exe" -Xmx2048m -cp $d8 com.android.tools.r8.D8 --release --min-api 33 `
+    @libraries --output $frameworkDex "$product/lib/android-framework.jar" "$product/lib/macapk-loader.jar"
 & "$recipe/stage_winapk_art.ps1" -ArtBin "$build/bin" -FrameworkDex $frameworkDex `
     -RuntimeInputs $runtimeInputs -SkiaDir "$product/bin/skia" -WinapkBin "$product/bin"
 & "$product/bin/winapk.exe" run $helloArtViewApk --vm=art --graphics=off --native=off
 ```
 
-`winapk run` inspects the APK, caches a verified copy of the APK and Framework DEX under the package's code directory, and starts ART in-process. The Go client selects this path through `LaunchSpec.VM = VMART`. The existing pipe and shared frame transport are used for embedding. The default backend is `jvm`. ART launches currently admit DEX APKs without guest libraries and use the opt-in software raster path.
+`winapk run` inspects the APK, caches a verified copy of the APK and Framework DEX under the package's code directory, and starts ART in-process. The Go client selects this path through `LaunchSpec.VM = VMART`. The existing pipe and shared frame transport are used for software-rendered APKs. The default backend is `jvm`. To run guest libraries, explicitly pass `--native=restricted` and the matching profile. For standalone guest GLES, select `--profile=N2 --graphics=d3d11`.
 
 Run the Go integration test on Windows ARM64 after staging the bundle. It uses pixel changes to verify the reattachment API, pointer input, resize, Unicode text and Back, then checks that `Stop` exits zero.
 
@@ -92,4 +97,4 @@ $env:WINAPK_ART_TEST_APK = (Resolve-Path $helloArtViewApk).Path
 go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
 ```
 
-`test_guest_jni_art.ps1` uses the product's `hello-jni.apk`, the product bridge and its adjacent `guest` helpers. It extracts the three T09 ARM64 libraries, records their hashes and calls the existing N1 bridge with the ART app class loader. It checks one-time `JNI_OnLoad`, JNI registration and export binding. The product ART launch still limits admission to pure Java APKs while ordinary guest library loading and GLES integration are under test.
+`test_guest_jni_art.ps1` uses the product's `hello-jni.apk`, the product bridge and its adjacent `guest` helpers. It extracts the three T09 ARM64 libraries, records their hashes and calls the existing N1 bridge with the ART app class loader. It checks one-time `JNI_OnLoad`, JNI registration, export binding, nested callbacks and unadmitted-library refusal. With the current product and ART bundle built and staged, `scripts/windows/test.ps1 -Suite ArtGuest` tests normal APK library loading and the T11 standalone ANGLE D3D11 path in a Windows desktop session.
