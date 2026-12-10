@@ -1,7 +1,7 @@
 # 上游契约
 
 Windows-ARM64.apk 依赖上游的哪些行为，以及每一点核实到了什么程度。Mac.apk、Go 与 MyGo 跟随各自最新版本，因此上游变化时
-每一点都要重新核对。下列 Mac.apk 要点在 `93c0351`（2026-11-27 合并）上成立；“已阅读”表示读过源码，“已构建”或“已验证”表示 P0 在
+每一点都要重新核对。下列 Mac.apk 要点在 `86d4005`（2026-12-10 合并）上成立；“已阅读”表示读过源码，“已构建”或“已验证”表示 P0 在
 Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 
 ## Mac.apk
@@ -77,3 +77,4 @@ Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 |---|---|---|
 | MyGo 的发行说明支持 `windows/arm64` | 前端可以是原生 ARM64 | 已阅读；Go 模块在 Windows 11 ARM64 上构建并通过测试 |
 | MyGo 是 Go 工具依赖（`go tool mygo …`） | 其版本随 `go.mod` 变化 | 已构建 |
+| `ui.Bitmap.Update` 不复制地直接使用从原点排布的 `*image.RGBA`，直到下一次 `Update`；须在主线程或通过 `Window.Update` 调用 | 前端把运行时的每一帧复制到自有的缓冲区，从不把运行时会复用的缓冲区交给位图 | 在 v0.11.1 中阅读；`TestFramesShowTheNewestCopy` |

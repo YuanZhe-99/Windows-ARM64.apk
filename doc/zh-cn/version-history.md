@@ -6,6 +6,7 @@
 - 2026-12-10。前端可以让应用在实验性 ART 运行时上运行，在应用详情中选择；Java 仍是默认。ART 启动传入 `LaunchSpec.VM = VMART`，图形关闭。帧复制到界面自有的缓冲区，通过显示该应用的窗口的 `Window.Update` 到达界面。ART 失败时提供“改用 Java 并重新打开”，窗格从应用的独立窗口回来时会立即按尺寸显示画面。已在 Windows ARM64 上用 `hello-art-view.apk` 验收。再次检查 Go、MyGo 和 Mac.apk：可用版本为 Go `1.27.5`、MyGo `v0.11.1` 和 Mac.apk `86d4005`，本次更改仍使用上面的交接版本。 [前端验收](platform-notes.md#前端中的-art)
 - 2026-12-10。Go 升级到 `1.27.5`。Go vet、测试（这台机器上 cgo 关闭）、MyGo vet、i18n 检查和文档检查通过。
 - 2026-12-10。MyGo 升级到最新发行版 `v0.11.1`；不跟随 `v1.0.0` 测试版。迁移预览报告无需修改源码；界面已为禁用的按钮设置提示，v0.11 现在会显示它们。同样的检查通过。在 Windows ARM64 上，重新构建的前端显示了主页、运行中的 Java 窗格（帧、点击、重新启动）、应用详情和设置，包括禁用的“移动”按钮的提示。
+- 2026-12-10。合并 Mac.apk `main` 至 `86d4005`；自 `93c0351` 以来只改动了 `signatures/cla.json`，因此移植审计的搜索结果和上游入口不变。在 Windows ARM64 上，`check-requirements.ps1`（`WINAPK_JAVA_HOME` 指向 JDK 21）、`build.ps1 -Component All`、`test.ps1 -Suite Host`（39 项检查）和 `TestRealARTRuntimeEmbed` 通过，构建出的 19 个 EXE 和 DLL 文件都是 ARM64 PE。前端复制帧所依赖的 MyGo 契约记录在 [upstream.md](upstream.md) 中。
 
 ## 0.1.7（2026-11-27）
 

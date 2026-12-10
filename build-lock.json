@@ -3,7 +3,7 @@
   "checked": "2026-12-10",
   "notes": "PLAN.md §7: every dependency except Mac.apk, Go and MyGo is locked here. Those three follow their latest versions; their entries record what the last build used. 'status' is locked (in use and verified on the build machine), chosen (decided, not installed yet) or deferred (chosen in a later phase). doc/en-us/development.md explains how each is installed.",
   "followed": {
-    "macapk": { "commit": "93c035128d812309873d42a18ece81af4a267810", "source": "https://github.com/kksimp/Mac.apk main", "license": "AGPL-3.0-or-later (dual-licensed upstream)" },
+    "macapk": { "commit": "86d40053e18a748e629f858ec58031ecba6b69ef", "source": "https://github.com/kksimp/Mac.apk main", "license": "AGPL-3.0-or-later (dual-licensed upstream)" },
     "go": { "version": "1.27.5" },
     "mygo": { "version": "v0.11.1" }
   },

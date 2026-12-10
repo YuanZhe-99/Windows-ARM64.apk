@@ -2,7 +2,7 @@
 
 What Windows-ARM64.apk relies on from its upstreams, and how far each point has been checked.
 Mac.apk, Go and MyGo follow their latest version, so every point is re-checked when that upstream
-moves. The Mac.apk points below hold at `93c0351` (merged 2026-11-27); "read" means read in the source,
+moves. The Mac.apk points below hold at `86d4005` (merged 2026-12-10); "read" means read in the source,
 "built" or "verified" that P0 built or ran it on Windows 11 ARM64 ([port-audit.md](port-audit.md)).
 
 ## Mac.apk
@@ -78,3 +78,4 @@ moves. The Mac.apk points below hold at `93c0351` (merged 2026-11-27); "read" me
 |---|---|---|
 | MyGo's distribution documents `windows/arm64` | the front end can be native ARM64 | read; the Go module builds and tests on Windows 11 ARM64 |
 | MyGo is a Go tool dependency (`go tool mygo …`) | its version moves with `go.mod` | built |
+| `ui.Bitmap.Update` takes an `*image.RGBA` laid out from its origin without a copy, until the next `Update`, called on the main thread or through `Window.Update` | the front end copies each runtime frame into its own buffer and never hands the bitmap one the runtime reuses | read in v0.11.1; `TestFramesShowTheNewestCopy` |
