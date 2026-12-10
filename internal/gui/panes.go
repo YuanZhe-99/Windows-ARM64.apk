@@ -481,6 +481,12 @@ func (a *App) appBody(c *ui.Context, id string, own bool) {
 		r := area.LayoutBounds()
 		if !own && r.W > 0 && r.H > 0 {
 			a.lastStage = size{r.W, r.H}
+		} else if !own && !s.sizing {
+			// Its first build in the main window has no measured room, and
+			// its frame would show at a stand-in scale until something else
+			// redraws: build once more.
+			s.sizing = true
+			a.afterFrame(func() {})
 		}
 		if own || e.Screen == 2 {
 			if r.W > 0 && r.H > 0 {
@@ -783,25 +789,34 @@ func winVK(k ui.Key) (vk int, navOnly bool) {
 // shows only in Diagnostics (design/StartFailed.html).
 func (a *App) failedView(c *ui.Context, s *session, e *entry, own bool) {
 	p := pal(c)
+	// reopen starts the app again where it failed: its window is replaced by
+	// a new one, its pane by a new pane.
+	reopen := func() {
+		delete(a.open, e.ID)
+		if own && s.win != nil {
+			w := s.win
+			s.win = nil
+			a.launch(e, true, false)
+			w.Close()
+		} else {
+			a.removeTab(appTab(e.ID))
+			a.launch(e, false, false)
+		}
+	}
 	ui.Column(c.Key("failed-"+e.ID)).Fill().Background(p.stage).AlignItems(ui.Center).Padding(64, 24, 20, 24).Children(func() {
 		ui.Column(c).MaxWidth(420).AlignItems(ui.Center).Gap(12).Children(func() {
 			ui.Box(c).Size(56, 56).Shrink(0).Radius(28).Background(p.dangerBg).Center().Children(func() {
 				ui.Icon(c, icCircleX).FontSize(22).TextColor(p.danger)
 			})
 			ui.Text(c, L.FailedTitle(e.APK.Label)).FontSize(20).FontWeight(600).TextAlign(ui.Center).Wrap()
-			muted(c, failedWords(s.state.Category)+" "+L.FailedSafe(), fontBody).TextAlign(ui.Center).Wrap()
+			words := failedWords(s.state.Category)
+			if s.vm == winapk.VMART {
+				words = L.FailedART()
+			}
+			muted(c, words+" "+L.FailedSafe(), fontBody).TextAlign(ui.Center).Wrap()
 			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
 				if primary(c, "retry-"+e.ID, L.TryAgain(), nil).Clicked() {
-					delete(a.open, e.ID)
-					if own && s.win != nil {
-						w := s.win
-						s.win = nil
-						a.launch(e, true, false)
-						w.Close()
-					} else {
-						a.removeTab(appTab(e.ID))
-						a.launch(e, false, false)
-					}
+					reopen()
 				}
 				if button(c, "faillog-"+e.ID, L.ShowDetails(), nil).Clicked() {
 					a.diag.page, a.diag.app = 1, e.ID
@@ -812,7 +827,28 @@ func (a *App) failedView(c *ui.Context, s *session, e *entry, own bool) {
 				}
 			})
 		})
-		if e.Native == winapk.NativeRestricted {
+		if s.vm == winapk.VMART {
+			ui.Row(c).Width(420).MaxWidthPercent(100).Margin(28, 0, 0, 0).Padding(14, 16).Gap(12).Radius(radiusCard).Background(p.pane).Border(1, p.border).Children(func() {
+				ui.Icon(c, icCode).FontSize(18).TextColor(p.muted)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+					ui.Text(c, L.TryJava()).FontWeight(600)
+					muted(c, L.TryJavaHint(), 13).Wrap()
+					ui.Row(c).Gap(8).Children(func() {
+						if primary(c, "failjvm-"+e.ID, L.UseJavaRetry(), nil).Clicked() {
+							e.VM = ""
+							a.saveLibrary()
+							reopen()
+						}
+						if button(c, "failset-"+e.ID, L.OpenItsSettings(), nil).Clicked() {
+							a.openDetails(e.ID)
+							if own {
+								a.Focus()
+							}
+						}
+					})
+				})
+			})
+		} else if e.Native == winapk.NativeRestricted {
 			ui.Row(c).Width(420).MaxWidthPercent(100).Margin(28, 0, 0, 0).Padding(14, 16).Gap(12).Radius(radiusCard).Background(p.pane).Border(1, p.border).Children(func() {
 				ui.Icon(c, icInfo).FontSize(18).TextColor(p.muted)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
@@ -907,6 +943,7 @@ func (a *App) newAppWindow(s *session) {
 		_ = w.SetIcon(logoPNG)
 	}
 	s.win = w
+	a.setView(s)
 	w.Show()
 	w.Focus()
 }

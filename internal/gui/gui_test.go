@@ -526,14 +526,201 @@ func TestSurfaceBitmapAndPointerForwarding(t *testing.T) {
 	}
 }
 
+// TestFramesShowTheNewestCopy covers the ART software-drawing hand-off
+// (hello-art-view) and the JVM's: the surface shows a copy of each frame,
+// so the runtime reusing its buffer changes nothing on screen, and a frame
+// arriving before the main thread shows the last one never draws into the
+// buffer on screen.
+func TestFramesShowTheNewestCopy(t *testing.T) {
+	fc := &frameClient{Mock: winapk.NewMock(true, 0)}
+	h := &harness{q: make(chan func(), 256)}
+	h.a = New(fc, "", true)
+	h.a.later = func(fn func()) { h.q <- fn }
+	h.a.async = func(fn func()) { fn() }
+	h.a.AddSamples(fc.Samples())
+	h.a.Start()
+	h.settle()
+	e := h.a.entry("com.example.noteslite")
+	h.a.launch(e, false, false)
+	h.settle()
+
+	solid := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, phoneW, phoneH))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
+		}
+		return img
+	}
+	tt := ui.NewTester(h.a.view, 1280, 820)
+	shows := func(want color.RGBA) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		// The middle of the main pane, where the phone's surface sits.
+		if got := tt.Image().RGBAAt(760, 410); got != want {
+			t.Fatalf("surface shows %v, want %v", got, want)
+		}
+	}
+	red, green, blue := color.RGBA{200, 30, 30, 255}, color.RGBA{30, 160, 60, 255}, color.RGBA{30, 60, 200, 255}
+
+	fc.rec.onFrame(solid(red))
+	h.settle()
+	shows(red)
+
+	buf := solid(green)
+	fc.rec.onFrame(buf)
+	copy(buf.Pix, solid(blue).Pix) // the runtime reuses its buffer for its next frame
+	h.settle()
+	shows(green)
+
+	fc.rec.onFrame(solid(blue)) // not yet shown: the main thread hasn't run
+	shows(green)
+	h.settle()
+	shows(blue)
+}
+
+// TestPaneFrameSizedOnFirstShow: the first frame the main window shows an
+// app's pane in (opened, or back from its own window) draws its surface at
+// the pane's scale, not at a stand-in scale until the app draws again.
+func TestPaneFrameSizedOnFirstShow(t *testing.T) {
+	fc := &frameClient{Mock: winapk.NewMock(true, 0)}
+	h := &harness{q: make(chan func(), 256)}
+	h.a = New(fc, "", true)
+	h.a.later = func(fn func()) { h.q <- fn }
+	h.a.async = func(fn func()) { fn() }
+	h.a.AddSamples(fc.Samples())
+	h.a.Start()
+	h.settle()
+	tt := ui.NewTester(h.a.view, 1280, 820)
+	tt.Frame() // Home, before the app's pane exists
+
+	h.a.launch(h.a.entry("com.example.noteslite"), false, false)
+	h.settle()
+	img := image.NewRGBA(image.Rect(0, 0, phoneW, phoneH))
+	for i := range img.Pix {
+		img.Pix[i] = 0x80
+	}
+	fc.rec.onFrame(img)
+	h.settle()
+
+	tt.Frame()
+	firstPix := append([]byte(nil), tt.Image().Pix...)
+	tt.Frame()
+	if string(firstPix) != string(tt.Image().Pix) {
+		t.Fatal("the pane's first frame differs from the next: its surface was not at the pane's scale")
+	}
+}
+
 type launchRecordClient struct {
 	*winapk.Mock
 	specs []winapk.LaunchSpec
+	// noART fails launches on ART, as a build without bin/art does.
+	noART bool
 }
 
 func (c *launchRecordClient) Launch(spec winapk.LaunchSpec, report func(winapk.State)) (winapk.Process, error) {
 	c.specs = append(c.specs, spec)
+	if c.noART && spec.VM == winapk.VMART {
+		return nil, errors.New("ART bundle missing")
+	}
 	return c.Mock.Launch(spec, report)
+}
+
+// newLaunchHarness is a harness whose client records each LaunchSpec.
+func newLaunchHarness(t *testing.T) (*harness, *launchRecordClient) {
+	t.Helper()
+	lc := &launchRecordClient{Mock: winapk.NewMock(true, 0)}
+	h := &harness{q: make(chan func(), 256)}
+	h.a = New(lc, "", true)
+	h.a.later = func(fn func()) { h.q <- fn }
+	h.a.async = func(fn func()) { fn() }
+	h.a.AddSamples(lc.Samples())
+	h.a.Start()
+	h.settle()
+	return h, lc
+}
+
+// TestARTIsChosenExplicitly (ART frontend handoff): apps launch on the
+// default JVM until ART is chosen in Details; ART launches with graphics off
+// for software-drawn frames, and choosing Java again restores the default.
+func TestARTIsChosenExplicitly(t *testing.T) {
+	h, lc := newLaunchHarness(t)
+	a := h.a
+	e := a.entry("com.example.noteslite")
+	last := func() winapk.LaunchSpec { return lc.specs[len(lc.specs)-1] }
+
+	a.launch(e, false, false)
+	h.settle()
+	if got := last(); got.VM != "" || got.Graphics != "auto" {
+		t.Fatalf("default launch: VM %q, graphics %q", got.VM, got.Graphics)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	tt := ui.NewTester(a.view, 1280, 820)
+	choose := func(label string) {
+		t.Helper()
+		a.openDetails(e.ID)
+		tt.Frame()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	choose(L.ManagedART())
+	if e.VM != winapk.VMART {
+		t.Fatalf("choosing ART left VM %q", e.VM)
+	}
+	a.launch(e, false, false)
+	h.settle()
+	if got := last(); got.VM != winapk.VMART || got.Graphics != "off" {
+		t.Fatalf("ART launch: VM %q, graphics %q", got.VM, got.Graphics)
+	}
+	if s := a.open[e.ID]; s == nil || s.state.Phase != winapk.Running || s.vm != winapk.VMART {
+		t.Fatalf("ART session %+v", s)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	choose(L.ManagedJava())
+	if e.VM != "" {
+		t.Fatalf("choosing Java left VM %q", e.VM)
+	}
+	a.launch(e, false, false)
+	h.settle()
+	if got := last(); got.VM != "" || got.Graphics != "auto" {
+		t.Fatalf("back on Java: VM %q, graphics %q", got.VM, got.Graphics)
+	}
+}
+
+// TestFailedARTReopensOnJava: an app ART can't start offers to reopen it on
+// the default JVM, which it does with the default runtime remembered.
+func TestFailedARTReopensOnJava(t *testing.T) {
+	h, lc := newLaunchHarness(t)
+	lc.noART = true
+	a := h.a
+	e := a.entry("com.example.noteslite")
+	e.VM = winapk.VMART
+	a.launch(e, false, false)
+	h.settle()
+	if s := a.open[e.ID]; s == nil || s.state.Phase != winapk.Failed {
+		t.Fatalf("ART launch did not fail: %+v", s)
+	}
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click(L.UseJavaRetry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.VM != "" {
+		t.Fatalf("reopened with VM %q", got.VM)
+	}
+	if s := a.open[e.ID]; e.VM != "" || s == nil || s.state.Phase != winapk.Running {
+		t.Fatalf("after reopening on Java: VM %q, session %+v", e.VM, s)
+	}
 }
 
 // TestCopyAPKToAppDataAndUninstallModes verifies that added (and legacy-migrated)

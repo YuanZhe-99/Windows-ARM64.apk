@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -162,8 +164,11 @@ type entry struct {
 	Native   winapk.Native  `json:"native"`
 	Profile  winapk.Profile `json:"profile"` // "" uses Prefs.Profile
 	Graphics string         `json:"graphics"`
-	Screen   int            `json:"screen"` // 0 phone, 1 small tablet, 2 fit the pane
-	Added    time.Time      `json:"added"`
+	// VM is the managed runtime the person chose: "" for the default JVM,
+	// winapk.VMART for the experimental ART.
+	VM     winapk.ManagedVM `json:"vm,omitempty"`
+	Screen int              `json:"screen"` // 0 phone, 1 small tablet, 2 fit the pane
+	Added  time.Time        `json:"added"`
 	// LastFailed is the category of the last start that failed, "" if none.
 	LastFailed string `json:"lastFailed"`
 
@@ -189,14 +194,24 @@ type session struct {
 	proc  winapk.Process
 	state winapk.State
 	frame *ui.Bitmap
-	// win is its window of its own, nil while it is a pane.
+	// shown is the frame buffer frame shows (ui.Bitmap.Update keeps it
+	// without a copy); frames brings newer ones from the runtime.
+	shown  *image.RGBA
+	frames frameSlot
+	// win is its window of its own, nil while it is a pane. view is the
+	// window that shows it, for frames that arrive off the main thread.
 	win        *mygo.Window
+	view       atomic.Pointer[mygo.Window]
 	rotated    bool
 	pressing   bool
 	hideNotice bool
-	native     winapk.Native
-	profile    winapk.Profile
-	reqGfx     string
+	// sizing: its pane, built without measured room, asked for the one
+	// more build that sizes its frame; cleared when it comes back to a pane.
+	sizing  bool
+	vm      winapk.ManagedVM
+	native  winapk.Native
+	profile winapk.Profile
+	reqGfx  string
 	// stopAt is when Stop was asked, to offer Force stop when it gets no
 	// answer.
 	stopAt  time.Time
@@ -206,16 +221,71 @@ type session struct {
 	told, lastSize size
 }
 
-// updateFrame uploads a newly published RGBA8 frame into the session's GPU bitmap.
-func (s *session) updateFrame(rgba *image.RGBA) {
-	if rgba == nil {
+// frameSlot hands the newest RGBA8 frame from the runtime's reader goroutine
+// to the main thread. The runtime reuses its buffers once its next frame
+// arrives, and ui.Bitmap.Update keeps the buffer it shows, so frames are
+// copied into buffers of the session's own: next waits for the main thread,
+// session.shown is on screen, spare is free again.
+type frameSlot struct {
+	mu     sync.Mutex
+	next   *image.RGBA
+	spare  *image.RGBA
+	queued bool
+}
+
+// put copies src over any frame still waiting.
+// Inputs: src in image.NewRGBA's layout, valid only during the call.
+// Returns: whether the caller queues the main thread to show it; false while
+// a queued show has yet to take a frame.
+func (f *frameSlot) put(src *image.RGBA) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	dst := f.next
+	if dst == nil {
+		dst, f.spare = f.spare, nil
+	}
+	if dst == nil || dst.Rect != src.Rect {
+		dst = image.NewRGBA(src.Rect)
+	}
+	copy(dst.Pix, src.Pix)
+	f.next = dst
+	queue := !f.queued
+	f.queued = true
+	return queue
+}
+
+// showFrame puts the newest waiting frame on screen and frees the buffer it
+// replaces. Main thread.
+func (s *session) showFrame() {
+	f := &s.frames
+	f.mu.Lock()
+	img := f.next
+	f.next, f.queued = nil, false
+	f.mu.Unlock()
+	if img == nil {
 		return
 	}
 	if s.frame == nil {
-		s.frame = ui.NewBitmap(rgba)
+		s.frame = ui.NewBitmap(img)
 	} else {
-		s.frame.Update(rgba)
+		s.frame.Update(img)
 	}
+	if old := s.shown; old != nil {
+		f.mu.Lock()
+		f.spare = old
+		f.mu.Unlock()
+	}
+	s.shown = img
+}
+
+// setView records the window that shows s, its own or else the main one, for
+// frames that arrive off the main thread.
+func (a *App) setView(s *session) {
+	w := s.win
+	if w == nil {
+		w = a.window
+	}
+	s.view.Store(w)
 }
 
 // live tells whether the app's process runs.
@@ -616,9 +686,14 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 	if gfx == "" {
 		gfx = "auto"
 	}
+	if e.VM == winapk.VMART {
+		// ART's frames reach the pane drawn in software; its embedded GLES
+		// is not verified, and Details shows the choice doesn't apply.
+		gfx = "off"
+	}
 	s := &session{
 		id: e.ID, state: winapk.State{Phase: winapk.Starting}, started: time.Now(),
-		native: e.Native, profile: a.profile(e), reqGfx: gfx,
+		vm: e.VM, native: e.Native, profile: a.profile(e), reqGfx: gfx,
 	}
 	a.open[e.ID] = s
 	a.runs[e.ID] = append([]*session{s}, a.runs[e.ID]...)
@@ -703,12 +778,13 @@ func (a *App) startRuntime(e *entry, s *session) {
 		dataDir = a.appDataDir()
 	}
 	spec := winapk.LaunchSpec{
-		Path: e.APK.Path, JavaHome: a.prefs.JavaHome, DataDir: dataDir,
+		Path: e.APK.Path, VM: s.vm, JavaHome: a.prefs.JavaHome, DataDir: dataDir,
 		Native: e.Native, Graphics: s.reqGfx, Width: int(sw), Height: int(sh), Window: s.win != nil,
 	}
 	if e.Native == winapk.NativeRestricted {
 		spec.Profile = a.profile(e)
 	}
+	a.setView(s)
 	proc, err := a.rt.Launch(spec, func(st winapk.State) {
 		a.later(func() { a.setState(id, s, st) })
 	})
@@ -716,12 +792,25 @@ func (a *App) startRuntime(e *entry, s *session) {
 		st := winapk.State{Phase: winapk.Failed, Category: "DEPENDENCY_MISSING", Log: []string{err.Error()}}
 		a.setState(id, s, st)
 	} else if proc != nil {
+		// Each frame redraws only the window that shows the app; frames that
+		// come while one waits for the main thread replace it.
 		proc.SetFrameHandler(func(rgba *image.RGBA) {
-			a.later(func() {
-				if a.open[id] == s {
-					s.updateFrame(rgba)
+			if !s.frames.put(rgba) {
+				return
+			}
+			w := s.view.Load()
+			show := func() {
+				s.showFrame()
+				// It moved to another window while the frame waited.
+				if cur := s.view.Load(); cur != nil && cur != w {
+					cur.Invalidate()
 				}
-			})
+			}
+			if w != nil {
+				w.Update(show)
+			} else {
+				a.later(show)
+			}
 		})
 	}
 	s.proc = proc
@@ -827,6 +916,8 @@ func (a *App) toPane(id string) {
 	w := s.win
 	s.win = nil
 	if s.live() && s.proc.Reattach(false) {
+		a.setView(s)
+		s.sizing = false
 		a.showTab(appTab(id), false)
 	} else {
 		a.stopApp(id, false)

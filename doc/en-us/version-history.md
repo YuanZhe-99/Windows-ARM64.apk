@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 2026-12-10. The Windows ARM64 ART handoff uses the tested Mac.apk `93c0351`, Go `1.27.4` and MyGo `v0.10.0` build. Upstream checks found Mac.apk `86d4005`, Go `1.27.5` and MyGo stable `v0.11.1`. Dependency updates were deferred for this handoff. [ART build and acceptance](platform-notes.md#art-apk-framework-probe)
+- 2026-12-10. The front end can run an app on the experimental ART runtime, chosen in its details; Java stays the default. ART launches send `LaunchSpec.VM = VMART` with graphics off. Frames are copied into buffers the interface owns and reach the window showing the app through `Window.Update`. An ART failure offers Use Java & reopen, and a pane coming back from an app's own window sizes its frame at once. Accepted with `hello-art-view.apk` on Windows ARM64. Go, MyGo and Mac.apk were checked again: Go `1.27.5`, MyGo `v0.11.1` and Mac.apk `86d4005` are available, and this change stays on the handoff versions above. [Front-end acceptance](platform-notes.md#art-in-the-front-end)
 
 ## 0.1.7 (2026-11-27)
 

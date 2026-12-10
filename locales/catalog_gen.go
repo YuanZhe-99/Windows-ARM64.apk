@@ -4086,6 +4086,96 @@ func (msgs Messages) SwitchProfileN2Retry() string {
 	return Catalog.Format(msgs.locale, "SwitchProfileN2Retry", nil)
 }
 
+// ManagedTitle says "Android runtime"
+// in the language the app shows.
+func ManagedTitle() string { return In(i18n.Locale()).ManagedTitle() }
+
+// ManagedTitle says "Android runtime"
+// in the language of msgs.
+func (msgs Messages) ManagedTitle() string {
+	return Catalog.Format(msgs.locale, "ManagedTitle", nil)
+}
+
+// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
+// in the language the app shows.
+func ManagedHint() string { return In(i18n.Locale()).ManagedHint() }
+
+// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
+// in the language of msgs.
+func (msgs Messages) ManagedHint() string {
+	return Catalog.Format(msgs.locale, "ManagedHint", nil)
+}
+
+// ManagedJava says "Java"
+// in the language the app shows.
+func ManagedJava() string { return In(i18n.Locale()).ManagedJava() }
+
+// ManagedJava says "Java"
+// in the language of msgs.
+func (msgs Messages) ManagedJava() string {
+	return Catalog.Format(msgs.locale, "ManagedJava", nil)
+}
+
+// ManagedART says "ART (experimental)"
+// in the language the app shows.
+func ManagedART() string { return In(i18n.Locale()).ManagedART() }
+
+// ManagedART says "ART (experimental)"
+// in the language of msgs.
+func (msgs Messages) ManagedART() string {
+	return Catalog.Format(msgs.locale, "ManagedART", nil)
+}
+
+// ARTGraphicsNote says "With ART the app draws on the CPU; the choice above applies when it runs on Java."
+// in the language the app shows.
+func ARTGraphicsNote() string { return In(i18n.Locale()).ARTGraphicsNote() }
+
+// ARTGraphicsNote says "With ART the app draws on the CPU; the choice above applies when it runs on Java."
+// in the language of msgs.
+func (msgs Messages) ARTGraphicsNote() string {
+	return Catalog.Format(msgs.locale, "ARTGraphicsNote", nil)
+}
+
+// FailedART says "The experimental ART runtime couldn't run it."
+// in the language the app shows.
+func FailedART() string { return In(i18n.Locale()).FailedART() }
+
+// FailedART says "The experimental ART runtime couldn't run it."
+// in the language of msgs.
+func (msgs Messages) FailedART() string {
+	return Catalog.Format(msgs.locale, "FailedART", nil)
+}
+
+// TryJava says "Try it on Java?"
+// in the language the app shows.
+func TryJava() string { return In(i18n.Locale()).TryJava() }
+
+// TryJava says "Try it on Java?"
+// in the language of msgs.
+func (msgs Messages) TryJava() string {
+	return Catalog.Format(msgs.locale, "TryJava", nil)
+}
+
+// TryJavaHint says "Java is the default runtime and runs the app's code as usual. ART stays available in its settings."
+// in the language the app shows.
+func TryJavaHint() string { return In(i18n.Locale()).TryJavaHint() }
+
+// TryJavaHint says "Java is the default runtime and runs the app's code as usual. ART stays available in its settings."
+// in the language of msgs.
+func (msgs Messages) TryJavaHint() string {
+	return Catalog.Format(msgs.locale, "TryJavaHint", nil)
+}
+
+// UseJavaRetry says "Use Java & reopen"
+// in the language the app shows.
+func UseJavaRetry() string { return In(i18n.Locale()).UseJavaRetry() }
+
+// UseJavaRetry says "Use Java & reopen"
+// in the language of msgs.
+func (msgs Messages) UseJavaRetry() string {
+	return Catalog.Format(msgs.locale, "UseJavaRetry", nil)
+}
+
 // RemoveKeepData says "Keep app data (remove APK only)"
 // in the language the app shows.
 func RemoveKeepData() string { return In(i18n.Locale()).RemoveKeepData() }

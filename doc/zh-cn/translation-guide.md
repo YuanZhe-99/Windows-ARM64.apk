@@ -79,6 +79,9 @@ Microsoft），以及 API 与格式名称（JNI、ELF、PE、DEX、Bionic、EGL�
 | JNI short name | JNI 短名称 |
 | JNI long name | JNI 长名称 |
 | name mangling | 名称编码 |
+| managed backend | 托管后端 |
+| Android runtime (choice per app) | Android 运行时 |
+| software drawing, drawn on the CPU | 软件绘制，用处理器绘图 |
 
 ## 6. 审阅清单
 

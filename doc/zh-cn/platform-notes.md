@@ -378,3 +378,23 @@ T11 通过产品 ART 入口，使用 N2 和随构建提供的 ARM64 ANGLE `libEG
 JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动、嵌入式 Java 夹具及受限 N1 APK 矩阵通过。G4 因缺少厂商原生 ARM64 Vulkan ICD 仍为 `BLOCKED`。本次交接的 ART Vulkan 运行测试、G5、D 发布层和 macOS 回归为 `NOT_RUN`。
 
 工作区构建位于 `build/windows-arm64/bin/`。使用时将 `art/`、`angle/`、`guest/`、`skia/` 和 `tools/` 与 `winapk.exe` 及其 DLL 放在同一目录。`stage_winapk_art.ps1` 使用配套运行时和 Framework 输入暂存该布局。T09 和 T11 验收套件的本机日志位于 `build/windows-arm64/test-data/logs/`。 [构建及夹具命令](../../tests/windows-arm64/art/README.md)
+
+## 前端中的 ART
+
+2026-12-10，Windows 11 ARM64 build 26300、Snapdragon Compute Platform、自带 Java 运行时 21.0.13.1。用本仓库构建的前端（Go 1.27.4、MyGo v0.10.0）通过 `WINAPK_CLI` 连接 `build/windows-arm64/bin/` 中 `f32b29f` 的交接构建，使用单独的设置和应用数据文件夹。通过“添加 APK…”添加 `hello-art-view.apk`，并在应用详情中选择 ART（实验性），应用库条目随之保存 `"vm": "art"`。颜色是窗格或窗口内的屏幕像素。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| ART 启动 | PASS | 窗格启动 `winapk run … --native=off --graphics=off --size 412x915 --vm=art`，标题栏显示“运行中 · ART” |
+| 首帧 | PASS | ART 解释器在 0.3 秒后创建，启动后 53 秒出现首帧。窗格显示 `#2468ac` 背景上的 `#ac6824` |
+| 点击 | PASS | 在窗格中点击后中心变为 `#119933` |
+| 输入 `界` | PASS | 提交文本后中心变为 `#cc7711` |
+| Back | PASS | 窗格的返回按钮和主窗口中的 Esc 使其变为 `#9132b0`；日志显示 `keyCode=4` |
+| 调整尺寸 | PASS | 手机改为平板 1024×640：旧帧保持加边显示，约 37 秒后出现 1024×640 帧。切换为横屏在 36.5 秒内重建 Framework 资源索引，与 T11 相同 |
+| 独立窗口及返回 | PASS | 双向 `Reattach` 保持同一进程。在独立窗口中点击变绿、Esc 变紫；回到窗格后点击和 `界` 仍会改变画面 |
+| 停止 | PASS | 窗格显示“已停止”和“再次打开”；两次 ART 运行的退出码都是 0 |
+| 切回 Java | PASS | 选择 Java 后条目中的 `vm` 被移除。下一次启动传入 `--graphics=auto` 且没有 `--vm`，创建了 JVM，3.3 秒后出现首帧，点击变绿，退出码为 0 |
+
+这次运行发现了一个前端缺陷。应用从独立窗口移回窗格后，窗格第一次构建时还没有测得的空间，画面以替代比例显示，直到应用再次绘制。现在窗格会再请求一次构建。去掉这次构建时 `TestPaneFrameSizedOnFirstShow` 失败；重新构建的前端在同一台机器上立即以完整尺寸显示画面（第二次 ART 运行，以平板尺寸启动，65 秒后出现首帧）。帧在 `Window.Update` 之前复制到界面自有的缓冲区；直接显示运行时复用的缓冲区时 `TestFramesShowTheNewestCopy` 失败。`TestRealARTRuntimeEmbed` 用本仓库再次通过，耗时 97 秒。
+
+停止时 ART 记录关闭警告（线程未分离、守护线程未挂起、条件变量仍有一个等待者），进程退出码仍为 0。两个后端的应用日志中每行都出现两次，与此次更改之前相同。未覆盖：拖动独立窗口边缘调整尺寸（在窗口角上拖动落到了画面上，成为一次点击）、ART 嵌入式 GLES、从前端以客体原生代码运行 ART、在前端显示真实的 ART 拒绝（由 `TestFailedARTReopensOnJava` 在替身运行时上覆盖）、Vulkan 和 G5。G4 仍为 `BLOCKED`；ART Vulkan、G5、D 层和 macOS 回归为 `NOT_RUN`。

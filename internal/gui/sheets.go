@@ -298,7 +298,7 @@ func (a *App) addEntry(open bool) {
 		if e.Graphics == "" {
 			e.Graphics = old.Graphics
 		}
-		e.Screen, e.Added = old.Screen, old.Added
+		e.Screen, e.Added, e.VM = old.Screen, old.Added, old.VM
 		if !a.demo && apk.SHA256 != "" && apk.SHA256 == old.APK.SHA256 {
 			if managed, err := winapk.ManagedAPKPath(a.appDataDir(), apk.Package); err == nil && samePath(old.APK.Path, managed) {
 				if _, err := os.Stat(managed); err == nil {
@@ -500,13 +500,33 @@ func (a *App) detailsView(c *ui.Context) {
 	})
 }
 
-// advanced is an app's native code and graphics settings card (design/AppDetails.html).
+// advanced is an app's managed runtime, native code and graphics settings
+// card (design/AppDetails.html). The default JVM stays selected until the
+// person chooses the experimental ART.
 func (a *App) advanced(c *ui.Context, e *entry) {
 	p := pal(c)
+	art := e.VM == winapk.VMART
 	ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-		rowIdx := 0
+		ui.Row(c).FillWidth().Padding(12, 16).Gap(14).AlignItems(ui.Start).Children(func() {
+			tile(c, icCode, 32, p.hover, p.text)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, L.ManagedTitle()).FontWeight(600)
+				muted(c, L.ManagedHint(), 13).Wrap()
+			})
+			cur := 0
+			if art {
+				cur = 1
+			}
+			if ui.Segmented(c.Key("det-vm"), &cur, L.ManagedJava(), L.ManagedART()).Label(L.ManagedTitle()).Changed() {
+				e.VM = ""
+				if cur == 1 {
+					e.VM = winapk.VMART
+				}
+				a.saveLibrary()
+			}
+		})
 		if len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
-			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
+			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(p.hover).Children(func() {
 				ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Start).Children(func() {
 					tile(c, icChip, 32, p.hover, p.text)
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
@@ -577,22 +597,23 @@ func (a *App) advanced(c *ui.Context, e *entry) {
 					})
 				}
 			})
-			rowIdx++
 		}
-		ui.Column(c).FillWidth().Padding(12, 16).Gap(8).BorderWidth(min(float32(rowIdx), 1), 0, 0, 0).BorderColor(p.hover).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(p.hover).Children(func() {
 			ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Start).Children(func() {
 				tile(c, icCube, 32, p.hover, p.text)
 				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, L.GraphicsTitle()).FontWeight(600)
 					muted(c, L.GraphicsHint(), 13).Wrap()
 				})
-				a.graphicsSelect(c, "det-gfx", &e.Graphics, true, func() { a.saveLibrary() })
+				a.graphicsSelect(c, "det-gfx", &e.Graphics, true, func() { a.saveLibrary() }).Disabled(art)
 			})
 			effGfx := e.Graphics
 			if effGfx == "" {
 				effGfx = a.prefs.Graphics
 			}
-			if effGfx == "vulkan" && a.report.Machine.VulkanTranslated {
+			if art {
+				ui.Text(c, L.ARTGraphicsNote()).FontSize(12).TextColor(p.muted).Padding(0, 0, 0, 46).Wrap()
+			} else if effGfx == "vulkan" && a.report.Machine.VulkanTranslated {
 				ui.Text(c, L.VulkanTranslatedNote()).FontSize(12).TextColor(p.warn).Padding(0, 0, 0, 46).Wrap()
 			}
 		})
@@ -600,8 +621,9 @@ func (a *App) advanced(c *ui.Context, e *entry) {
 	muted(c, L.ChangesNextOpen(), 13).TextColor(p.muted)
 }
 
-// graphicsSelect chooses a graphics backend via a segmented control matching design/.
-func (a *App) graphicsSelect(c *ui.Context, key string, v *string, withDefault bool, changed func()) {
+// graphicsSelect chooses a graphics backend via a segmented control matching
+// design/. Returns: the control, for the caller to disable.
+func (a *App) graphicsSelect(c *ui.Context, key string, v *string, withDefault bool, changed func()) ui.Element {
 	effective := *v
 	if withDefault && effective == "" {
 		effective = a.prefs.Graphics
@@ -616,10 +638,12 @@ func (a *App) graphicsSelect(c *ui.Context, key string, v *string, withDefault b
 			cur = i
 		}
 	}
-	if ui.Segmented(c.Key(key), &cur, L.GfxAuto(), "Vulkan", "Direct3D 11").Label(L.GraphicsTitle()).Changed() {
+	seg := ui.Segmented(c.Key(key), &cur, L.GfxAuto(), "Vulkan", "Direct3D 11").Label(L.GraphicsTitle())
+	if seg.Changed() {
 		*v = ids[cur]
 		changed()
 	}
+	return seg
 }
 
 // docViewSheet shows a local text document (LICENSE or THIRD_PARTY_NOTICES.md).

@@ -408,3 +408,23 @@ The frontend handoff build uses product version `0.1.7`, Mac.apk `93c0351`, Go `
 G0 through G3 retain their previously documented `PASS` status for the JVM-based product. The separate ART launch, embedded Java fixture and restricted N1 APK matrix pass. G4 remains `BLOCKED` by the missing vendor ARM64 Vulkan ICD. ART Vulkan runtime tests, G5, the release layer D and the macOS regression run are `NOT_RUN` for this handoff.
 
 The workspace build is in `build/windows-arm64/bin/`. Keep `art/`, `angle/`, `guest/`, `skia/` and `tools/` beside `winapk.exe` and its DLLs. `stage_winapk_art.ps1` builds this layout from the matching runtime and Framework inputs. Local logs from the T09 and T11 acceptance suite are under `build/windows-arm64/test-data/logs/`. [Build and fixture commands](../../tests/windows-arm64/art/README.md)
+
+## ART in the front end
+
+2026-12-10, Windows 11 ARM64 build 26300, Snapdragon Compute Platform, own Java runtime 21.0.13.1. The front end built from this tree (Go 1.27.4, MyGo v0.10.0) ran against the handoff build of `f32b29f` in `build/windows-arm64/bin/` through `WINAPK_CLI`, with its own settings and App data folders. `hello-art-view.apk` was added with Add APK… and set to ART (experimental) in its details, which saved `"vm": "art"` in its library entry. Colors are screen pixels inside the pane or window.
+
+| Check | Status | Evidence |
+|---|---|---|
+| ART launch | PASS | The pane started `winapk run … --native=off --graphics=off --size 412x915 --vm=art`, and its header read Running · ART |
+| First frame | PASS | 53 seconds after start under the ART interpreter, which was created after 0.3 seconds. The pane showed `#ac6824` on `#2468ac` |
+| Click | PASS | A tap in the pane turned the center `#119933` |
+| Typing `界` | PASS | The committed text turned the center `#cc7711` |
+| Back | PASS | The pane's Back button and Esc in the main window turned it `#9132b0`; the log shows `keyCode=4` |
+| Resize | PASS | Phone to Tablet 1024×640: the previous frame stayed letterboxed until the 1024×640 frame came about 37 seconds later. The change to landscape rebuilt the Framework resource index in 36.5 seconds, as in T11 |
+| Its own window and back | PASS | `Reattach` both ways kept the same process. In its own window a tap gave green and Esc purple; back in the pane a tap and `界` still changed the frame |
+| Stop | PASS | The pane showed Stopped with Open again; both ART runs exited with code 0 |
+| Back to Java | PASS | Choosing Java removed `vm` from the entry. The next launch sent `--graphics=auto` without `--vm`, created the JVM, showed its first frame after 3.3 seconds, turned green on a tap and exited with code 0 |
+
+The run found one front-end defect. After the app moved from its own window back to a pane, the pane's first build had no measured room, and the frame showed at a stand-in scale until the app drew again. The pane now asks for one more build. `TestPaneFrameSizedOnFirstShow` fails without that build, and the rebuilt front end showed the frame at full size straight away on the same machine, in a second ART run started at Tablet size (first frame after 65 seconds). Frames are copied into buffers the interface owns before `Window.Update`; `TestFramesShowTheNewestCopy` fails when the runtime's reused buffer is shown directly. `TestRealARTRuntimeEmbed` passed again with this tree in 97 seconds.
+
+At stop, ART logs shutdown warnings (a thread not detached, a daemon thread not suspended, a condition variable with one waiter), and the process still exits with code 0. Each line appears twice in the app's log on both backends, as before this change. Not covered: resizing an app's own window by its edge (a drag at its corner reached the surface as a tap), ART embedded GLES, ART with guest native code from the front end, a real ART refusal shown in the front end (covered by `TestFailedARTReopensOnJava` against a stand-in runtime), Vulkan and G5. G4 stays `BLOCKED`; ART Vulkan, G5, layer D and the macOS regression are `NOT_RUN`.

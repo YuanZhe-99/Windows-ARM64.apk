@@ -27,10 +27,10 @@ package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_D
   the main window falls back to Home's group.
 - **An app's pane.** A phone-style frame scaled into the pane (Phone 412 × 915, Tablet 1024 × 640,
   or Fit the pane without a frame), and a bar with Back (also Esc for the pane in focus), Rotate and
-  the screen size. The surface shows the app's state: starting, running,
-  not responding (after Stop gets no answer for 5 seconds, with Force stop), stopped (Open again)
-  or couldn't start (plain words, Try again, Show details, and Try it with native code off for an
-  app run Restricted).
+  the screen size. The surface shows the app's state: starting, running (· ART on the experimental
+  ART runtime), not responding (after Stop gets no answer for 5 seconds, with Force stop), stopped
+  (Open again) or couldn't start (plain words, Try again, Show details, Use Java & reopen for an
+  app run on ART, and Try it with native code off for an app run Restricted).
 - **Dragging panes.** A pane's header (its icon and name) and a sidebar row drag. Over another
   pane, zones show where it would go: beside it on each side with room (On the left, On the right,
   Above, Below) or in its place (Put it here; the pane it replaces becomes a group of its own);
@@ -66,7 +66,7 @@ package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_D
 | Sheet | Contents |
 |---|---|
 | Add an app | `Inspect`'s result: name, version, package, size, the verdict in words, what's inside, how it opens; Add to library or Add and open. Says nothing in the file ran |
-| App details | What works here, the last failure, Opens, Screen size, Remove app…; Advanced: native code Off or Restricted with the profile (Use the default, N0, N1, N2), Graphics |
+| App details | What works here, the last failure, Opens, Screen size, Remove app…; Advanced: Android runtime (Java, the default, or ART (experimental)), native code Off or Restricted with the profile (Use the default, N0, N1, N2), Graphics (greyed out under ART, whose apps draw on the CPU) |
 | Settings | General (how new apps open, closing the main window, Ask first, App data with Open folder and Move…, language, appearance); Runtime (which Java runtime, Update / Reinstall, Keep it up to date, default graphics, default native profile); About (Updates: Check for updates; Install X & restart stops every open app so `bin\` is unlocked, shows MB download progress and Installing…, installs the Ed25519-signed update and restarts without the Ask-first confirmation; failures leave the current version intact and are logged) |
 | Getting the Java runtime | The card above the panes while none is found, and the step-by-step dialog (download, check, install, test) with Hide and Cancel |
 | Confirmations | Closing the main window with apps in panes; removing an app (keep app data and remove only the APK, or delete both) |
@@ -82,7 +82,7 @@ and versions; panes and Home say what happened in words.
 | File | Holds |
 |---|---|
 | `%APPDATA%\Windows-ARM64.apk\gui.json` (`demo\gui.json` under `WINAPK_DEMO=1`) | The interface's settings (`Prefs`): theme, language, how new apps open, closing, App data folder, Java folder, Keep it up to date, default graphics and profile, sidebar compact/hidden state |
-| `library.json` (same folder) | The library (`entry`): each APK's `Inspect` result and the person's choices for it; not written while the demo's sample library shows |
+| `library.json` (same folder) | The library (`entry`): each APK's `Inspect` result and the person's choices for it, among them `vm` (`art`, or absent for Java); not written while the demo's sample library shows |
 
 Both are written atomically (a temporary file renamed over the old one); a missing or broken
 file leaves the defaults. The `demo` folder keeps the sample run apart from a real one.
@@ -99,10 +99,17 @@ serves both backends. Guest libraries require `NativeRestricted` and the appropr
 Select `Graphics: "d3d11"` with profile `N2` for the experimental standalone guest GLES path.
 The frontend handoff covers software-rendered embedded frames. [ART fixture guide](../../tests/windows-arm64/art/README.md)
 
-For frontend integration, launch the user-selected APK with `LaunchSpec{Path: path, VM: VMART}` and
-subscribe to `State`. Register `Process.SetFrameHandler` for RGBA8 frames, route input through
-`Process`, and call `Reattach` when moving the bitmap to another window. The executable and its
-`bin/art` directory come from the same build. [Windows ARM64 verification](platform-notes.md#art-apk-framework-probe)
+The front end launches an app with `LaunchSpec{Path: path, VM: VMART}` only when the person chose
+ART (experimental) in its details (`entry.VM`), with `Graphics: "off"` and the app's own native
+choice, and subscribes to `State`; an ART refusal arrives as `failed` with `APK_UNSUPPORTED`.
+`Process.SetFrameHandler` copies each RGBA8 frame into a buffer the interface owns, because the
+runtime reuses its two shared-memory buffers and `ui.Bitmap.Update` keeps the image it is given. A
+newer frame replaces one not yet shown, and the copy reaches the view through `Window.Update` on
+the window showing the app; `Reattach` switches that window between the main window and the app's
+own. Pointer, keys, text, Back and screen sizes go through the same `Process` calls for both
+backends. The executable and its `bin/art` directory come from the same build.
+[Windows ARM64 verification](platform-notes.md#art-apk-framework-probe)
+[Front-end acceptance](platform-notes.md#art-in-the-front-end)
 
 | Call | Runtime contract |
 |---|---|

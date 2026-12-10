@@ -510,8 +510,8 @@ func (a *App) tabIcon(c *ui.Context, t string, size float32) {
 	}
 }
 
-// stateWords is an open app's state in words; full adds how its native
-// code and graphics run, for its pane's header.
+// stateWords is an open app's state in words, naming ART when it runs on it;
+// full adds how its native code and graphics run, for its pane's header.
 func stateWords(s *session, full bool, e *entry, a *App) string {
 	switch s.state.Phase {
 	case winapk.Starting:
@@ -527,6 +527,9 @@ func stateWords(s *session, full bool, e *entry, a *App) string {
 		return L.StateNotResponding()
 	}
 	w := L.StateRunning()
+	if s.vm == winapk.VMART {
+		w += " · ART"
+	}
 	if e != nil && e.Native == winapk.NativeRestricted && len(e.APK.NativeLibs) > 0 {
 		if full {
 			w += " · " + L.NativeCodeProfile(string(a.profile(e)))

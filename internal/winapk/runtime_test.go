@@ -569,6 +569,15 @@ func TestRealRuntimeEmbed(t *testing.T) {
 	}
 }
 
+// TestARTRefusalKeepsItsCategory: `winapk run --vm=art` refusing an APK it
+// can't run (exit 64) reaches Diagnostics as APK_UNSUPPORTED, not as a crash.
+func TestARTRefusalKeepsItsCategory(t *testing.T) {
+	level, _, _, cat := classifyLogLine("[winapk] APK_UNSUPPORTED: experimental ART needs DEX and restricted mode for guest libraries (N1 with graphics off or N2 with D3D11)")
+	if cat != "APK_UNSUPPORTED" || level != "error" {
+		t.Fatalf("category %q, level %q", cat, level)
+	}
+}
+
 func TestBoundedLogFileAndPrune(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "app.log")

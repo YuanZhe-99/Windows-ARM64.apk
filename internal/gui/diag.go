@@ -452,6 +452,9 @@ func (a *App) appLogs(c *ui.Context) {
 				gfx += " → " + r.state.Graphics
 			}
 			procStr := fmt.Sprintf("pid %d · exit %d", r.state.PID, r.state.ExitCode)
+			if r.vm == winapk.VMART {
+				procStr += " · ART"
+			}
 			apkSha := "—"
 			if e != nil && e.APK.SHA256 != "" {
 				sha := e.APK.SHA256
