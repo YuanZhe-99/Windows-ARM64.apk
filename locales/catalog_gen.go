@@ -36,7 +36,9 @@ func In(locale string) Messages { return Messages{locale} }
 
 // NavHome says "Home"
 // in the language the app shows.
-func NavHome() string { return In(i18n.Locale()).NavHome() }
+func NavHome() string {
+	return i18n.Say(func(l string) string { return In(l).NavHome() })
+}
 
 // NavHome says "Home"
 // in the language of msgs.
@@ -46,7 +48,9 @@ func (msgs Messages) NavHome() string {
 
 // NavSettings says "Settings"
 // in the language the app shows.
-func NavSettings() string { return In(i18n.Locale()).NavSettings() }
+func NavSettings() string {
+	return i18n.Say(func(l string) string { return In(l).NavSettings() })
+}
 
 // NavSettings says "Settings"
 // in the language of msgs.
@@ -56,7 +60,9 @@ func (msgs Messages) NavSettings() string {
 
 // AppsCount says "{count, plural, one {# app} other {# apps}}"
 // in the language the app shows.
-func AppsCount(count int) string { return In(i18n.Locale()).AppsCount(count) }
+func AppsCount(count int) string {
+	return i18n.Say(func(l string) string { return In(l).AppsCount(count) })
+}
 
 // AppsCount says "{count, plural, one {# app} other {# apps}}"
 // in the language of msgs.
@@ -66,7 +72,9 @@ func (msgs Messages) AppsCount(count int) string {
 
 // HideSidebar says "Hide the sidebar"
 // in the language the app shows.
-func HideSidebar() string { return In(i18n.Locale()).HideSidebar() }
+func HideSidebar() string {
+	return i18n.Say(func(l string) string { return In(l).HideSidebar() })
+}
 
 // HideSidebar says "Hide the sidebar"
 // in the language of msgs.
@@ -76,7 +84,9 @@ func (msgs Messages) HideSidebar() string {
 
 // ShowSidebar says "Show the sidebar"
 // in the language the app shows.
-func ShowSidebar() string { return In(i18n.Locale()).ShowSidebar() }
+func ShowSidebar() string {
+	return i18n.Say(func(l string) string { return In(l).ShowSidebar() })
+}
 
 // ShowSidebar says "Show the sidebar"
 // in the language of msgs.
@@ -86,7 +96,9 @@ func (msgs Messages) ShowSidebar() string {
 
 // AddAPK says "Add APK…"
 // in the language the app shows.
-func AddAPK() string { return In(i18n.Locale()).AddAPK() }
+func AddAPK() string {
+	return i18n.Say(func(l string) string { return In(l).AddAPK() })
+}
 
 // AddAPK says "Add APK…"
 // in the language of msgs.
@@ -96,7 +108,9 @@ func (msgs Messages) AddAPK() string {
 
 // AddAPKTitle says "Choose an APK"
 // in the language the app shows.
-func AddAPKTitle() string { return In(i18n.Locale()).AddAPKTitle() }
+func AddAPKTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AddAPKTitle() })
+}
 
 // AddAPKTitle says "Choose an APK"
 // in the language of msgs.
@@ -106,7 +120,9 @@ func (msgs Messages) AddAPKTitle() string {
 
 // AndroidApps says "Android apps"
 // in the language the app shows.
-func AndroidApps() string { return In(i18n.Locale()).AndroidApps() }
+func AndroidApps() string {
+	return i18n.Say(func(l string) string { return In(l).AndroidApps() })
+}
 
 // AndroidApps says "Android apps"
 // in the language of msgs.
@@ -116,7 +132,9 @@ func (msgs Messages) AndroidApps() string {
 
 // SidebarOpen says "Open"
 // in the language the app shows.
-func SidebarOpen() string { return In(i18n.Locale()).SidebarOpen() }
+func SidebarOpen() string {
+	return i18n.Say(func(l string) string { return In(l).SidebarOpen() })
+}
 
 // SidebarOpen says "Open"
 // in the language of msgs.
@@ -126,7 +144,9 @@ func (msgs Messages) SidebarOpen() string {
 
 // NothingOpen says "Nothing is open. Apps you open show here."
 // in the language the app shows.
-func NothingOpen() string { return In(i18n.Locale()).NothingOpen() }
+func NothingOpen() string {
+	return i18n.Say(func(l string) string { return In(l).NothingOpen() })
+}
 
 // NothingOpen says "Nothing is open. Apps you open show here."
 // in the language of msgs.
@@ -136,7 +156,9 @@ func (msgs Messages) NothingOpen() string {
 
 // InOwnWindows says "In windows of their own"
 // in the language the app shows.
-func InOwnWindows() string { return In(i18n.Locale()).InOwnWindows() }
+func InOwnWindows() string {
+	return i18n.Say(func(l string) string { return In(l).InOwnWindows() })
+}
 
 // InOwnWindows says "In windows of their own"
 // in the language of msgs.
@@ -146,7 +168,9 @@ func (msgs Messages) InOwnWindows() string {
 
 // OpenDiagnostics says "Open Diagnostics"
 // in the language the app shows.
-func OpenDiagnostics() string { return In(i18n.Locale()).OpenDiagnostics() }
+func OpenDiagnostics() string {
+	return i18n.Say(func(l string) string { return In(l).OpenDiagnostics() })
+}
 
 // OpenDiagnostics says "Open Diagnostics"
 // in the language of msgs.
@@ -156,7 +180,9 @@ func (msgs Messages) OpenDiagnostics() string {
 
 // StatusReady says "Ready to run apps"
 // in the language the app shows.
-func StatusReady() string { return In(i18n.Locale()).StatusReady() }
+func StatusReady() string {
+	return i18n.Say(func(l string) string { return In(l).StatusReady() })
+}
 
 // StatusReady says "Ready to run apps"
 // in the language of msgs.
@@ -166,7 +192,9 @@ func (msgs Messages) StatusReady() string {
 
 // StatusJavaFound says "Java runtime found · ARM64"
 // in the language the app shows.
-func StatusJavaFound() string { return In(i18n.Locale()).StatusJavaFound() }
+func StatusJavaFound() string {
+	return i18n.Say(func(l string) string { return In(l).StatusJavaFound() })
+}
 
 // StatusJavaFound says "Java runtime found · ARM64"
 // in the language of msgs.
@@ -176,7 +204,9 @@ func (msgs Messages) StatusJavaFound() string {
 
 // StatusChecking says "Checking this PC…"
 // in the language the app shows.
-func StatusChecking() string { return In(i18n.Locale()).StatusChecking() }
+func StatusChecking() string {
+	return i18n.Say(func(l string) string { return In(l).StatusChecking() })
+}
 
 // StatusChecking says "Checking this PC…"
 // in the language of msgs.
@@ -186,7 +216,9 @@ func (msgs Messages) StatusChecking() string {
 
 // StatusNotReady says "Can't run apps yet"
 // in the language the app shows.
-func StatusNotReady() string { return In(i18n.Locale()).StatusNotReady() }
+func StatusNotReady() string {
+	return i18n.Say(func(l string) string { return In(l).StatusNotReady() })
+}
 
 // StatusNotReady says "Can't run apps yet"
 // in the language of msgs.
@@ -196,7 +228,9 @@ func (msgs Messages) StatusNotReady() string {
 
 // StatusJavaMissing says "Java runtime needed"
 // in the language the app shows.
-func StatusJavaMissing() string { return In(i18n.Locale()).StatusJavaMissing() }
+func StatusJavaMissing() string {
+	return i18n.Say(func(l string) string { return In(l).StatusJavaMissing() })
+}
 
 // StatusJavaMissing says "Java runtime needed"
 // in the language of msgs.
@@ -206,7 +240,9 @@ func (msgs Messages) StatusJavaMissing() string {
 
 // Diagnostics says "Diagnostics"
 // in the language the app shows.
-func Diagnostics() string { return In(i18n.Locale()).Diagnostics() }
+func Diagnostics() string {
+	return i18n.Say(func(l string) string { return In(l).Diagnostics() })
+}
 
 // Diagnostics says "Diagnostics"
 // in the language of msgs.
@@ -216,7 +252,9 @@ func (msgs Messages) Diagnostics() string {
 
 // StateStarting says "Starting…"
 // in the language the app shows.
-func StateStarting() string { return In(i18n.Locale()).StateStarting() }
+func StateStarting() string {
+	return i18n.Say(func(l string) string { return In(l).StateStarting() })
+}
 
 // StateStarting says "Starting…"
 // in the language of msgs.
@@ -226,7 +264,9 @@ func (msgs Messages) StateStarting() string {
 
 // StateRunning says "Running"
 // in the language the app shows.
-func StateRunning() string { return In(i18n.Locale()).StateRunning() }
+func StateRunning() string {
+	return i18n.Say(func(l string) string { return In(l).StateRunning() })
+}
 
 // StateRunning says "Running"
 // in the language of msgs.
@@ -236,7 +276,9 @@ func (msgs Messages) StateRunning() string {
 
 // StateStopped says "Stopped"
 // in the language the app shows.
-func StateStopped() string { return In(i18n.Locale()).StateStopped() }
+func StateStopped() string {
+	return i18n.Say(func(l string) string { return In(l).StateStopped() })
+}
 
 // StateStopped says "Stopped"
 // in the language of msgs.
@@ -246,7 +288,9 @@ func (msgs Messages) StateStopped() string {
 
 // StateFailed says "Couldn't start"
 // in the language the app shows.
-func StateFailed() string { return In(i18n.Locale()).StateFailed() }
+func StateFailed() string {
+	return i18n.Say(func(l string) string { return In(l).StateFailed() })
+}
 
 // StateFailed says "Couldn't start"
 // in the language of msgs.
@@ -256,7 +300,9 @@ func (msgs Messages) StateFailed() string {
 
 // StateNotResponding says "Not responding"
 // in the language the app shows.
-func StateNotResponding() string { return In(i18n.Locale()).StateNotResponding() }
+func StateNotResponding() string {
+	return i18n.Say(func(l string) string { return In(l).StateNotResponding() })
+}
 
 // StateNotResponding says "Not responding"
 // in the language of msgs.
@@ -266,7 +312,9 @@ func (msgs Messages) StateNotResponding() string {
 
 // NativeCode says "native code"
 // in the language the app shows.
-func NativeCode() string { return In(i18n.Locale()).NativeCode() }
+func NativeCode() string {
+	return i18n.Say(func(l string) string { return In(l).NativeCode() })
+}
 
 // NativeCode says "native code"
 // in the language of msgs.
@@ -276,7 +324,9 @@ func (msgs Messages) NativeCode() string {
 
 // NativeCodeProfile says "Native code: {profile}"
 // in the language the app shows.
-func NativeCodeProfile(profile string) string { return In(i18n.Locale()).NativeCodeProfile(profile) }
+func NativeCodeProfile(profile string) string {
+	return i18n.Say(func(l string) string { return In(l).NativeCodeProfile(profile) })
+}
 
 // NativeCodeProfile says "Native code: {profile}"
 // in the language of msgs.
@@ -286,7 +336,9 @@ func (msgs Messages) NativeCodeProfile(profile string) string {
 
 // WindowMinimize says "Minimize"
 // in the language the app shows.
-func WindowMinimize() string { return In(i18n.Locale()).WindowMinimize() }
+func WindowMinimize() string {
+	return i18n.Say(func(l string) string { return In(l).WindowMinimize() })
+}
 
 // WindowMinimize says "Minimize"
 // in the language of msgs.
@@ -296,7 +348,9 @@ func (msgs Messages) WindowMinimize() string {
 
 // WindowMaximize says "Maximize"
 // in the language the app shows.
-func WindowMaximize() string { return In(i18n.Locale()).WindowMaximize() }
+func WindowMaximize() string {
+	return i18n.Say(func(l string) string { return In(l).WindowMaximize() })
+}
 
 // WindowMaximize says "Maximize"
 // in the language of msgs.
@@ -306,7 +360,9 @@ func (msgs Messages) WindowMaximize() string {
 
 // WindowRestore says "Restore"
 // in the language the app shows.
-func WindowRestore() string { return In(i18n.Locale()).WindowRestore() }
+func WindowRestore() string {
+	return i18n.Say(func(l string) string { return In(l).WindowRestore() })
+}
 
 // WindowRestore says "Restore"
 // in the language of msgs.
@@ -316,7 +372,9 @@ func (msgs Messages) WindowRestore() string {
 
 // WindowClose says "Close"
 // in the language the app shows.
-func WindowClose() string { return In(i18n.Locale()).WindowClose() }
+func WindowClose() string {
+	return i18n.Say(func(l string) string { return In(l).WindowClose() })
+}
 
 // WindowClose says "Close"
 // in the language of msgs.
@@ -326,7 +384,9 @@ func (msgs Messages) WindowClose() string {
 
 // OpenInOwnWindow says "Open in a window of its own"
 // in the language the app shows.
-func OpenInOwnWindow() string { return In(i18n.Locale()).OpenInOwnWindow() }
+func OpenInOwnWindow() string {
+	return i18n.Say(func(l string) string { return In(l).OpenInOwnWindow() })
+}
 
 // OpenInOwnWindow says "Open in a window of its own"
 // in the language of msgs.
@@ -336,7 +396,9 @@ func (msgs Messages) OpenInOwnWindow() string {
 
 // SplitRight says "Split right"
 // in the language the app shows.
-func SplitRight() string { return In(i18n.Locale()).SplitRight() }
+func SplitRight() string {
+	return i18n.Say(func(l string) string { return In(l).SplitRight() })
+}
 
 // SplitRight says "Split right"
 // in the language of msgs.
@@ -346,7 +408,9 @@ func (msgs Messages) SplitRight() string {
 
 // SplitDown says "Split down"
 // in the language the app shows.
-func SplitDown() string { return In(i18n.Locale()).SplitDown() }
+func SplitDown() string {
+	return i18n.Say(func(l string) string { return In(l).SplitDown() })
+}
 
 // SplitDown says "Split down"
 // in the language of msgs.
@@ -356,7 +420,9 @@ func (msgs Messages) SplitDown() string {
 
 // NoRoomBeside says "No room beside it"
 // in the language the app shows.
-func NoRoomBeside() string { return In(i18n.Locale()).NoRoomBeside() }
+func NoRoomBeside() string {
+	return i18n.Say(func(l string) string { return In(l).NoRoomBeside() })
+}
 
 // NoRoomBeside says "No room beside it"
 // in the language of msgs.
@@ -366,7 +432,9 @@ func (msgs Messages) NoRoomBeside() string {
 
 // NoRoomBelow says "No room below it"
 // in the language the app shows.
-func NoRoomBelow() string { return In(i18n.Locale()).NoRoomBelow() }
+func NoRoomBelow() string {
+	return i18n.Say(func(l string) string { return In(l).NoRoomBelow() })
+}
 
 // NoRoomBelow says "No room below it"
 // in the language of msgs.
@@ -376,7 +444,9 @@ func (msgs Messages) NoRoomBelow() string {
 
 // MaximizePane says "Maximize"
 // in the language the app shows.
-func MaximizePane() string { return In(i18n.Locale()).MaximizePane() }
+func MaximizePane() string {
+	return i18n.Say(func(l string) string { return In(l).MaximizePane() })
+}
 
 // MaximizePane says "Maximize"
 // in the language of msgs.
@@ -386,7 +456,9 @@ func (msgs Messages) MaximizePane() string {
 
 // MaximizeHint says "The others keep running"
 // in the language the app shows.
-func MaximizeHint() string { return In(i18n.Locale()).MaximizeHint() }
+func MaximizeHint() string {
+	return i18n.Say(func(l string) string { return In(l).MaximizeHint() })
+}
 
 // MaximizeHint says "The others keep running"
 // in the language of msgs.
@@ -396,7 +468,9 @@ func (msgs Messages) MaximizeHint() string {
 
 // RestorePane says "Restore"
 // in the language the app shows.
-func RestorePane() string { return In(i18n.Locale()).RestorePane() }
+func RestorePane() string {
+	return i18n.Say(func(l string) string { return In(l).RestorePane() })
+}
 
 // RestorePane says "Restore"
 // in the language of msgs.
@@ -406,7 +480,9 @@ func (msgs Messages) RestorePane() string {
 
 // Stop says "Stop"
 // in the language the app shows.
-func Stop() string { return In(i18n.Locale()).Stop() }
+func Stop() string {
+	return i18n.Say(func(l string) string { return In(l).Stop() })
+}
 
 // Stop says "Stop"
 // in the language of msgs.
@@ -416,7 +492,9 @@ func (msgs Messages) Stop() string {
 
 // More says "More"
 // in the language the app shows.
-func More() string { return In(i18n.Locale()).More() }
+func More() string {
+	return i18n.Say(func(l string) string { return In(l).More() })
+}
 
 // More says "More"
 // in the language of msgs.
@@ -426,7 +504,9 @@ func (msgs Messages) More() string {
 
 // ClosePane says "Close (stops the app)"
 // in the language the app shows.
-func ClosePane() string { return In(i18n.Locale()).ClosePane() }
+func ClosePane() string {
+	return i18n.Say(func(l string) string { return In(l).ClosePane() })
+}
 
 // ClosePane says "Close (stops the app)"
 // in the language of msgs.
@@ -436,7 +516,9 @@ func (msgs Messages) ClosePane() string {
 
 // OpenAnApp says "Open an app…"
 // in the language the app shows.
-func OpenAnApp() string { return In(i18n.Locale()).OpenAnApp() }
+func OpenAnApp() string {
+	return i18n.Say(func(l string) string { return In(l).OpenAnApp() })
+}
 
 // OpenAnApp says "Open an app…"
 // in the language of msgs.
@@ -446,7 +528,9 @@ func (msgs Messages) OpenAnApp() string {
 
 // Restart says "Restart"
 // in the language the app shows.
-func Restart() string { return In(i18n.Locale()).Restart() }
+func Restart() string {
+	return i18n.Say(func(l string) string { return In(l).Restart() })
+}
 
 // Restart says "Restart"
 // in the language of msgs.
@@ -456,7 +540,9 @@ func (msgs Messages) Restart() string {
 
 // ForceStop says "Force stop"
 // in the language the app shows.
-func ForceStop() string { return In(i18n.Locale()).ForceStop() }
+func ForceStop() string {
+	return i18n.Say(func(l string) string { return In(l).ForceStop() })
+}
 
 // ForceStop says "Force stop"
 // in the language of msgs.
@@ -466,7 +552,9 @@ func (msgs Messages) ForceStop() string {
 
 // DetailsAndSettings says "Details and settings"
 // in the language the app shows.
-func DetailsAndSettings() string { return In(i18n.Locale()).DetailsAndSettings() }
+func DetailsAndSettings() string {
+	return i18n.Say(func(l string) string { return In(l).DetailsAndSettings() })
+}
 
 // DetailsAndSettings says "Details and settings"
 // in the language of msgs.
@@ -476,7 +564,9 @@ func (msgs Messages) DetailsAndSettings() string {
 
 // ShowLog says "Show its log"
 // in the language the app shows.
-func ShowLog() string { return In(i18n.Locale()).ShowLog() }
+func ShowLog() string {
+	return i18n.Say(func(l string) string { return In(l).ShowLog() })
+}
 
 // ShowLog says "Show its log"
 // in the language of msgs.
@@ -486,7 +576,9 @@ func (msgs Messages) ShowLog() string {
 
 // Back says "Back"
 // in the language the app shows.
-func Back() string { return In(i18n.Locale()).Back() }
+func Back() string {
+	return i18n.Say(func(l string) string { return In(l).Back() })
+}
 
 // Back says "Back"
 // in the language of msgs.
@@ -496,7 +588,9 @@ func (msgs Messages) Back() string {
 
 // Rotate says "Rotate"
 // in the language the app shows.
-func Rotate() string { return In(i18n.Locale()).Rotate() }
+func Rotate() string {
+	return i18n.Say(func(l string) string { return In(l).Rotate() })
+}
 
 // Rotate says "Rotate"
 // in the language of msgs.
@@ -506,7 +600,9 @@ func (msgs Messages) Rotate() string {
 
 // ScreenSize says "Screen size"
 // in the language the app shows.
-func ScreenSize() string { return In(i18n.Locale()).ScreenSize() }
+func ScreenSize() string {
+	return i18n.Say(func(l string) string { return In(l).ScreenSize() })
+}
 
 // ScreenSize says "Screen size"
 // in the language of msgs.
@@ -516,7 +612,9 @@ func (msgs Messages) ScreenSize() string {
 
 // ScreenSizeHint says "What the app is told its screen is."
 // in the language the app shows.
-func ScreenSizeHint() string { return In(i18n.Locale()).ScreenSizeHint() }
+func ScreenSizeHint() string {
+	return i18n.Say(func(l string) string { return In(l).ScreenSizeHint() })
+}
 
 // ScreenSizeHint says "What the app is told its screen is."
 // in the language of msgs.
@@ -526,7 +624,9 @@ func (msgs Messages) ScreenSizeHint() string {
 
 // ScreenPhone says "Phone · 412 × 915"
 // in the language the app shows.
-func ScreenPhone() string { return In(i18n.Locale()).ScreenPhone() }
+func ScreenPhone() string {
+	return i18n.Say(func(l string) string { return In(l).ScreenPhone() })
+}
 
 // ScreenPhone says "Phone · 412 × 915"
 // in the language of msgs.
@@ -536,7 +636,9 @@ func (msgs Messages) ScreenPhone() string {
 
 // ScreenTablet says "Tablet · 1024 × 640"
 // in the language the app shows.
-func ScreenTablet() string { return In(i18n.Locale()).ScreenTablet() }
+func ScreenTablet() string {
+	return i18n.Say(func(l string) string { return In(l).ScreenTablet() })
+}
 
 // ScreenTablet says "Tablet · 1024 × 640"
 // in the language of msgs.
@@ -546,7 +648,9 @@ func (msgs Messages) ScreenTablet() string {
 
 // ScreenFit says "Fit the pane"
 // in the language the app shows.
-func ScreenFit() string { return In(i18n.Locale()).ScreenFit() }
+func ScreenFit() string {
+	return i18n.Say(func(l string) string { return In(l).ScreenFit() })
+}
 
 // ScreenFit says "Fit the pane"
 // in the language of msgs.
@@ -556,7 +660,9 @@ func (msgs Messages) ScreenFit() string {
 
 // Starting says "Starting {app}…"
 // in the language the app shows.
-func Starting(app string) string { return In(i18n.Locale()).Starting(app) }
+func Starting(app string) string {
+	return i18n.Say(func(l string) string { return In(l).Starting(app) })
+}
 
 // Starting says "Starting {app}…"
 // in the language of msgs.
@@ -566,7 +672,9 @@ func (msgs Messages) Starting(app string) string {
 
 // AppStopped says "{app} stopped"
 // in the language the app shows.
-func AppStopped(app string) string { return In(i18n.Locale()).AppStopped(app) }
+func AppStopped(app string) string {
+	return i18n.Say(func(l string) string { return In(l).AppStopped(app) })
+}
 
 // AppStopped says "{app} stopped"
 // in the language of msgs.
@@ -576,7 +684,9 @@ func (msgs Messages) AppStopped(app string) string {
 
 // OpenAgain says "Open again"
 // in the language the app shows.
-func OpenAgain() string { return In(i18n.Locale()).OpenAgain() }
+func OpenAgain() string {
+	return i18n.Say(func(l string) string { return In(l).OpenAgain() })
+}
 
 // OpenAgain says "Open again"
 // in the language of msgs.
@@ -586,7 +696,9 @@ func (msgs Messages) OpenAgain() string {
 
 // NotRespondingBody says "{app} isn't responding. You can wait, or end it at once."
 // in the language the app shows.
-func NotRespondingBody(app string) string { return In(i18n.Locale()).NotRespondingBody(app) }
+func NotRespondingBody(app string) string {
+	return i18n.Say(func(l string) string { return In(l).NotRespondingBody(app) })
+}
 
 // NotRespondingBody says "{app} isn't responding. You can wait, or end it at once."
 // in the language of msgs.
@@ -596,7 +708,9 @@ func (msgs Messages) NotRespondingBody(app string) string {
 
 // SampleSurface says "Sample: no runtime is connected, so nothing runs. This is where the app will draw."
 // in the language the app shows.
-func SampleSurface() string { return In(i18n.Locale()).SampleSurface() }
+func SampleSurface() string {
+	return i18n.Say(func(l string) string { return In(l).SampleSurface() })
+}
 
 // SampleSurface says "Sample: no runtime is connected, so nothing runs. This is where the app will draw."
 // in the language of msgs.
@@ -606,7 +720,9 @@ func (msgs Messages) SampleSurface() string {
 
 // FailedTitle says "{app} stopped while starting"
 // in the language the app shows.
-func FailedTitle(app string) string { return In(i18n.Locale()).FailedTitle(app) }
+func FailedTitle(app string) string {
+	return i18n.Say(func(l string) string { return In(l).FailedTitle(app) })
+}
 
 // FailedTitle says "{app} stopped while starting"
 // in the language of msgs.
@@ -616,7 +732,9 @@ func (msgs Messages) FailedTitle(app string) string {
 
 // FailedNativeDisabled says "This app needs its arm64 native code to start, and native code is currently off for it."
 // in the language the app shows.
-func FailedNativeDisabled() string { return In(i18n.Locale()).FailedNativeDisabled() }
+func FailedNativeDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).FailedNativeDisabled() })
+}
 
 // FailedNativeDisabled says "This app needs its arm64 native code to start, and native code is currently off for it."
 // in the language of msgs.
@@ -626,7 +744,9 @@ func (msgs Messages) FailedNativeDisabled() string {
 
 // FailedNative says "Its native code asked for something Windows-ARM64.apk doesn't provide yet, so the app was stopped before it could mis…"
 // in the language the app shows.
-func FailedNative() string { return In(i18n.Locale()).FailedNative() }
+func FailedNative() string {
+	return i18n.Say(func(l string) string { return In(l).FailedNative() })
+}
 
 // FailedNative says "Its native code asked for something Windows-ARM64.apk doesn't provide yet, so the app was stopped before it could mis…"
 // in the language of msgs.
@@ -636,7 +756,9 @@ func (msgs Messages) FailedNative() string {
 
 // FailedGraphics says "It needs graphics this PC can't give apps yet, so it was stopped."
 // in the language the app shows.
-func FailedGraphics() string { return In(i18n.Locale()).FailedGraphics() }
+func FailedGraphics() string {
+	return i18n.Say(func(l string) string { return In(l).FailedGraphics() })
+}
 
 // FailedGraphics says "It needs graphics this PC can't give apps yet, so it was stopped."
 // in the language of msgs.
@@ -646,7 +768,9 @@ func (msgs Messages) FailedGraphics() string {
 
 // FailedUnsupported says "This app is built in a way Windows-ARM64.apk can't run."
 // in the language the app shows.
-func FailedUnsupported() string { return In(i18n.Locale()).FailedUnsupported() }
+func FailedUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).FailedUnsupported() })
+}
 
 // FailedUnsupported says "This app is built in a way Windows-ARM64.apk can't run."
 // in the language of msgs.
@@ -656,7 +780,9 @@ func (msgs Messages) FailedUnsupported() string {
 
 // FailedMissing says "Something it needs to run is missing on this PC. Diagnostics shows what."
 // in the language the app shows.
-func FailedMissing() string { return In(i18n.Locale()).FailedMissing() }
+func FailedMissing() string {
+	return i18n.Say(func(l string) string { return In(l).FailedMissing() })
+}
 
 // FailedMissing says "Something it needs to run is missing on this PC. Diagnostics shows what."
 // in the language of msgs.
@@ -666,7 +792,9 @@ func (msgs Messages) FailedMissing() string {
 
 // FailedOther says "Something went wrong while it started. Diagnostics shows its log."
 // in the language the app shows.
-func FailedOther() string { return In(i18n.Locale()).FailedOther() }
+func FailedOther() string {
+	return i18n.Say(func(l string) string { return In(l).FailedOther() })
+}
 
 // FailedOther says "Something went wrong while it started. Diagnostics shows its log."
 // in the language of msgs.
@@ -676,7 +804,9 @@ func (msgs Messages) FailedOther() string {
 
 // FailedSafe says "Nothing on your PC changed, and the app's data is as it was."
 // in the language the app shows.
-func FailedSafe() string { return In(i18n.Locale()).FailedSafe() }
+func FailedSafe() string {
+	return i18n.Say(func(l string) string { return In(l).FailedSafe() })
+}
 
 // FailedSafe says "Nothing on your PC changed, and the app's data is as it was."
 // in the language of msgs.
@@ -686,7 +816,9 @@ func (msgs Messages) FailedSafe() string {
 
 // TryAgain says "Try again"
 // in the language the app shows.
-func TryAgain() string { return In(i18n.Locale()).TryAgain() }
+func TryAgain() string {
+	return i18n.Say(func(l string) string { return In(l).TryAgain() })
+}
 
 // TryAgain says "Try again"
 // in the language of msgs.
@@ -696,7 +828,9 @@ func (msgs Messages) TryAgain() string {
 
 // ShowDetails says "Show details"
 // in the language the app shows.
-func ShowDetails() string { return In(i18n.Locale()).ShowDetails() }
+func ShowDetails() string {
+	return i18n.Say(func(l string) string { return In(l).ShowDetails() })
+}
 
 // ShowDetails says "Show details"
 // in the language of msgs.
@@ -706,7 +840,9 @@ func (msgs Messages) ShowDetails() string {
 
 // TryNativeOff says "Try it with native code off?"
 // in the language the app shows.
-func TryNativeOff() string { return In(i18n.Locale()).TryNativeOff() }
+func TryNativeOff() string {
+	return i18n.Say(func(l string) string { return In(l).TryNativeOff() })
+}
 
 // TryNativeOff says "Try it with native code off?"
 // in the language of msgs.
@@ -716,7 +852,9 @@ func (msgs Messages) TryNativeOff() string {
 
 // TryNativeOffHint says "Only its Java code would run. Parts that need native code, like the drawing, may not appear."
 // in the language the app shows.
-func TryNativeOffHint() string { return In(i18n.Locale()).TryNativeOffHint() }
+func TryNativeOffHint() string {
+	return i18n.Say(func(l string) string { return In(l).TryNativeOffHint() })
+}
 
 // TryNativeOffHint says "Only its Java code would run. Parts that need native code, like the drawing, may not appear."
 // in the language of msgs.
@@ -726,7 +864,9 @@ func (msgs Messages) TryNativeOffHint() string {
 
 // TryNativeRestricted says "Allow restricted native code for this app?"
 // in the language the app shows.
-func TryNativeRestricted() string { return In(i18n.Locale()).TryNativeRestricted() }
+func TryNativeRestricted() string {
+	return i18n.Say(func(l string) string { return In(l).TryNativeRestricted() })
+}
 
 // TryNativeRestricted says "Allow restricted native code for this app?"
 // in the language of msgs.
@@ -736,7 +876,9 @@ func (msgs Messages) TryNativeRestricted() string {
 
 // TryNativeRestrictedHint says "Experimental. Enables its arm64 native libraries and GPU rendering within profile N2."
 // in the language the app shows.
-func TryNativeRestrictedHint() string { return In(i18n.Locale()).TryNativeRestrictedHint() }
+func TryNativeRestrictedHint() string {
+	return i18n.Say(func(l string) string { return In(l).TryNativeRestrictedHint() })
+}
 
 // TryNativeRestrictedHint says "Experimental. Enables its arm64 native libraries and GPU rendering within profile N2."
 // in the language of msgs.
@@ -746,7 +888,9 @@ func (msgs Messages) TryNativeRestrictedHint() string {
 
 // OpenItsSettings says "Open its settings"
 // in the language the app shows.
-func OpenItsSettings() string { return In(i18n.Locale()).OpenItsSettings() }
+func OpenItsSettings() string {
+	return i18n.Say(func(l string) string { return In(l).OpenItsSettings() })
+}
 
 // OpenItsSettings says "Open its settings"
 // in the language of msgs.
@@ -756,7 +900,9 @@ func (msgs Messages) OpenItsSettings() string {
 
 // BackToMain says "Back to the main window"
 // in the language the app shows.
-func BackToMain() string { return In(i18n.Locale()).BackToMain() }
+func BackToMain() string {
+	return i18n.Say(func(l string) string { return In(l).BackToMain() })
+}
 
 // BackToMain says "Back to the main window"
 // in the language of msgs.
@@ -766,7 +912,9 @@ func (msgs Messages) BackToMain() string {
 
 // BackToMainHint says "As a pane — it keeps running"
 // in the language the app shows.
-func BackToMainHint() string { return In(i18n.Locale()).BackToMainHint() }
+func BackToMainHint() string {
+	return i18n.Say(func(l string) string { return In(l).BackToMainHint() })
+}
 
 // BackToMainHint says "As a pane — it keeps running"
 // in the language of msgs.
@@ -776,7 +924,9 @@ func (msgs Messages) BackToMainHint() string {
 
 // ShowWindow says "Show its window"
 // in the language the app shows.
-func ShowWindow() string { return In(i18n.Locale()).ShowWindow() }
+func ShowWindow() string {
+	return i18n.Say(func(l string) string { return In(l).ShowWindow() })
+}
 
 // ShowWindow says "Show its window"
 // in the language of msgs.
@@ -786,7 +936,9 @@ func (msgs Messages) ShowWindow() string {
 
 // HomeApps says "Apps"
 // in the language the app shows.
-func HomeApps() string { return In(i18n.Locale()).HomeApps() }
+func HomeApps() string {
+	return i18n.Say(func(l string) string { return In(l).HomeApps() })
+}
 
 // HomeApps says "Apps"
 // in the language of msgs.
@@ -796,7 +948,9 @@ func (msgs Messages) HomeApps() string {
 
 // CheckThisPC says "Check this PC"
 // in the language the app shows.
-func CheckThisPC() string { return In(i18n.Locale()).CheckThisPC() }
+func CheckThisPC() string {
+	return i18n.Say(func(l string) string { return In(l).CheckThisPC() })
+}
 
 // CheckThisPC says "Check this PC"
 // in the language of msgs.
@@ -806,7 +960,9 @@ func (msgs Messages) CheckThisPC() string {
 
 // SearchApps says "Search apps"
 // in the language the app shows.
-func SearchApps() string { return In(i18n.Locale()).SearchApps() }
+func SearchApps() string {
+	return i18n.Say(func(l string) string { return In(l).SearchApps() })
+}
 
 // SearchApps says "Search apps"
 // in the language of msgs.
@@ -816,7 +972,9 @@ func (msgs Messages) SearchApps() string {
 
 // FilterAll says "All"
 // in the language the app shows.
-func FilterAll() string { return In(i18n.Locale()).FilterAll() }
+func FilterAll() string {
+	return i18n.Say(func(l string) string { return In(l).FilterAll() })
+}
 
 // FilterAll says "All"
 // in the language of msgs.
@@ -826,7 +984,9 @@ func (msgs Messages) FilterAll() string {
 
 // FilterOpen says "Open"
 // in the language the app shows.
-func FilterOpen() string { return In(i18n.Locale()).FilterOpen() }
+func FilterOpen() string {
+	return i18n.Say(func(l string) string { return In(l).FilterOpen() })
+}
 
 // FilterOpen says "Open"
 // in the language of msgs.
@@ -836,7 +996,9 @@ func (msgs Messages) FilterOpen() string {
 
 // FilterLabel says "Show"
 // in the language the app shows.
-func FilterLabel() string { return In(i18n.Locale()).FilterLabel() }
+func FilterLabel() string {
+	return i18n.Say(func(l string) string { return In(l).FilterLabel() })
+}
 
 // FilterLabel says "Show"
 // in the language of msgs.
@@ -846,7 +1008,9 @@ func (msgs Messages) FilterLabel() string {
 
 // NoAppsFound says "No apps match."
 // in the language the app shows.
-func NoAppsFound() string { return In(i18n.Locale()).NoAppsFound() }
+func NoAppsFound() string {
+	return i18n.Say(func(l string) string { return In(l).NoAppsFound() })
+}
 
 // NoAppsFound says "No apps match."
 // in the language of msgs.
@@ -856,7 +1020,9 @@ func (msgs Messages) NoAppsFound() string {
 
 // HomeFoot says "Each app runs in a process of its own: if one stops, the others keep going. Right-click an app for more."
 // in the language the app shows.
-func HomeFoot() string { return In(i18n.Locale()).HomeFoot() }
+func HomeFoot() string {
+	return i18n.Say(func(l string) string { return In(l).HomeFoot() })
+}
 
 // HomeFoot says "Each app runs in a process of its own: if one stops, the others keep going. Right-click an app for more."
 // in the language of msgs.
@@ -866,7 +1032,9 @@ func (msgs Messages) HomeFoot() string {
 
 // EmptyTitle says "Add an Android app"
 // in the language the app shows.
-func EmptyTitle() string { return In(i18n.Locale()).EmptyTitle() }
+func EmptyTitle() string {
+	return i18n.Say(func(l string) string { return In(l).EmptyTitle() })
+}
 
 // EmptyTitle says "Add an Android app"
 // in the language of msgs.
@@ -876,7 +1044,9 @@ func (msgs Messages) EmptyTitle() string {
 
 // EmptyBody says "Drop an .apk file here, or choose one. Windows-ARM64.apk reads it first and tells you what will work on this PC. Noth…"
 // in the language the app shows.
-func EmptyBody() string { return In(i18n.Locale()).EmptyBody() }
+func EmptyBody() string {
+	return i18n.Say(func(l string) string { return In(l).EmptyBody() })
+}
 
 // EmptyBody says "Drop an .apk file here, or choose one. Windows-ARM64.apk reads it first and tells you what will work on this PC. Noth…"
 // in the language of msgs.
@@ -886,7 +1056,9 @@ func (msgs Messages) EmptyBody() string {
 
 // ChooseAPK says "Choose an APK…"
 // in the language the app shows.
-func ChooseAPK() string { return In(i18n.Locale()).ChooseAPK() }
+func ChooseAPK() string {
+	return i18n.Say(func(l string) string { return In(l).ChooseAPK() })
+}
 
 // ChooseAPK says "Choose an APK…"
 // in the language of msgs.
@@ -896,7 +1068,9 @@ func (msgs Messages) ChooseAPK() string {
 
 // RunsToday says "What runs on this PC today"
 // in the language the app shows.
-func RunsToday() string { return In(i18n.Locale()).RunsToday() }
+func RunsToday() string {
+	return i18n.Say(func(l string) string { return In(l).RunsToday() })
+}
 
 // RunsToday says "What runs on this PC today"
 // in the language of msgs.
@@ -906,7 +1080,9 @@ func (msgs Messages) RunsToday() string {
 
 // TodayJava says "Apps written in Java or Kotlin"
 // in the language the app shows.
-func TodayJava() string { return In(i18n.Locale()).TodayJava() }
+func TodayJava() string {
+	return i18n.Say(func(l string) string { return In(l).TodayJava() })
+}
 
 // TodayJava says "Apps written in Java or Kotlin"
 // in the language of msgs.
@@ -916,7 +1092,9 @@ func (msgs Messages) TodayJava() string {
 
 // TodayJavaHint says "Converted to run on an ARM64 Java runtime on Windows."
 // in the language the app shows.
-func TodayJavaHint() string { return In(i18n.Locale()).TodayJavaHint() }
+func TodayJavaHint() string {
+	return i18n.Say(func(l string) string { return In(l).TodayJavaHint() })
+}
 
 // TodayJavaHint says "Converted to run on an ARM64 Java runtime on Windows."
 // in the language of msgs.
@@ -926,7 +1104,9 @@ func (msgs Messages) TodayJavaHint() string {
 
 // TodayNative says "Native code for arm64"
 // in the language the app shows.
-func TodayNative() string { return In(i18n.Locale()).TodayNative() }
+func TodayNative() string {
+	return i18n.Say(func(l string) string { return In(l).TodayNative() })
+}
 
 // TodayNative says "Native code for arm64"
 // in the language of msgs.
@@ -936,7 +1116,9 @@ func (msgs Messages) TodayNative() string {
 
 // TodayNativeHint says "Off by default. You can allow a restricted, tested set per app."
 // in the language the app shows.
-func TodayNativeHint() string { return In(i18n.Locale()).TodayNativeHint() }
+func TodayNativeHint() string {
+	return i18n.Say(func(l string) string { return In(l).TodayNativeHint() })
+}
 
 // TodayNativeHint says "Off by default. You can allow a restricted, tested set per app."
 // in the language of msgs.
@@ -946,7 +1128,9 @@ func (msgs Messages) TodayNativeHint() string {
 
 // TodayGLES says "OpenGL ES graphics"
 // in the language the app shows.
-func TodayGLES() string { return In(i18n.Locale()).TodayGLES() }
+func TodayGLES() string {
+	return i18n.Say(func(l string) string { return In(l).TodayGLES() })
+}
 
 // TodayGLES says "OpenGL ES graphics"
 // in the language of msgs.
@@ -956,7 +1140,9 @@ func (msgs Messages) TodayGLES() string {
 
 // TodayGLESHint says "Drawn through Direct3D 11 or Vulkan on this PC."
 // in the language the app shows.
-func TodayGLESHint() string { return In(i18n.Locale()).TodayGLESHint() }
+func TodayGLESHint() string {
+	return i18n.Say(func(l string) string { return In(l).TodayGLESHint() })
+}
 
 // TodayGLESHint says "Drawn through Direct3D 11 or Vulkan on this PC."
 // in the language of msgs.
@@ -966,7 +1152,9 @@ func (msgs Messages) TodayGLESHint() string {
 
 // TodayVulkan says "Vulkan graphics in apps"
 // in the language the app shows.
-func TodayVulkan() string { return In(i18n.Locale()).TodayVulkan() }
+func TodayVulkan() string {
+	return i18n.Say(func(l string) string { return In(l).TodayVulkan() })
+}
 
 // TodayVulkan says "Vulkan graphics in apps"
 // in the language of msgs.
@@ -976,7 +1164,9 @@ func (msgs Messages) TodayVulkan() string {
 
 // TodayVulkanHint says "This PC's driver may have Vulkan, but apps can't use it yet."
 // in the language the app shows.
-func TodayVulkanHint() string { return In(i18n.Locale()).TodayVulkanHint() }
+func TodayVulkanHint() string {
+	return i18n.Say(func(l string) string { return In(l).TodayVulkanHint() })
+}
 
 // TodayVulkanHint says "This PC's driver may have Vulkan, but apps can't use it yet."
 // in the language of msgs.
@@ -986,7 +1176,9 @@ func (msgs Messages) TodayVulkanHint() string {
 
 // LevelWorks says "Supported"
 // in the language the app shows.
-func LevelWorks() string { return In(i18n.Locale()).LevelWorks() }
+func LevelWorks() string {
+	return i18n.Say(func(l string) string { return In(l).LevelWorks() })
+}
 
 // LevelWorks says "Supported"
 // in the language of msgs.
@@ -996,7 +1188,9 @@ func (msgs Messages) LevelWorks() string {
 
 // LevelExperimental says "Experimental"
 // in the language the app shows.
-func LevelExperimental() string { return In(i18n.Locale()).LevelExperimental() }
+func LevelExperimental() string {
+	return i18n.Say(func(l string) string { return In(l).LevelExperimental() })
+}
 
 // LevelExperimental says "Experimental"
 // in the language of msgs.
@@ -1006,7 +1200,9 @@ func (msgs Messages) LevelExperimental() string {
 
 // LevelNotYet says "Not yet"
 // in the language the app shows.
-func LevelNotYet() string { return In(i18n.Locale()).LevelNotYet() }
+func LevelNotYet() string {
+	return i18n.Say(func(l string) string { return In(l).LevelNotYet() })
+}
 
 // LevelNotYet says "Not yet"
 // in the language of msgs.
@@ -1016,7 +1212,9 @@ func (msgs Messages) LevelNotYet() string {
 
 // TrustNote says "Apps run with your Windows account's access. Add only APKs you trust."
 // in the language the app shows.
-func TrustNote() string { return In(i18n.Locale()).TrustNote() }
+func TrustNote() string {
+	return i18n.Say(func(l string) string { return In(l).TrustNote() })
+}
 
 // TrustNote says "Apps run with your Windows account's access. Add only APKs you trust."
 // in the language of msgs.
@@ -1026,7 +1224,9 @@ func (msgs Messages) TrustNote() string {
 
 // SeeFullCheck says "See the full check of this PC"
 // in the language the app shows.
-func SeeFullCheck() string { return In(i18n.Locale()).SeeFullCheck() }
+func SeeFullCheck() string {
+	return i18n.Say(func(l string) string { return In(l).SeeFullCheck() })
+}
 
 // SeeFullCheck says "See the full check of this PC"
 // in the language of msgs.
@@ -1036,7 +1236,9 @@ func (msgs Messages) SeeFullCheck() string {
 
 // Details says "Details"
 // in the language the app shows.
-func Details() string { return In(i18n.Locale()).Details() }
+func Details() string {
+	return i18n.Say(func(l string) string { return In(l).Details() })
+}
 
 // Details says "Details"
 // in the language of msgs.
@@ -1046,7 +1248,9 @@ func (msgs Messages) Details() string {
 
 // Show says "Show"
 // in the language the app shows.
-func Show() string { return In(i18n.Locale()).Show() }
+func Show() string {
+	return i18n.Say(func(l string) string { return In(l).Show() })
+}
 
 // Show says "Show"
 // in the language of msgs.
@@ -1056,7 +1260,9 @@ func (msgs Messages) Show() string {
 
 // Open says "Open"
 // in the language the app shows.
-func Open() string { return In(i18n.Locale()).Open() }
+func Open() string {
+	return i18n.Say(func(l string) string { return In(l).Open() })
+}
 
 // Open says "Open"
 // in the language of msgs.
@@ -1066,7 +1272,9 @@ func (msgs Messages) Open() string {
 
 // OpenOtherWays says "Other ways to open"
 // in the language the app shows.
-func OpenOtherWays() string { return In(i18n.Locale()).OpenOtherWays() }
+func OpenOtherWays() string {
+	return i18n.Say(func(l string) string { return In(l).OpenOtherWays() })
+}
 
 // OpenOtherWays says "Other ways to open"
 // in the language of msgs.
@@ -1076,7 +1284,9 @@ func (msgs Messages) OpenOtherWays() string {
 
 // OpenNeedsJava says "Open works as soon as the Java runtime is ready."
 // in the language the app shows.
-func OpenNeedsJava() string { return In(i18n.Locale()).OpenNeedsJava() }
+func OpenNeedsJava() string {
+	return i18n.Say(func(l string) string { return In(l).OpenNeedsJava() })
+}
 
 // OpenNeedsJava says "Open works as soon as the Java runtime is ready."
 // in the language of msgs.
@@ -1086,7 +1296,9 @@ func (msgs Messages) OpenNeedsJava() string {
 
 // OpenAsPane says "Open as a pane"
 // in the language the app shows.
-func OpenAsPane() string { return In(i18n.Locale()).OpenAsPane() }
+func OpenAsPane() string {
+	return i18n.Say(func(l string) string { return In(l).OpenAsPane() })
+}
 
 // OpenAsPane says "Open as a pane"
 // in the language of msgs.
@@ -1096,7 +1308,9 @@ func (msgs Messages) OpenAsPane() string {
 
 // OpenInWindow says "Open in a window of its own"
 // in the language the app shows.
-func OpenInWindow() string { return In(i18n.Locale()).OpenInWindow() }
+func OpenInWindow() string {
+	return i18n.Say(func(l string) string { return In(l).OpenInWindow() })
+}
 
 // OpenInWindow says "Open in a window of its own"
 // in the language of msgs.
@@ -1106,7 +1320,9 @@ func (msgs Messages) OpenInWindow() string {
 
 // OpenBeside says "Open beside the current pane"
 // in the language the app shows.
-func OpenBeside() string { return In(i18n.Locale()).OpenBeside() }
+func OpenBeside() string {
+	return i18n.Say(func(l string) string { return In(l).OpenBeside() })
+}
 
 // OpenBeside says "Open beside the current pane"
 // in the language of msgs.
@@ -1116,7 +1332,9 @@ func (msgs Messages) OpenBeside() string {
 
 // Default says "Default"
 // in the language the app shows.
-func Default() string { return In(i18n.Locale()).Default() }
+func Default() string {
+	return i18n.Say(func(l string) string { return In(l).Default() })
+}
 
 // Default says "Default"
 // in the language of msgs.
@@ -1126,7 +1344,9 @@ func (msgs Messages) Default() string {
 
 // ChangeHowOpens says "Change how {app} opens…"
 // in the language the app shows.
-func ChangeHowOpens(app string) string { return In(i18n.Locale()).ChangeHowOpens(app) }
+func ChangeHowOpens(app string) string {
+	return i18n.Say(func(l string) string { return In(l).ChangeHowOpens(app) })
+}
 
 // ChangeHowOpens says "Change how {app} opens…"
 // in the language of msgs.
@@ -1136,7 +1356,9 @@ func (msgs Messages) ChangeHowOpens(app string) string {
 
 // RemoveFromLibrary says "Remove from library…"
 // in the language the app shows.
-func RemoveFromLibrary() string { return In(i18n.Locale()).RemoveFromLibrary() }
+func RemoveFromLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveFromLibrary() })
+}
 
 // RemoveFromLibrary says "Remove from library…"
 // in the language of msgs.
@@ -1146,7 +1368,9 @@ func (msgs Messages) RemoveFromLibrary() string {
 
 // LineNeedsVulkan says "Needs Vulkan for apps, not here yet"
 // in the language the app shows.
-func LineNeedsVulkan() string { return In(i18n.Locale()).LineNeedsVulkan() }
+func LineNeedsVulkan() string {
+	return i18n.Say(func(l string) string { return In(l).LineNeedsVulkan() })
+}
 
 // LineNeedsVulkan says "Needs Vulkan for apps, not here yet"
 // in the language of msgs.
@@ -1156,7 +1380,9 @@ func (msgs Messages) LineNeedsVulkan() string {
 
 // LineOnly32 says "Has only 32-bit native code"
 // in the language the app shows.
-func LineOnly32() string { return In(i18n.Locale()).LineOnly32() }
+func LineOnly32() string {
+	return i18n.Say(func(l string) string { return In(l).LineOnly32() })
+}
 
 // LineOnly32 says "Has only 32-bit native code"
 // in the language of msgs.
@@ -1166,7 +1392,9 @@ func (msgs Messages) LineOnly32() string {
 
 // JavaOnly says "Java only"
 // in the language the app shows.
-func JavaOnly() string { return In(i18n.Locale()).JavaOnly() }
+func JavaOnly() string {
+	return i18n.Say(func(l string) string { return In(l).JavaOnly() })
+}
 
 // JavaOnly says "Java only"
 // in the language of msgs.
@@ -1176,7 +1404,9 @@ func (msgs Messages) JavaOnly() string {
 
 // JavaAndNative says "Java + native code"
 // in the language the app shows.
-func JavaAndNative() string { return In(i18n.Locale()).JavaAndNative() }
+func JavaAndNative() string {
+	return i18n.Say(func(l string) string { return In(l).JavaAndNative() })
+}
 
 // JavaAndNative says "Java + native code"
 // in the language of msgs.
@@ -1186,7 +1416,9 @@ func (msgs Messages) JavaAndNative() string {
 
 // OpensAsPane says "Opens as a pane"
 // in the language the app shows.
-func OpensAsPane() string { return In(i18n.Locale()).OpensAsPane() }
+func OpensAsPane() string {
+	return i18n.Say(func(l string) string { return In(l).OpensAsPane() })
+}
 
 // OpensAsPane says "Opens as a pane"
 // in the language of msgs.
@@ -1196,7 +1428,9 @@ func (msgs Messages) OpensAsPane() string {
 
 // OpensInWindow says "Opens in a window of its own"
 // in the language the app shows.
-func OpensInWindow() string { return In(i18n.Locale()).OpensInWindow() }
+func OpensInWindow() string {
+	return i18n.Say(func(l string) string { return In(l).OpensInWindow() })
+}
 
 // OpensInWindow says "Opens in a window of its own"
 // in the language of msgs.
@@ -1206,7 +1440,9 @@ func (msgs Messages) OpensInWindow() string {
 
 // CantRunYet says "Can't run yet"
 // in the language the app shows.
-func CantRunYet() string { return In(i18n.Locale()).CantRunYet() }
+func CantRunYet() string {
+	return i18n.Say(func(l string) string { return In(l).CantRunYet() })
+}
 
 // CantRunYet says "Can't run yet"
 // in the language of msgs.
@@ -1216,7 +1452,9 @@ func (msgs Messages) CantRunYet() string {
 
 // NotSupported says "Not supported"
 // in the language the app shows.
-func NotSupported() string { return In(i18n.Locale()).NotSupported() }
+func NotSupported() string {
+	return i18n.Say(func(l string) string { return In(l).NotSupported() })
+}
 
 // NotSupported says "Not supported"
 // in the language of msgs.
@@ -1226,7 +1464,9 @@ func (msgs Messages) NotSupported() string {
 
 // NativeOffChip says "Native code: off"
 // in the language the app shows.
-func NativeOffChip() string { return In(i18n.Locale()).NativeOffChip() }
+func NativeOffChip() string {
+	return i18n.Say(func(l string) string { return In(l).NativeOffChip() })
+}
 
 // NativeOffChip says "Native code: off"
 // in the language of msgs.
@@ -1236,7 +1476,9 @@ func (msgs Messages) NativeOffChip() string {
 
 // JavaCardTitle says "Get the Java runtime to run apps"
 // in the language the app shows.
-func JavaCardTitle() string { return In(i18n.Locale()).JavaCardTitle() }
+func JavaCardTitle() string {
+	return i18n.Say(func(l string) string { return In(l).JavaCardTitle() })
+}
 
 // JavaCardTitle says "Get the Java runtime to run apps"
 // in the language of msgs.
@@ -1246,7 +1488,9 @@ func (msgs Messages) JavaCardTitle() string {
 
 // JavaCardBody says "Windows-ARM64.apk runs apps on an ARM64 Java runtime and didn't find one. It can get its own, OpenJDK 21 for ARM64, i…"
 // in the language the app shows.
-func JavaCardBody() string { return In(i18n.Locale()).JavaCardBody() }
+func JavaCardBody() string {
+	return i18n.Say(func(l string) string { return In(l).JavaCardBody() })
+}
 
 // JavaCardBody says "Windows-ARM64.apk runs apps on an ARM64 Java runtime and didn't find one. It can get its own, OpenJDK 21 for ARM64, i…"
 // in the language of msgs.
@@ -1256,7 +1500,9 @@ func (msgs Messages) JavaCardBody() string {
 
 // ShowProgress says "Show progress"
 // in the language the app shows.
-func ShowProgress() string { return In(i18n.Locale()).ShowProgress() }
+func ShowProgress() string {
+	return i18n.Say(func(l string) string { return In(l).ShowProgress() })
+}
 
 // ShowProgress says "Show progress"
 // in the language of msgs.
@@ -1266,7 +1512,9 @@ func (msgs Messages) ShowProgress() string {
 
 // UseFolder says "Use a folder I choose…"
 // in the language the app shows.
-func UseFolder() string { return In(i18n.Locale()).UseFolder() }
+func UseFolder() string {
+	return i18n.Say(func(l string) string { return In(l).UseFolder() })
+}
 
 // UseFolder says "Use a folder I choose…"
 // in the language of msgs.
@@ -1276,7 +1524,9 @@ func (msgs Messages) UseFolder() string {
 
 // GetJava says "Get the Java runtime"
 // in the language the app shows.
-func GetJava() string { return In(i18n.Locale()).GetJava() }
+func GetJava() string {
+	return i18n.Say(func(l string) string { return In(l).GetJava() })
+}
 
 // GetJava says "Get the Java runtime"
 // in the language of msgs.
@@ -1286,7 +1536,9 @@ func (msgs Messages) GetJava() string {
 
 // JavaFailed says "The Java runtime couldn't be installed. Nothing was changed."
 // in the language the app shows.
-func JavaFailed() string { return In(i18n.Locale()).JavaFailed() }
+func JavaFailed() string {
+	return i18n.Say(func(l string) string { return In(l).JavaFailed() })
+}
 
 // JavaFailed says "The Java runtime couldn't be installed. Nothing was changed."
 // in the language of msgs.
@@ -1296,7 +1548,9 @@ func (msgs Messages) JavaFailed() string {
 
 // GettingJava says "Getting the Java runtime"
 // in the language the app shows.
-func GettingJava() string { return In(i18n.Locale()).GettingJava() }
+func GettingJava() string {
+	return i18n.Say(func(l string) string { return In(l).GettingJava() })
+}
 
 // GettingJava says "Getting the Java runtime"
 // in the language of msgs.
@@ -1306,7 +1560,9 @@ func (msgs Messages) GettingJava() string {
 
 // StepDownload says "Downloading OpenJDK 21 · ARM64"
 // in the language the app shows.
-func StepDownload() string { return In(i18n.Locale()).StepDownload() }
+func StepDownload() string {
+	return i18n.Say(func(l string) string { return In(l).StepDownload() })
+}
 
 // StepDownload says "Downloading OpenJDK 21 · ARM64"
 // in the language of msgs.
@@ -1316,7 +1572,9 @@ func (msgs Messages) StepDownload() string {
 
 // StepCheck says "Checking the download"
 // in the language the app shows.
-func StepCheck() string { return In(i18n.Locale()).StepCheck() }
+func StepCheck() string {
+	return i18n.Say(func(l string) string { return In(l).StepCheck() })
+}
 
 // StepCheck says "Checking the download"
 // in the language of msgs.
@@ -1326,7 +1584,9 @@ func (msgs Messages) StepCheck() string {
 
 // StepInstall says "Putting it in its own folder"
 // in the language the app shows.
-func StepInstall() string { return In(i18n.Locale()).StepInstall() }
+func StepInstall() string {
+	return i18n.Say(func(l string) string { return In(l).StepInstall() })
+}
 
 // StepInstall says "Putting it in its own folder"
 // in the language of msgs.
@@ -1336,7 +1596,9 @@ func (msgs Messages) StepInstall() string {
 
 // StepTest says "Making sure it runs as ARM64"
 // in the language the app shows.
-func StepTest() string { return In(i18n.Locale()).StepTest() }
+func StepTest() string {
+	return i18n.Say(func(l string) string { return In(l).StepTest() })
+}
 
 // StepTest says "Making sure it runs as ARM64"
 // in the language of msgs.
@@ -1346,7 +1608,9 @@ func (msgs Messages) StepTest() string {
 
 // StepDone says "Ready"
 // in the language the app shows.
-func StepDone() string { return In(i18n.Locale()).StepDone() }
+func StepDone() string {
+	return i18n.Say(func(l string) string { return In(l).StepDone() })
+}
 
 // StepDone says "Ready"
 // in the language of msgs.
@@ -1356,7 +1620,9 @@ func (msgs Messages) StepDone() string {
 
 // StepDownloadTitle says "Download"
 // in the language the app shows.
-func StepDownloadTitle() string { return In(i18n.Locale()).StepDownloadTitle() }
+func StepDownloadTitle() string {
+	return i18n.Say(func(l string) string { return In(l).StepDownloadTitle() })
+}
 
 // StepDownloadTitle says "Download"
 // in the language of msgs.
@@ -1366,7 +1632,9 @@ func (msgs Messages) StepDownloadTitle() string {
 
 // StepDownloadHint says "OpenJDK 21 for Windows on ARM64"
 // in the language the app shows.
-func StepDownloadHint() string { return In(i18n.Locale()).StepDownloadHint() }
+func StepDownloadHint() string {
+	return i18n.Say(func(l string) string { return In(l).StepDownloadHint() })
+}
 
 // StepDownloadHint says "OpenJDK 21 for Windows on ARM64"
 // in the language of msgs.
@@ -1376,7 +1644,9 @@ func (msgs Messages) StepDownloadHint() string {
 
 // StepCheckTitle says "Check it"
 // in the language the app shows.
-func StepCheckTitle() string { return In(i18n.Locale()).StepCheckTitle() }
+func StepCheckTitle() string {
+	return i18n.Say(func(l string) string { return In(l).StepCheckTitle() })
+}
 
 // StepCheckTitle says "Check it"
 // in the language of msgs.
@@ -1386,7 +1656,9 @@ func (msgs Messages) StepCheckTitle() string {
 
 // StepCheckHint says "Its checksum and signature must match before anything is unpacked."
 // in the language the app shows.
-func StepCheckHint() string { return In(i18n.Locale()).StepCheckHint() }
+func StepCheckHint() string {
+	return i18n.Say(func(l string) string { return In(l).StepCheckHint() })
+}
 
 // StepCheckHint says "Its checksum and signature must match before anything is unpacked."
 // in the language of msgs.
@@ -1396,7 +1668,9 @@ func (msgs Messages) StepCheckHint() string {
 
 // StepInstallTitle says "Put it in its own folder"
 // in the language the app shows.
-func StepInstallTitle() string { return In(i18n.Locale()).StepInstallTitle() }
+func StepInstallTitle() string {
+	return i18n.Say(func(l string) string { return In(l).StepInstallTitle() })
+}
 
 // StepInstallTitle says "Put it in its own folder"
 // in the language of msgs.
@@ -1406,7 +1680,9 @@ func (msgs Messages) StepInstallTitle() string {
 
 // StepTestTitle says "Make sure it runs as ARM64"
 // in the language the app shows.
-func StepTestTitle() string { return In(i18n.Locale()).StepTestTitle() }
+func StepTestTitle() string {
+	return i18n.Say(func(l string) string { return In(l).StepTestTitle() })
+}
 
 // StepTestTitle says "Make sure it runs as ARM64"
 // in the language of msgs.
@@ -1416,7 +1692,9 @@ func (msgs Messages) StepTestTitle() string {
 
 // StepDoneChip says "Done"
 // in the language the app shows.
-func StepDoneChip() string { return In(i18n.Locale()).StepDoneChip() }
+func StepDoneChip() string {
+	return i18n.Say(func(l string) string { return In(l).StepDoneChip() })
+}
 
 // StepDoneChip says "Done"
 // in the language of msgs.
@@ -1426,7 +1704,9 @@ func (msgs Messages) StepDoneChip() string {
 
 // StepNow says "In progress"
 // in the language the app shows.
-func StepNow() string { return In(i18n.Locale()).StepNow() }
+func StepNow() string {
+	return i18n.Say(func(l string) string { return In(l).StepNow() })
+}
 
 // StepNow says "In progress"
 // in the language of msgs.
@@ -1436,7 +1716,9 @@ func (msgs Messages) StepNow() string {
 
 // StepNext says "Next"
 // in the language the app shows.
-func StepNext() string { return In(i18n.Locale()).StepNext() }
+func StepNext() string {
+	return i18n.Say(func(l string) string { return In(l).StepNext() })
+}
 
 // StepNext says "Next"
 // in the language of msgs.
@@ -1446,7 +1728,9 @@ func (msgs Messages) StepNext() string {
 
 // JavaPrivate says "Only Windows-ARM64.apk uses this Java runtime. It doesn't change Java elsewhere on your PC, the PATH or your environm…"
 // in the language the app shows.
-func JavaPrivate() string { return In(i18n.Locale()).JavaPrivate() }
+func JavaPrivate() string {
+	return i18n.Say(func(l string) string { return In(l).JavaPrivate() })
+}
 
 // JavaPrivate says "Only Windows-ARM64.apk uses this Java runtime. It doesn't change Java elsewhere on your PC, the PATH or your environm…"
 // in the language of msgs.
@@ -1456,7 +1740,9 @@ func (msgs Messages) JavaPrivate() string {
 
 // Cancel says "Cancel"
 // in the language the app shows.
-func Cancel() string { return In(i18n.Locale()).Cancel() }
+func Cancel() string {
+	return i18n.Say(func(l string) string { return In(l).Cancel() })
+}
 
 // Cancel says "Cancel"
 // in the language of msgs.
@@ -1466,7 +1752,9 @@ func (msgs Messages) Cancel() string {
 
 // Hide says "Hide"
 // in the language the app shows.
-func Hide() string { return In(i18n.Locale()).Hide() }
+func Hide() string {
+	return i18n.Say(func(l string) string { return In(l).Hide() })
+}
 
 // Hide says "Hide"
 // in the language of msgs.
@@ -1476,7 +1764,9 @@ func (msgs Messages) Hide() string {
 
 // AddAnApp says "Add an app"
 // in the language the app shows.
-func AddAnApp() string { return In(i18n.Locale()).AddAnApp() }
+func AddAnApp() string {
+	return i18n.Say(func(l string) string { return In(l).AddAnApp() })
+}
 
 // AddAnApp says "Add an app"
 // in the language of msgs.
@@ -1486,7 +1776,9 @@ func (msgs Messages) AddAnApp() string {
 
 // Reading says "Reading {file}…"
 // in the language the app shows.
-func Reading(file string) string { return In(i18n.Locale()).Reading(file) }
+func Reading(file string) string {
+	return i18n.Say(func(l string) string { return In(l).Reading(file) })
+}
 
 // Reading says "Reading {file}…"
 // in the language of msgs.
@@ -1496,7 +1788,9 @@ func (msgs Messages) Reading(file string) string {
 
 // ReadFailed says "{file} couldn't be read as an Android app."
 // in the language the app shows.
-func ReadFailed(file string) string { return In(i18n.Locale()).ReadFailed(file) }
+func ReadFailed(file string) string {
+	return i18n.Say(func(l string) string { return In(l).ReadFailed(file) })
+}
 
 // ReadFailed says "{file} couldn't be read as an Android app."
 // in the language of msgs.
@@ -1507,7 +1801,7 @@ func (msgs Messages) ReadFailed(file string) string {
 // VersionLine says "Version {version} · {package} · {size}"
 // in the language the app shows.
 func VersionLine(version string, package_ string, size string) string {
-	return In(i18n.Locale()).VersionLine(version, package_, size)
+	return i18n.Say(func(l string) string { return In(l).VersionLine(version, package_, size) })
 }
 
 // VersionLine says "Version {version} · {package} · {size}"
@@ -1518,7 +1812,9 @@ func (msgs Messages) VersionLine(version string, package_ string, size string) s
 
 // FromFile says "From {file}"
 // in the language the app shows.
-func FromFile(file string) string { return In(i18n.Locale()).FromFile(file) }
+func FromFile(file string) string {
+	return i18n.Say(func(l string) string { return In(l).FromFile(file) })
+}
 
 // FromFile says "From {file}"
 // in the language of msgs.
@@ -1528,7 +1824,9 @@ func (msgs Messages) FromFile(file string) string {
 
 // ChooseAnother says "Choose another…"
 // in the language the app shows.
-func ChooseAnother() string { return In(i18n.Locale()).ChooseAnother() }
+func ChooseAnother() string {
+	return i18n.Say(func(l string) string { return In(l).ChooseAnother() })
+}
 
 // ChooseAnother says "Choose another…"
 // in the language of msgs.
@@ -1538,7 +1836,9 @@ func (msgs Messages) ChooseAnother() string {
 
 // VerdictCanRun says "Can run"
 // in the language the app shows.
-func VerdictCanRun() string { return In(i18n.Locale()).VerdictCanRun() }
+func VerdictCanRun() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictCanRun() })
+}
 
 // VerdictCanRun says "Can run"
 // in the language of msgs.
@@ -1548,7 +1848,9 @@ func (msgs Messages) VerdictCanRun() string {
 
 // VerdictCanRunBody says "Everything this app needs works on this PC."
 // in the language the app shows.
-func VerdictCanRunBody() string { return In(i18n.Locale()).VerdictCanRunBody() }
+func VerdictCanRunBody() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictCanRunBody() })
+}
 
 // VerdictCanRunBody says "Everything this app needs works on this PC."
 // in the language of msgs.
@@ -1558,7 +1860,9 @@ func (msgs Messages) VerdictCanRunBody() string {
 
 // VerdictJavaOnly says "Can run: Java only"
 // in the language the app shows.
-func VerdictJavaOnly() string { return In(i18n.Locale()).VerdictJavaOnly() }
+func VerdictJavaOnly() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictJavaOnly() })
+}
 
 // VerdictJavaOnly says "Can run: Java only"
 // in the language of msgs.
@@ -1568,7 +1872,9 @@ func (msgs Messages) VerdictJavaOnly() string {
 
 // VerdictJavaOnlyBody says "This app includes native code. Native code support is experimental and off, so the parts of the app that need it won'…"
 // in the language the app shows.
-func VerdictJavaOnlyBody() string { return In(i18n.Locale()).VerdictJavaOnlyBody() }
+func VerdictJavaOnlyBody() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictJavaOnlyBody() })
+}
 
 // VerdictJavaOnlyBody says "This app includes native code. Native code support is experimental and off, so the parts of the app that need it won'…"
 // in the language of msgs.
@@ -1578,7 +1884,9 @@ func (msgs Messages) VerdictJavaOnlyBody() string {
 
 // VerdictNotYetBody says "It needs Vulkan graphics for apps, which isn't available yet."
 // in the language the app shows.
-func VerdictNotYetBody() string { return In(i18n.Locale()).VerdictNotYetBody() }
+func VerdictNotYetBody() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictNotYetBody() })
+}
 
 // VerdictNotYetBody says "It needs Vulkan graphics for apps, which isn't available yet."
 // in the language of msgs.
@@ -1588,7 +1896,9 @@ func (msgs Messages) VerdictNotYetBody() string {
 
 // VerdictUnsupportedBody says "Its native code is only for 32-bit ARM or x86, which never runs here."
 // in the language the app shows.
-func VerdictUnsupportedBody() string { return In(i18n.Locale()).VerdictUnsupportedBody() }
+func VerdictUnsupportedBody() string {
+	return i18n.Say(func(l string) string { return In(l).VerdictUnsupportedBody() })
+}
 
 // VerdictUnsupportedBody says "Its native code is only for 32-bit ARM or x86, which never runs here."
 // in the language of msgs.
@@ -1598,7 +1908,9 @@ func (msgs Messages) VerdictUnsupportedBody() string {
 
 // WhatsInside says "What's inside"
 // in the language the app shows.
-func WhatsInside() string { return In(i18n.Locale()).WhatsInside() }
+func WhatsInside() string {
+	return i18n.Say(func(l string) string { return In(l).WhatsInside() })
+}
 
 // WhatsInside says "What's inside"
 // in the language of msgs.
@@ -1608,7 +1920,9 @@ func (msgs Messages) WhatsInside() string {
 
 // FeatJava says "Java or Kotlin code"
 // in the language the app shows.
-func FeatJava() string { return In(i18n.Locale()).FeatJava() }
+func FeatJava() string {
+	return i18n.Say(func(l string) string { return In(l).FeatJava() })
+}
 
 // FeatJava says "Java or Kotlin code"
 // in the language of msgs.
@@ -1618,7 +1932,9 @@ func (msgs Messages) FeatJava() string {
 
 // FeatJavaHint says "Converted when the app first opens. This takes a moment once."
 // in the language the app shows.
-func FeatJavaHint() string { return In(i18n.Locale()).FeatJavaHint() }
+func FeatJavaHint() string {
+	return i18n.Say(func(l string) string { return In(l).FeatJavaHint() })
+}
 
 // FeatJavaHint says "Converted when the app first opens. This takes a moment once."
 // in the language of msgs.
@@ -1628,7 +1944,9 @@ func (msgs Messages) FeatJavaHint() string {
 
 // FeatNative says "Native code for {abis}"
 // in the language the app shows.
-func FeatNative(abis string) string { return In(i18n.Locale()).FeatNative(abis) }
+func FeatNative(abis string) string {
+	return i18n.Say(func(l string) string { return In(l).FeatNative(abis) })
+}
 
 // FeatNative says "Native code for {abis}"
 // in the language of msgs.
@@ -1638,7 +1956,9 @@ func (msgs Messages) FeatNative(abis string) string {
 
 // FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} Only arm64 code could ever run here; 32-bit code never does."
 // in the language the app shows.
-func FeatNativeHint(count int) string { return In(i18n.Locale()).FeatNativeHint(count) }
+func FeatNativeHint(count int) string {
+	return i18n.Say(func(l string) string { return In(l).FeatNativeHint(count) })
+}
 
 // FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} Only arm64 code could ever run here; 32-bit code never does."
 // in the language of msgs.
@@ -1648,7 +1968,9 @@ func (msgs Messages) FeatNativeHint(count int) string {
 
 // FeatGLESHint says "Drawn through Direct3D 11 or Vulkan on this PC."
 // in the language the app shows.
-func FeatGLESHint() string { return In(i18n.Locale()).FeatGLESHint() }
+func FeatGLESHint() string {
+	return i18n.Say(func(l string) string { return In(l).FeatGLESHint() })
+}
 
 // FeatGLESHint says "Drawn through Direct3D 11 or Vulkan on this PC."
 // in the language of msgs.
@@ -1658,7 +1980,9 @@ func (msgs Messages) FeatGLESHint() string {
 
 // FeatVulkanHint says "Apps' own Vulkan calls aren't bridged yet."
 // in the language the app shows.
-func FeatVulkanHint() string { return In(i18n.Locale()).FeatVulkanHint() }
+func FeatVulkanHint() string {
+	return i18n.Say(func(l string) string { return In(l).FeatVulkanHint() })
+}
 
 // FeatVulkanHint says "Apps' own Vulkan calls aren't bridged yet."
 // in the language of msgs.
@@ -1668,7 +1992,9 @@ func (msgs Messages) FeatVulkanHint() string {
 
 // AlreadyAdded says "This app is in the library already. Adding it replaces that one and keeps its settings."
 // in the language the app shows.
-func AlreadyAdded() string { return In(i18n.Locale()).AlreadyAdded() }
+func AlreadyAdded() string {
+	return i18n.Say(func(l string) string { return In(l).AlreadyAdded() })
+}
 
 // AlreadyAdded says "This app is in the library already. Adding it replaces that one and keeps its settings."
 // in the language of msgs.
@@ -1678,7 +2004,9 @@ func (msgs Messages) AlreadyAdded() string {
 
 // Opens says "Opens"
 // in the language the app shows.
-func Opens() string { return In(i18n.Locale()).Opens() }
+func Opens() string {
+	return i18n.Say(func(l string) string { return In(l).Opens() })
+}
 
 // Opens says "Opens"
 // in the language of msgs.
@@ -1688,7 +2016,9 @@ func (msgs Messages) Opens() string {
 
 // AsPane says "As a pane"
 // in the language the app shows.
-func AsPane() string { return In(i18n.Locale()).AsPane() }
+func AsPane() string {
+	return i18n.Say(func(l string) string { return In(l).AsPane() })
+}
 
 // AsPane says "As a pane"
 // in the language of msgs.
@@ -1698,7 +2028,9 @@ func (msgs Messages) AsPane() string {
 
 // InOwnWindow says "In a window of its own"
 // in the language the app shows.
-func InOwnWindow() string { return In(i18n.Locale()).InOwnWindow() }
+func InOwnWindow() string {
+	return i18n.Say(func(l string) string { return In(l).InOwnWindow() })
+}
 
 // InOwnWindow says "In a window of its own"
 // in the language of msgs.
@@ -1708,7 +2040,9 @@ func (msgs Messages) InOwnWindow() string {
 
 // NothingRan says "Nothing in this file has run. It was only read."
 // in the language the app shows.
-func NothingRan() string { return In(i18n.Locale()).NothingRan() }
+func NothingRan() string {
+	return i18n.Say(func(l string) string { return In(l).NothingRan() })
+}
 
 // NothingRan says "Nothing in this file has run. It was only read."
 // in the language of msgs.
@@ -1718,7 +2052,9 @@ func (msgs Messages) NothingRan() string {
 
 // AddToLibrary says "Add to library"
 // in the language the app shows.
-func AddToLibrary() string { return In(i18n.Locale()).AddToLibrary() }
+func AddToLibrary() string {
+	return i18n.Say(func(l string) string { return In(l).AddToLibrary() })
+}
 
 // AddToLibrary says "Add to library"
 // in the language of msgs.
@@ -1728,7 +2064,9 @@ func (msgs Messages) AddToLibrary() string {
 
 // AddAndOpen says "Add and open"
 // in the language the app shows.
-func AddAndOpen() string { return In(i18n.Locale()).AddAndOpen() }
+func AddAndOpen() string {
+	return i18n.Say(func(l string) string { return In(l).AddAndOpen() })
+}
 
 // AddAndOpen says "Add and open"
 // in the language of msgs.
@@ -1738,7 +2076,9 @@ func (msgs Messages) AddAndOpen() string {
 
 // WhatWorks says "What works on this PC"
 // in the language the app shows.
-func WhatWorks() string { return In(i18n.Locale()).WhatWorks() }
+func WhatWorks() string {
+	return i18n.Say(func(l string) string { return In(l).WhatWorks() })
+}
 
 // WhatWorks says "What works on this PC"
 // in the language of msgs.
@@ -1748,7 +2088,9 @@ func (msgs Messages) WhatWorks() string {
 
 // LastFailed says "Last opened, it stopped while starting."
 // in the language the app shows.
-func LastFailed() string { return In(i18n.Locale()).LastFailed() }
+func LastFailed() string {
+	return i18n.Say(func(l string) string { return In(l).LastFailed() })
+}
 
 // LastFailed says "Last opened, it stopped while starting."
 // in the language of msgs.
@@ -1758,7 +2100,9 @@ func (msgs Messages) LastFailed() string {
 
 // WhatHappened says "What happened"
 // in the language the app shows.
-func WhatHappened() string { return In(i18n.Locale()).WhatHappened() }
+func WhatHappened() string {
+	return i18n.Say(func(l string) string { return In(l).WhatHappened() })
+}
 
 // WhatHappened says "What happened"
 // in the language of msgs.
@@ -1768,7 +2112,9 @@ func (msgs Messages) WhatHappened() string {
 
 // Opening says "Opening"
 // in the language the app shows.
-func Opening() string { return In(i18n.Locale()).Opening() }
+func Opening() string {
+	return i18n.Say(func(l string) string { return In(l).Opening() })
+}
 
 // Opening says "Opening"
 // in the language of msgs.
@@ -1778,7 +2124,9 @@ func (msgs Messages) Opening() string {
 
 // OpensTitle says "Opens"
 // in the language the app shows.
-func OpensTitle() string { return In(i18n.Locale()).OpensTitle() }
+func OpensTitle() string {
+	return i18n.Say(func(l string) string { return In(l).OpensTitle() })
+}
 
 // OpensTitle says "Opens"
 // in the language of msgs.
@@ -1788,7 +2136,9 @@ func (msgs Messages) OpensTitle() string {
 
 // OpensHint says "Open does this; its arrow offers the other ways once."
 // in the language the app shows.
-func OpensHint() string { return In(i18n.Locale()).OpensHint() }
+func OpensHint() string {
+	return i18n.Say(func(l string) string { return In(l).OpensHint() })
+}
 
 // OpensHint says "Open does this; its arrow offers the other ways once."
 // in the language of msgs.
@@ -1798,7 +2148,9 @@ func (msgs Messages) OpensHint() string {
 
 // Data says "Data"
 // in the language the app shows.
-func Data() string { return In(i18n.Locale()).Data() }
+func Data() string {
+	return i18n.Say(func(l string) string { return In(l).Data() })
+}
 
 // Data says "Data"
 // in the language of msgs.
@@ -1808,7 +2160,9 @@ func (msgs Messages) Data() string {
 
 // AppData says "App data"
 // in the language the app shows.
-func AppData() string { return In(i18n.Locale()).AppData() }
+func AppData() string {
+	return i18n.Say(func(l string) string { return In(l).AppData() })
+}
 
 // AppData says "App data"
 // in the language of msgs.
@@ -1818,7 +2172,9 @@ func (msgs Messages) AppData() string {
 
 // AppDataHint says "In a folder of its own."
 // in the language the app shows.
-func AppDataHint() string { return In(i18n.Locale()).AppDataHint() }
+func AppDataHint() string {
+	return i18n.Say(func(l string) string { return In(l).AppDataHint() })
+}
 
 // AppDataHint says "In a folder of its own."
 // in the language of msgs.
@@ -1828,7 +2184,9 @@ func (msgs Messages) AppDataHint() string {
 
 // RemoveApp says "Remove app…"
 // in the language the app shows.
-func RemoveApp() string { return In(i18n.Locale()).RemoveApp() }
+func RemoveApp() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveApp() })
+}
 
 // RemoveApp says "Remove app…"
 // in the language of msgs.
@@ -1838,7 +2196,9 @@ func (msgs Messages) RemoveApp() string {
 
 // Advanced says "Advanced"
 // in the language the app shows.
-func Advanced() string { return In(i18n.Locale()).Advanced() }
+func Advanced() string {
+	return i18n.Say(func(l string) string { return In(l).Advanced() })
+}
 
 // Advanced says "Advanced"
 // in the language of msgs.
@@ -1848,7 +2208,9 @@ func (msgs Messages) Advanced() string {
 
 // ShowAdvanced says "Show"
 // in the language the app shows.
-func ShowAdvanced() string { return In(i18n.Locale()).ShowAdvanced() }
+func ShowAdvanced() string {
+	return i18n.Say(func(l string) string { return In(l).ShowAdvanced() })
+}
 
 // ShowAdvanced says "Show"
 // in the language of msgs.
@@ -1858,7 +2220,9 @@ func (msgs Messages) ShowAdvanced() string {
 
 // NativeCodeTitle says "Native code"
 // in the language the app shows.
-func NativeCodeTitle() string { return In(i18n.Locale()).NativeCodeTitle() }
+func NativeCodeTitle() string {
+	return i18n.Say(func(l string) string { return In(l).NativeCodeTitle() })
+}
 
 // NativeCodeTitle says "Native code"
 // in the language of msgs.
@@ -1868,7 +2232,9 @@ func (msgs Messages) NativeCodeTitle() string {
 
 // NativeCodeHint says "Off: only the app's Java code runs. Restricted: its arm64 native code runs within the profile below, and the app stop…"
 // in the language the app shows.
-func NativeCodeHint() string { return In(i18n.Locale()).NativeCodeHint() }
+func NativeCodeHint() string {
+	return i18n.Say(func(l string) string { return In(l).NativeCodeHint() })
+}
 
 // NativeCodeHint says "Off: only the app's Java code runs. Restricted: its arm64 native code runs within the profile below, and the app stop…"
 // in the language of msgs.
@@ -1878,7 +2244,9 @@ func (msgs Messages) NativeCodeHint() string {
 
 // NativeOff says "Off"
 // in the language the app shows.
-func NativeOff() string { return In(i18n.Locale()).NativeOff() }
+func NativeOff() string {
+	return i18n.Say(func(l string) string { return In(l).NativeOff() })
+}
 
 // NativeOff says "Off"
 // in the language of msgs.
@@ -1888,7 +2256,9 @@ func (msgs Messages) NativeOff() string {
 
 // NativeRestricted says "Restricted"
 // in the language the app shows.
-func NativeRestricted() string { return In(i18n.Locale()).NativeRestricted() }
+func NativeRestricted() string {
+	return i18n.Say(func(l string) string { return In(l).NativeRestricted() })
+}
 
 // NativeRestricted says "Restricted"
 // in the language of msgs.
@@ -1898,7 +2268,9 @@ func (msgs Messages) NativeRestricted() string {
 
 // ProfileTitle says "Profile"
 // in the language the app shows.
-func ProfileTitle() string { return In(i18n.Locale()).ProfileTitle() }
+func ProfileTitle() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileTitle() })
+}
 
 // ProfileTitle says "Profile"
 // in the language of msgs.
@@ -1908,7 +2280,9 @@ func (msgs Messages) ProfileTitle() string {
 
 // ProfileDefault says "Use the default · {profile}"
 // in the language the app shows.
-func ProfileDefault(profile string) string { return In(i18n.Locale()).ProfileDefault(profile) }
+func ProfileDefault(profile string) string {
+	return i18n.Say(func(l string) string { return In(l).ProfileDefault(profile) })
+}
 
 // ProfileDefault says "Use the default · {profile}"
 // in the language of msgs.
@@ -1918,7 +2292,9 @@ func (msgs Messages) ProfileDefault(profile string) string {
 
 // ProfileDefaultHint says "Set in Settings › Runtime."
 // in the language the app shows.
-func ProfileDefaultHint() string { return In(i18n.Locale()).ProfileDefaultHint() }
+func ProfileDefaultHint() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileDefaultHint() })
+}
 
 // ProfileDefaultHint says "Set in Settings › Runtime."
 // in the language of msgs.
@@ -1928,7 +2304,9 @@ func (msgs Messages) ProfileDefaultHint() string {
 
 // ProfileN0 says "N0 · Self-contained code"
 // in the language the app shows.
-func ProfileN0() string { return In(i18n.Locale()).ProfileN0() }
+func ProfileN0() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN0() })
+}
 
 // ProfileN0 says "N0 · Self-contained code"
 // in the language of msgs.
@@ -1938,7 +2316,9 @@ func (msgs Messages) ProfileN0() string {
 
 // ProfileN0Hint says "Libraries that call nothing outside themselves, such as maths or decoding."
 // in the language the app shows.
-func ProfileN0Hint() string { return In(i18n.Locale()).ProfileN0Hint() }
+func ProfileN0Hint() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN0Hint() })
+}
 
 // ProfileN0Hint says "Libraries that call nothing outside themselves, such as maths or decoding."
 // in the language of msgs.
@@ -1948,7 +2328,9 @@ func (msgs Messages) ProfileN0Hint() string {
 
 // ProfileN1 says "N1 · C library and Java calls"
 // in the language the app shows.
-func ProfileN1() string { return In(i18n.Locale()).ProfileN1() }
+func ProfileN1() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN1() })
+}
 
 // ProfileN1 says "N1 · C library and Java calls"
 // in the language of msgs.
@@ -1958,7 +2340,9 @@ func (msgs Messages) ProfileN1() string {
 
 // ProfileN1Hint says "Also the standard C library, threads, and calls to and from the app's Java code."
 // in the language the app shows.
-func ProfileN1Hint() string { return In(i18n.Locale()).ProfileN1Hint() }
+func ProfileN1Hint() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN1Hint() })
+}
 
 // ProfileN1Hint says "Also the standard C library, threads, and calls to and from the app's Java code."
 // in the language of msgs.
@@ -1968,7 +2352,9 @@ func (msgs Messages) ProfileN1Hint() string {
 
 // ProfileN2 says "N2 · Graphics"
 // in the language the app shows.
-func ProfileN2() string { return In(i18n.Locale()).ProfileN2() }
+func ProfileN2() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN2() })
+}
 
 // ProfileN2 says "N2 · Graphics"
 // in the language of msgs.
@@ -1978,7 +2364,9 @@ func (msgs Messages) ProfileN2() string {
 
 // ProfileN2Hint says "Also drawing with OpenGL ES from native code."
 // in the language the app shows.
-func ProfileN2Hint() string { return In(i18n.Locale()).ProfileN2Hint() }
+func ProfileN2Hint() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileN2Hint() })
+}
 
 // ProfileN2Hint says "Also drawing with OpenGL ES from native code."
 // in the language of msgs.
@@ -1988,7 +2376,9 @@ func (msgs Messages) ProfileN2Hint() string {
 
 // ProfileNeeded says "This app needs it."
 // in the language the app shows.
-func ProfileNeeded() string { return In(i18n.Locale()).ProfileNeeded() }
+func ProfileNeeded() string {
+	return i18n.Say(func(l string) string { return In(l).ProfileNeeded() })
+}
 
 // ProfileNeeded says "This app needs it."
 // in the language of msgs.
@@ -1998,7 +2388,9 @@ func (msgs Messages) ProfileNeeded() string {
 
 // GraphicsTitle says "Graphics"
 // in the language the app shows.
-func GraphicsTitle() string { return In(i18n.Locale()).GraphicsTitle() }
+func GraphicsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).GraphicsTitle() })
+}
 
 // GraphicsTitle says "Graphics"
 // in the language of msgs.
@@ -2008,7 +2400,9 @@ func (msgs Messages) GraphicsTitle() string {
 
 // GraphicsHint says "Automatic uses Vulkan on this PC, else Direct3D 11. A choice of one is kept: when it isn't available, the app says so…"
 // in the language the app shows.
-func GraphicsHint() string { return In(i18n.Locale()).GraphicsHint() }
+func GraphicsHint() string {
+	return i18n.Say(func(l string) string { return In(l).GraphicsHint() })
+}
 
 // GraphicsHint says "Automatic uses Vulkan on this PC, else Direct3D 11. A choice of one is kept: when it isn't available, the app says so…"
 // in the language of msgs.
@@ -2018,7 +2412,9 @@ func (msgs Messages) GraphicsHint() string {
 
 // GraphicsDefault says "Default for apps"
 // in the language the app shows.
-func GraphicsDefault() string { return In(i18n.Locale()).GraphicsDefault() }
+func GraphicsDefault() string {
+	return i18n.Say(func(l string) string { return In(l).GraphicsDefault() })
+}
 
 // GraphicsDefault says "Default for apps"
 // in the language of msgs.
@@ -2028,7 +2424,9 @@ func (msgs Messages) GraphicsDefault() string {
 
 // GfxAuto says "Automatic"
 // in the language the app shows.
-func GfxAuto() string { return In(i18n.Locale()).GfxAuto() }
+func GfxAuto() string {
+	return i18n.Say(func(l string) string { return In(l).GfxAuto() })
+}
 
 // GfxAuto says "Automatic"
 // in the language of msgs.
@@ -2038,7 +2436,9 @@ func (msgs Messages) GfxAuto() string {
 
 // UseDefault says "Use the default"
 // in the language the app shows.
-func UseDefault() string { return In(i18n.Locale()).UseDefault() }
+func UseDefault() string {
+	return i18n.Say(func(l string) string { return In(l).UseDefault() })
+}
 
 // UseDefault says "Use the default"
 // in the language of msgs.
@@ -2048,7 +2448,9 @@ func (msgs Messages) UseDefault() string {
 
 // ChangesNextOpen says "Changes apply the next time the app opens."
 // in the language the app shows.
-func ChangesNextOpen() string { return In(i18n.Locale()).ChangesNextOpen() }
+func ChangesNextOpen() string {
+	return i18n.Say(func(l string) string { return In(l).ChangesNextOpen() })
+}
 
 // ChangesNextOpen says "Changes apply the next time the app opens."
 // in the language of msgs.
@@ -2058,7 +2460,9 @@ func (msgs Messages) ChangesNextOpen() string {
 
 // CloseTitle says "Close Windows-ARM64.apk?"
 // in the language the app shows.
-func CloseTitle() string { return In(i18n.Locale()).CloseTitle() }
+func CloseTitle() string {
+	return i18n.Say(func(l string) string { return In(l).CloseTitle() })
+}
 
 // CloseTitle says "Close Windows-ARM64.apk?"
 // in the language of msgs.
@@ -2068,7 +2472,9 @@ func (msgs Messages) CloseTitle() string {
 
 // CloseBody says "Apps open as panes stop when the main window closes:"
 // in the language the app shows.
-func CloseBody() string { return In(i18n.Locale()).CloseBody() }
+func CloseBody() string {
+	return i18n.Say(func(l string) string { return In(l).CloseBody() })
+}
 
 // CloseBody says "Apps open as panes stop when the main window closes:"
 // in the language of msgs.
@@ -2078,7 +2484,9 @@ func (msgs Messages) CloseBody() string {
 
 // CloseHint says "Each one is asked to close, as Stop does. To keep one running, open it in a window of its own first."
 // in the language the app shows.
-func CloseHint() string { return In(i18n.Locale()).CloseHint() }
+func CloseHint() string {
+	return i18n.Say(func(l string) string { return In(l).CloseHint() })
+}
 
 // CloseHint says "Each one is asked to close, as Stop does. To keep one running, open it in a window of its own first."
 // in the language of msgs.
@@ -2088,7 +2496,9 @@ func (msgs Messages) CloseHint() string {
 
 // Stops says "Stops"
 // in the language the app shows.
-func Stops() string { return In(i18n.Locale()).Stops() }
+func Stops() string {
+	return i18n.Say(func(l string) string { return In(l).Stops() })
+}
 
 // Stops says "Stops"
 // in the language of msgs.
@@ -2098,7 +2508,9 @@ func (msgs Messages) Stops() string {
 
 // KeepsRunning says "Keeps running"
 // in the language the app shows.
-func KeepsRunning() string { return In(i18n.Locale()).KeepsRunning() }
+func KeepsRunning() string {
+	return i18n.Say(func(l string) string { return In(l).KeepsRunning() })
+}
 
 // KeepsRunning says "Keeps running"
 // in the language of msgs.
@@ -2108,7 +2520,9 @@ func (msgs Messages) KeepsRunning() string {
 
 // DontAskAgain says "Don't ask again"
 // in the language the app shows.
-func DontAskAgain() string { return In(i18n.Locale()).DontAskAgain() }
+func DontAskAgain() string {
+	return i18n.Say(func(l string) string { return In(l).DontAskAgain() })
+}
 
 // DontAskAgain says "Don't ask again"
 // in the language of msgs.
@@ -2118,7 +2532,9 @@ func (msgs Messages) DontAskAgain() string {
 
 // StopAndClose says "{count, plural, one {Stop # app and close} other {Stop # apps and close}}"
 // in the language the app shows.
-func StopAndClose(count int) string { return In(i18n.Locale()).StopAndClose(count) }
+func StopAndClose(count int) string {
+	return i18n.Say(func(l string) string { return In(l).StopAndClose(count) })
+}
 
 // StopAndClose says "{count, plural, one {Stop # app and close} other {Stop # apps and close}}"
 // in the language of msgs.
@@ -2128,7 +2544,9 @@ func (msgs Messages) StopAndClose(count int) string {
 
 // RemoveTitle says "Remove {app}?"
 // in the language the app shows.
-func RemoveTitle(app string) string { return In(i18n.Locale()).RemoveTitle(app) }
+func RemoveTitle(app string) string {
+	return i18n.Say(func(l string) string { return In(l).RemoveTitle(app) })
+}
 
 // RemoveTitle says "Remove {app}?"
 // in the language of msgs.
@@ -2138,7 +2556,9 @@ func (msgs Messages) RemoveTitle(app string) string {
 
 // RemoveBody says "It stops if it's open, leaves the library, and deletes the APK copy saved by Windows-ARM64.apk. Your original APK fil…"
 // in the language the app shows.
-func RemoveBody() string { return In(i18n.Locale()).RemoveBody() }
+func RemoveBody() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveBody() })
+}
 
 // RemoveBody says "It stops if it's open, leaves the library, and deletes the APK copy saved by Windows-ARM64.apk. Your original APK fil…"
 // in the language of msgs.
@@ -2148,7 +2568,9 @@ func (msgs Messages) RemoveBody() string {
 
 // Remove says "Remove"
 // in the language the app shows.
-func Remove() string { return In(i18n.Locale()).Remove() }
+func Remove() string {
+	return i18n.Say(func(l string) string { return In(l).Remove() })
+}
 
 // Remove says "Remove"
 // in the language of msgs.
@@ -2158,7 +2580,9 @@ func (msgs Messages) Remove() string {
 
 // PageGeneral says "General"
 // in the language the app shows.
-func PageGeneral() string { return In(i18n.Locale()).PageGeneral() }
+func PageGeneral() string {
+	return i18n.Say(func(l string) string { return In(l).PageGeneral() })
+}
 
 // PageGeneral says "General"
 // in the language of msgs.
@@ -2168,7 +2592,9 @@ func (msgs Messages) PageGeneral() string {
 
 // PageRuntime says "Runtime"
 // in the language the app shows.
-func PageRuntime() string { return In(i18n.Locale()).PageRuntime() }
+func PageRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).PageRuntime() })
+}
 
 // PageRuntime says "Runtime"
 // in the language of msgs.
@@ -2178,7 +2604,9 @@ func (msgs Messages) PageRuntime() string {
 
 // PageAbout says "About"
 // in the language the app shows.
-func PageAbout() string { return In(i18n.Locale()).PageAbout() }
+func PageAbout() string {
+	return i18n.Say(func(l string) string { return In(l).PageAbout() })
+}
 
 // PageAbout says "About"
 // in the language of msgs.
@@ -2188,7 +2616,9 @@ func (msgs Messages) PageAbout() string {
 
 // GeneralAbout says "How apps open, where their data lives, and how Windows-ARM64.apk looks."
 // in the language the app shows.
-func GeneralAbout() string { return In(i18n.Locale()).GeneralAbout() }
+func GeneralAbout() string {
+	return i18n.Say(func(l string) string { return In(l).GeneralAbout() })
+}
 
 // GeneralAbout says "How apps open, where their data lives, and how Windows-ARM64.apk looks."
 // in the language of msgs.
@@ -2198,7 +2628,9 @@ func (msgs Messages) GeneralAbout() string {
 
 // RuntimeAbout says "What apps run on. Changes apply to each app the next time it opens."
 // in the language the app shows.
-func RuntimeAbout() string { return In(i18n.Locale()).RuntimeAbout() }
+func RuntimeAbout() string {
+	return i18n.Say(func(l string) string { return In(l).RuntimeAbout() })
+}
 
 // RuntimeAbout says "What apps run on. Changes apply to each app the next time it opens."
 // in the language of msgs.
@@ -2208,7 +2640,9 @@ func (msgs Messages) RuntimeAbout() string {
 
 // AboutAbout says "Runs selected Android apps as native Windows apps on ARM64 PCs."
 // in the language the app shows.
-func AboutAbout() string { return In(i18n.Locale()).AboutAbout() }
+func AboutAbout() string {
+	return i18n.Say(func(l string) string { return In(l).AboutAbout() })
+}
 
 // AboutAbout says "Runs selected Android apps as native Windows apps on ARM64 PCs."
 // in the language of msgs.
@@ -2218,7 +2652,9 @@ func (msgs Messages) AboutAbout() string {
 
 // SearchSettings says "Search settings"
 // in the language the app shows.
-func SearchSettings() string { return In(i18n.Locale()).SearchSettings() }
+func SearchSettings() string {
+	return i18n.Say(func(l string) string { return In(l).SearchSettings() })
+}
 
 // SearchSettings says "Search settings"
 // in the language of msgs.
@@ -2228,7 +2664,9 @@ func (msgs Messages) SearchSettings() string {
 
 // NoSettingsFound says "No settings match."
 // in the language the app shows.
-func NoSettingsFound() string { return In(i18n.Locale()).NoSettingsFound() }
+func NoSettingsFound() string {
+	return i18n.Say(func(l string) string { return In(l).NoSettingsFound() })
+}
 
 // NoSettingsFound says "No settings match."
 // in the language of msgs.
@@ -2238,7 +2676,9 @@ func (msgs Messages) NoSettingsFound() string {
 
 // GroupPreferences says "Preferences"
 // in the language the app shows.
-func GroupPreferences() string { return In(i18n.Locale()).GroupPreferences() }
+func GroupPreferences() string {
+	return i18n.Say(func(l string) string { return In(l).GroupPreferences() })
+}
 
 // GroupPreferences says "Preferences"
 // in the language of msgs.
@@ -2248,7 +2688,9 @@ func (msgs Messages) GroupPreferences() string {
 
 // GroupRunning says "Running apps"
 // in the language the app shows.
-func GroupRunning() string { return In(i18n.Locale()).GroupRunning() }
+func GroupRunning() string {
+	return i18n.Say(func(l string) string { return In(l).GroupRunning() })
+}
 
 // GroupRunning says "Running apps"
 // in the language of msgs.
@@ -2258,7 +2700,9 @@ func (msgs Messages) GroupRunning() string {
 
 // SectionOpening says "Opening apps"
 // in the language the app shows.
-func SectionOpening() string { return In(i18n.Locale()).SectionOpening() }
+func SectionOpening() string {
+	return i18n.Say(func(l string) string { return In(l).SectionOpening() })
+}
 
 // SectionOpening says "Opening apps"
 // in the language of msgs.
@@ -2268,7 +2712,9 @@ func (msgs Messages) SectionOpening() string {
 
 // NewAppsOpen says "New apps open"
 // in the language the app shows.
-func NewAppsOpen() string { return In(i18n.Locale()).NewAppsOpen() }
+func NewAppsOpen() string {
+	return i18n.Say(func(l string) string { return In(l).NewAppsOpen() })
+}
 
 // NewAppsOpen says "New apps open"
 // in the language of msgs.
@@ -2278,7 +2724,9 @@ func (msgs Messages) NewAppsOpen() string {
 
 // NewAppsOpenHint says "Each app can change this in its details. The arrow beside Open offers the other ways once."
 // in the language the app shows.
-func NewAppsOpenHint() string { return In(i18n.Locale()).NewAppsOpenHint() }
+func NewAppsOpenHint() string {
+	return i18n.Say(func(l string) string { return In(l).NewAppsOpenHint() })
+}
 
 // NewAppsOpenHint says "Each app can change this in its details. The arrow beside Open offers the other ways once."
 // in the language of msgs.
@@ -2288,7 +2736,9 @@ func (msgs Messages) NewAppsOpenHint() string {
 
 // WhenClosing says "When you close the main window"
 // in the language the app shows.
-func WhenClosing() string { return In(i18n.Locale()).WhenClosing() }
+func WhenClosing() string {
+	return i18n.Say(func(l string) string { return In(l).WhenClosing() })
+}
 
 // WhenClosing says "When you close the main window"
 // in the language of msgs.
@@ -2298,7 +2748,9 @@ func (msgs Messages) WhenClosing() string {
 
 // WhenClosingHint says "Apps open as panes always stop with it."
 // in the language the app shows.
-func WhenClosingHint() string { return In(i18n.Locale()).WhenClosingHint() }
+func WhenClosingHint() string {
+	return i18n.Say(func(l string) string { return In(l).WhenClosingHint() })
+}
 
 // WhenClosingHint says "Apps open as panes always stop with it."
 // in the language of msgs.
@@ -2308,7 +2760,9 @@ func (msgs Messages) WhenClosingHint() string {
 
 // KeepWindowsRunning says "Keep apps in windows of their own running"
 // in the language the app shows.
-func KeepWindowsRunning() string { return In(i18n.Locale()).KeepWindowsRunning() }
+func KeepWindowsRunning() string {
+	return i18n.Say(func(l string) string { return In(l).KeepWindowsRunning() })
+}
 
 // KeepWindowsRunning says "Keep apps in windows of their own running"
 // in the language of msgs.
@@ -2318,7 +2772,9 @@ func (msgs Messages) KeepWindowsRunning() string {
 
 // StopEveryApp says "Stop every app"
 // in the language the app shows.
-func StopEveryApp() string { return In(i18n.Locale()).StopEveryApp() }
+func StopEveryApp() string {
+	return i18n.Say(func(l string) string { return In(l).StopEveryApp() })
+}
 
 // StopEveryApp says "Stop every app"
 // in the language of msgs.
@@ -2328,7 +2784,9 @@ func (msgs Messages) StopEveryApp() string {
 
 // AskFirst says "Ask first when apps would stop"
 // in the language the app shows.
-func AskFirst() string { return In(i18n.Locale()).AskFirst() }
+func AskFirst() string {
+	return i18n.Say(func(l string) string { return In(l).AskFirst() })
+}
 
 // AskFirst says "Ask first when apps would stop"
 // in the language of msgs.
@@ -2338,7 +2796,9 @@ func (msgs Messages) AskFirst() string {
 
 // AskFirstHint says "Lists the apps open as panes before the window closes."
 // in the language the app shows.
-func AskFirstHint() string { return In(i18n.Locale()).AskFirstHint() }
+func AskFirstHint() string {
+	return i18n.Say(func(l string) string { return In(l).AskFirstHint() })
+}
 
 // AskFirstHint says "Lists the apps open as panes before the window closes."
 // in the language of msgs.
@@ -2348,7 +2808,9 @@ func (msgs Messages) AskFirstHint() string {
 
 // SectionStorage says "Storage"
 // in the language the app shows.
-func SectionStorage() string { return In(i18n.Locale()).SectionStorage() }
+func SectionStorage() string {
+	return i18n.Say(func(l string) string { return In(l).SectionStorage() })
+}
 
 // SectionStorage says "Storage"
 // in the language of msgs.
@@ -2358,7 +2820,9 @@ func (msgs Messages) SectionStorage() string {
 
 // AppDataSettingHint says "Each app keeps what it saves in a folder of its own here. Moving it needs every app stopped."
 // in the language the app shows.
-func AppDataSettingHint() string { return In(i18n.Locale()).AppDataSettingHint() }
+func AppDataSettingHint() string {
+	return i18n.Say(func(l string) string { return In(l).AppDataSettingHint() })
+}
 
 // AppDataSettingHint says "Each app keeps what it saves in a folder of its own here. Moving it needs every app stopped."
 // in the language of msgs.
@@ -2368,7 +2832,9 @@ func (msgs Messages) AppDataSettingHint() string {
 
 // OpenFolder says "Open folder"
 // in the language the app shows.
-func OpenFolder() string { return In(i18n.Locale()).OpenFolder() }
+func OpenFolder() string {
+	return i18n.Say(func(l string) string { return In(l).OpenFolder() })
+}
 
 // OpenFolder says "Open folder"
 // in the language of msgs.
@@ -2378,7 +2844,9 @@ func (msgs Messages) OpenFolder() string {
 
 // Move says "Move…"
 // in the language the app shows.
-func Move() string { return In(i18n.Locale()).Move() }
+func Move() string {
+	return i18n.Say(func(l string) string { return In(l).Move() })
+}
 
 // Move says "Move…"
 // in the language of msgs.
@@ -2388,7 +2856,9 @@ func (msgs Messages) Move() string {
 
 // MoveNeedsStopped says "Stop every app first"
 // in the language the app shows.
-func MoveNeedsStopped() string { return In(i18n.Locale()).MoveNeedsStopped() }
+func MoveNeedsStopped() string {
+	return i18n.Say(func(l string) string { return In(l).MoveNeedsStopped() })
+}
 
 // MoveNeedsStopped says "Stop every app first"
 // in the language of msgs.
@@ -2398,7 +2868,9 @@ func (msgs Messages) MoveNeedsStopped() string {
 
 // SectionLook says "Language and look"
 // in the language the app shows.
-func SectionLook() string { return In(i18n.Locale()).SectionLook() }
+func SectionLook() string {
+	return i18n.Say(func(l string) string { return In(l).SectionLook() })
+}
 
 // SectionLook says "Language and look"
 // in the language of msgs.
@@ -2408,7 +2880,9 @@ func (msgs Messages) SectionLook() string {
 
 // Language says "Language"
 // in the language the app shows.
-func Language() string { return In(i18n.Locale()).Language() }
+func Language() string {
+	return i18n.Say(func(l string) string { return In(l).Language() })
+}
 
 // Language says "Language"
 // in the language of msgs.
@@ -2418,7 +2892,9 @@ func (msgs Messages) Language() string {
 
 // LanguageHint says "For Windows-ARM64.apk itself. Apps choose their own."
 // in the language the app shows.
-func LanguageHint() string { return In(i18n.Locale()).LanguageHint() }
+func LanguageHint() string {
+	return i18n.Say(func(l string) string { return In(l).LanguageHint() })
+}
 
 // LanguageHint says "For Windows-ARM64.apk itself. Apps choose their own."
 // in the language of msgs.
@@ -2428,7 +2904,9 @@ func (msgs Messages) LanguageHint() string {
 
 // FollowWindows says "Follow Windows"
 // in the language the app shows.
-func FollowWindows() string { return In(i18n.Locale()).FollowWindows() }
+func FollowWindows() string {
+	return i18n.Say(func(l string) string { return In(l).FollowWindows() })
+}
 
 // FollowWindows says "Follow Windows"
 // in the language of msgs.
@@ -2438,7 +2916,9 @@ func (msgs Messages) FollowWindows() string {
 
 // Appearance says "Appearance"
 // in the language the app shows.
-func Appearance() string { return In(i18n.Locale()).Appearance() }
+func Appearance() string {
+	return i18n.Say(func(l string) string { return In(l).Appearance() })
+}
 
 // Appearance says "Appearance"
 // in the language of msgs.
@@ -2448,7 +2928,9 @@ func (msgs Messages) Appearance() string {
 
 // AppearanceHint says "Light, dark, or the same as Windows."
 // in the language the app shows.
-func AppearanceHint() string { return In(i18n.Locale()).AppearanceHint() }
+func AppearanceHint() string {
+	return i18n.Say(func(l string) string { return In(l).AppearanceHint() })
+}
 
 // AppearanceHint says "Light, dark, or the same as Windows."
 // in the language of msgs.
@@ -2458,7 +2940,9 @@ func (msgs Messages) AppearanceHint() string {
 
 // ThemeSystem says "System"
 // in the language the app shows.
-func ThemeSystem() string { return In(i18n.Locale()).ThemeSystem() }
+func ThemeSystem() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSystem() })
+}
 
 // ThemeSystem says "System"
 // in the language of msgs.
@@ -2468,7 +2952,9 @@ func (msgs Messages) ThemeSystem() string {
 
 // ThemeLight says "Light"
 // in the language the app shows.
-func ThemeLight() string { return In(i18n.Locale()).ThemeLight() }
+func ThemeLight() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeLight() })
+}
 
 // ThemeLight says "Light"
 // in the language of msgs.
@@ -2478,7 +2964,9 @@ func (msgs Messages) ThemeLight() string {
 
 // ThemeDark says "Dark"
 // in the language the app shows.
-func ThemeDark() string { return In(i18n.Locale()).ThemeDark() }
+func ThemeDark() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeDark() })
+}
 
 // ThemeDark says "Dark"
 // in the language of msgs.
@@ -2488,7 +2976,9 @@ func (msgs Messages) ThemeDark() string {
 
 // JavaRuntime says "Java runtime"
 // in the language the app shows.
-func JavaRuntime() string { return In(i18n.Locale()).JavaRuntime() }
+func JavaRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).JavaRuntime() })
+}
 
 // JavaRuntime says "Java runtime"
 // in the language of msgs.
@@ -2498,7 +2988,9 @@ func (msgs Messages) JavaRuntime() string {
 
 // JavaUse says "Use"
 // in the language the app shows.
-func JavaUse() string { return In(i18n.Locale()).JavaUse() }
+func JavaUse() string {
+	return i18n.Say(func(l string) string { return In(l).JavaUse() })
+}
 
 // JavaUse says "Use"
 // in the language of msgs.
@@ -2508,7 +3000,9 @@ func (msgs Messages) JavaUse() string {
 
 // JavaUseHint says "An ARM64 Java runtime, version 21 or later."
 // in the language the app shows.
-func JavaUseHint() string { return In(i18n.Locale()).JavaUseHint() }
+func JavaUseHint() string {
+	return i18n.Say(func(l string) string { return In(l).JavaUseHint() })
+}
 
 // JavaUseHint says "An ARM64 Java runtime, version 21 or later."
 // in the language of msgs.
@@ -2518,7 +3012,9 @@ func (msgs Messages) JavaUseHint() string {
 
 // JavaOwn says "Windows-ARM64.apk's own"
 // in the language the app shows.
-func JavaOwn() string { return In(i18n.Locale()).JavaOwn() }
+func JavaOwn() string {
+	return i18n.Say(func(l string) string { return In(l).JavaOwn() })
+}
 
 // JavaOwn says "Windows-ARM64.apk's own"
 // in the language of msgs.
@@ -2528,7 +3024,9 @@ func (msgs Messages) JavaOwn() string {
 
 // JavaFolder says "A folder I choose…"
 // in the language the app shows.
-func JavaFolder() string { return In(i18n.Locale()).JavaFolder() }
+func JavaFolder() string {
+	return i18n.Say(func(l string) string { return In(l).JavaFolder() })
+}
 
 // JavaFolder says "A folder I choose…"
 // in the language of msgs.
@@ -2538,7 +3036,9 @@ func (msgs Messages) JavaFolder() string {
 
 // JavaNotFound says "No Java runtime found."
 // in the language the app shows.
-func JavaNotFound() string { return In(i18n.Locale()).JavaNotFound() }
+func JavaNotFound() string {
+	return i18n.Say(func(l string) string { return In(l).JavaNotFound() })
+}
 
 // JavaNotFound says "No Java runtime found."
 // in the language of msgs.
@@ -2548,7 +3048,9 @@ func (msgs Messages) JavaNotFound() string {
 
 // JavaOwnHint says "Installed by Windows-ARM64.apk in its own folder. Only it uses this runtime: Java elsewhere on your PC, the PATH and …"
 // in the language the app shows.
-func JavaOwnHint() string { return In(i18n.Locale()).JavaOwnHint() }
+func JavaOwnHint() string {
+	return i18n.Say(func(l string) string { return In(l).JavaOwnHint() })
+}
 
 // JavaOwnHint says "Installed by Windows-ARM64.apk in its own folder. Only it uses this runtime: Java elsewhere on your PC, the PATH and …"
 // in the language of msgs.
@@ -2558,7 +3060,9 @@ func (msgs Messages) JavaOwnHint() string {
 
 // Update says "Update"
 // in the language the app shows.
-func Update() string { return In(i18n.Locale()).Update() }
+func Update() string {
+	return i18n.Say(func(l string) string { return In(l).Update() })
+}
 
 // Update says "Update"
 // in the language of msgs.
@@ -2568,7 +3072,9 @@ func (msgs Messages) Update() string {
 
 // Reinstall says "Reinstall"
 // in the language the app shows.
-func Reinstall() string { return In(i18n.Locale()).Reinstall() }
+func Reinstall() string {
+	return i18n.Say(func(l string) string { return In(l).Reinstall() })
+}
 
 // Reinstall says "Reinstall"
 // in the language of msgs.
@@ -2578,7 +3084,9 @@ func (msgs Messages) Reinstall() string {
 
 // KeepUpdated says "Keep it up to date"
 // in the language the app shows.
-func KeepUpdated() string { return In(i18n.Locale()).KeepUpdated() }
+func KeepUpdated() string {
+	return i18n.Say(func(l string) string { return In(l).KeepUpdated() })
+}
 
 // KeepUpdated says "Keep it up to date"
 // in the language of msgs.
@@ -2588,7 +3096,9 @@ func (msgs Messages) KeepUpdated() string {
 
 // KeepUpdatedHint says "Installs new OpenJDK 21 updates for this runtime by itself, checked like the first download, when no app is running. …"
 // in the language the app shows.
-func KeepUpdatedHint() string { return In(i18n.Locale()).KeepUpdatedHint() }
+func KeepUpdatedHint() string {
+	return i18n.Say(func(l string) string { return In(l).KeepUpdatedHint() })
+}
 
 // KeepUpdatedHint says "Installs new OpenJDK 21 updates for this runtime by itself, checked like the first download, when no app is running. …"
 // in the language of msgs.
@@ -2598,7 +3108,9 @@ func (msgs Messages) KeepUpdatedHint() string {
 
 // AdvancedNative says "Advanced: native code"
 // in the language the app shows.
-func AdvancedNative() string { return In(i18n.Locale()).AdvancedNative() }
+func AdvancedNative() string {
+	return i18n.Say(func(l string) string { return In(l).AdvancedNative() })
+}
 
 // AdvancedNative says "Advanced: native code"
 // in the language of msgs.
@@ -2608,7 +3120,9 @@ func (msgs Messages) AdvancedNative() string {
 
 // NewAppsNativeOff says "New apps start with native code off"
 // in the language the app shows.
-func NewAppsNativeOff() string { return In(i18n.Locale()).NewAppsNativeOff() }
+func NewAppsNativeOff() string {
+	return i18n.Say(func(l string) string { return In(l).NewAppsNativeOff() })
+}
 
 // NewAppsNativeOff says "New apps start with native code off"
 // in the language of msgs.
@@ -2618,7 +3132,9 @@ func (msgs Messages) NewAppsNativeOff() string {
 
 // NewAppsNativeOffHint says "Restricted native code is allowed one app at a time, in its details."
 // in the language the app shows.
-func NewAppsNativeOffHint() string { return In(i18n.Locale()).NewAppsNativeOffHint() }
+func NewAppsNativeOffHint() string {
+	return i18n.Say(func(l string) string { return In(l).NewAppsNativeOffHint() })
+}
 
 // NewAppsNativeOffHint says "Restricted native code is allowed one app at a time, in its details."
 // in the language of msgs.
@@ -2628,7 +3144,9 @@ func (msgs Messages) NewAppsNativeOffHint() string {
 
 // DefaultProfile says "Default profile for restricted apps"
 // in the language the app shows.
-func DefaultProfile() string { return In(i18n.Locale()).DefaultProfile() }
+func DefaultProfile() string {
+	return i18n.Say(func(l string) string { return In(l).DefaultProfile() })
+}
 
 // DefaultProfile says "Default profile for restricted apps"
 // in the language of msgs.
@@ -2638,7 +3156,9 @@ func (msgs Messages) DefaultProfile() string {
 
 // DefaultProfileHint says "N0: self-contained code only. N1: also the C library, threads and Java calls. N2: also OpenGL ES drawing."
 // in the language the app shows.
-func DefaultProfileHint() string { return In(i18n.Locale()).DefaultProfileHint() }
+func DefaultProfileHint() string {
+	return i18n.Say(func(l string) string { return In(l).DefaultProfileHint() })
+}
 
 // DefaultProfileHint says "N0: self-contained code only. N1: also the C library, threads and Java calls. N2: also OpenGL ES drawing."
 // in the language of msgs.
@@ -2648,7 +3168,9 @@ func (msgs Messages) DefaultProfileHint() string {
 
 // SupportsNow says "What this PC supports right now is in"
 // in the language the app shows.
-func SupportsNow() string { return In(i18n.Locale()).SupportsNow() }
+func SupportsNow() string {
+	return i18n.Say(func(l string) string { return In(l).SupportsNow() })
+}
 
 // SupportsNow says "What this PC supports right now is in"
 // in the language of msgs.
@@ -2658,7 +3180,9 @@ func (msgs Messages) SupportsNow() string {
 
 // Emulated says "emulated"
 // in the language the app shows.
-func Emulated() string { return In(i18n.Locale()).Emulated() }
+func Emulated() string {
+	return i18n.Say(func(l string) string { return In(l).Emulated() })
+}
 
 // Emulated says "emulated"
 // in the language of msgs.
@@ -2668,7 +3192,9 @@ func (msgs Messages) Emulated() string {
 
 // VersionRow says "Version {version}"
 // in the language the app shows.
-func VersionRow(version string) string { return In(i18n.Locale()).VersionRow(version) }
+func VersionRow(version string) string {
+	return i18n.Say(func(l string) string { return In(l).VersionRow(version) })
+}
 
 // VersionRow says "Version {version}"
 // in the language of msgs.
@@ -2678,7 +3204,9 @@ func (msgs Messages) VersionRow(version string) string {
 
 // VersionHint says "{platform}"
 // in the language the app shows.
-func VersionHint(platform string) string { return In(i18n.Locale()).VersionHint(platform) }
+func VersionHint(platform string) string {
+	return i18n.Say(func(l string) string { return In(l).VersionHint(platform) })
+}
 
 // VersionHint says "{platform}"
 // in the language of msgs.
@@ -2688,7 +3216,9 @@ func (msgs Messages) VersionHint(platform string) string {
 
 // CopyVersion says "Copy version info"
 // in the language the app shows.
-func CopyVersion() string { return In(i18n.Locale()).CopyVersion() }
+func CopyVersion() string {
+	return i18n.Say(func(l string) string { return In(l).CopyVersion() })
+}
 
 // CopyVersion says "Copy version info"
 // in the language of msgs.
@@ -2698,7 +3228,9 @@ func (msgs Messages) CopyVersion() string {
 
 // Copied says "Copied"
 // in the language the app shows.
-func Copied() string { return In(i18n.Locale()).Copied() }
+func Copied() string {
+	return i18n.Say(func(l string) string { return In(l).Copied() })
+}
 
 // Copied says "Copied"
 // in the language of msgs.
@@ -2708,7 +3240,9 @@ func (msgs Messages) Copied() string {
 
 // WhereFrom says "Where it comes from"
 // in the language the app shows.
-func WhereFrom() string { return In(i18n.Locale()).WhereFrom() }
+func WhereFrom() string {
+	return i18n.Say(func(l string) string { return In(l).WhereFrom() })
+}
 
 // WhereFrom says "Where it comes from"
 // in the language of msgs.
@@ -2718,7 +3252,9 @@ func (msgs Messages) WhereFrom() string {
 
 // BasedOn says "Based on Mac.apk"
 // in the language the app shows.
-func BasedOn() string { return In(i18n.Locale()).BasedOn() }
+func BasedOn() string {
+	return i18n.Say(func(l string) string { return In(l).BasedOn() })
+}
 
 // BasedOn says "Based on Mac.apk"
 // in the language of msgs.
@@ -2728,7 +3264,9 @@ func (msgs Messages) BasedOn() string {
 
 // BasedOnHint says "Uses Mac.apk's conversion of app code, its Android framework and its reading of APKs. Windows-ARM64.apk isn't affilia…"
 // in the language the app shows.
-func BasedOnHint() string { return In(i18n.Locale()).BasedOnHint() }
+func BasedOnHint() string {
+	return i18n.Say(func(l string) string { return In(l).BasedOnHint() })
+}
 
 // BasedOnHint says "Uses Mac.apk's conversion of app code, its Android framework and its reading of APKs. Windows-ARM64.apk isn't affilia…"
 // in the language of msgs.
@@ -2738,7 +3276,9 @@ func (msgs Messages) BasedOnHint() string {
 
 // SourceCode says "Source code"
 // in the language the app shows.
-func SourceCode() string { return In(i18n.Locale()).SourceCode() }
+func SourceCode() string {
+	return i18n.Say(func(l string) string { return In(l).SourceCode() })
+}
 
 // SourceCode says "Source code"
 // in the language of msgs.
@@ -2748,7 +3288,9 @@ func (msgs Messages) SourceCode() string {
 
 // SourceCodeHint says "Open to everyone who uses it, as its license requires."
 // in the language the app shows.
-func SourceCodeHint() string { return In(i18n.Locale()).SourceCodeHint() }
+func SourceCodeHint() string {
+	return i18n.Say(func(l string) string { return In(l).SourceCodeHint() })
+}
 
 // SourceCodeHint says "Open to everyone who uses it, as its license requires."
 // in the language of msgs.
@@ -2758,7 +3300,9 @@ func (msgs Messages) SourceCodeHint() string {
 
 // Licenses says "Licenses"
 // in the language the app shows.
-func Licenses() string { return In(i18n.Locale()).Licenses() }
+func Licenses() string {
+	return i18n.Say(func(l string) string { return In(l).Licenses() })
+}
 
 // Licenses says "Licenses"
 // in the language of msgs.
@@ -2768,7 +3312,9 @@ func (msgs Messages) Licenses() string {
 
 // LicenseHint says "AGPL-3.0, the license of Windows-ARM64.apk and of Mac.apk."
 // in the language the app shows.
-func LicenseHint() string { return In(i18n.Locale()).LicenseHint() }
+func LicenseHint() string {
+	return i18n.Say(func(l string) string { return In(l).LicenseHint() })
+}
 
 // LicenseHint says "AGPL-3.0, the license of Windows-ARM64.apk and of Mac.apk."
 // in the language of msgs.
@@ -2778,7 +3324,9 @@ func (msgs Messages) LicenseHint() string {
 
 // View says "View"
 // in the language the app shows.
-func View() string { return In(i18n.Locale()).View() }
+func View() string {
+	return i18n.Say(func(l string) string { return In(l).View() })
+}
 
 // View says "View"
 // in the language of msgs.
@@ -2788,7 +3336,9 @@ func (msgs Messages) View() string {
 
 // Notices says "Third-party notices"
 // in the language the app shows.
-func Notices() string { return In(i18n.Locale()).Notices() }
+func Notices() string {
+	return i18n.Say(func(l string) string { return In(l).Notices() })
+}
 
 // Notices says "Third-party notices"
 // in the language of msgs.
@@ -2798,7 +3348,9 @@ func (msgs Messages) Notices() string {
 
 // NoticesHint says "OpenJDK, ANGLE, the Vulkan loader and the other parts it includes."
 // in the language the app shows.
-func NoticesHint() string { return In(i18n.Locale()).NoticesHint() }
+func NoticesHint() string {
+	return i18n.Say(func(l string) string { return In(l).NoticesHint() })
+}
 
 // NoticesHint says "OpenJDK, ANGLE, the Vulkan loader and the other parts it includes."
 // in the language of msgs.
@@ -2808,7 +3360,9 @@ func (msgs Messages) NoticesHint() string {
 
 // Updates says "Updates"
 // in the language the app shows.
-func Updates() string { return In(i18n.Locale()).Updates() }
+func Updates() string {
+	return i18n.Say(func(l string) string { return In(l).Updates() })
+}
 
 // Updates says "Updates"
 // in the language of msgs.
@@ -2818,7 +3372,9 @@ func (msgs Messages) Updates() string {
 
 // NoAutoUpdates says "No automatic updates"
 // in the language the app shows.
-func NoAutoUpdates() string { return In(i18n.Locale()).NoAutoUpdates() }
+func NoAutoUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).NoAutoUpdates() })
+}
 
 // NoAutoUpdates says "No automatic updates"
 // in the language of msgs.
@@ -2828,7 +3384,9 @@ func (msgs Messages) NoAutoUpdates() string {
 
 // NoAutoUpdatesHint says "Windows-ARM64.apk doesn't check for or install updates, and never makes itself the app that opens .apk files. New ver…"
 // in the language the app shows.
-func NoAutoUpdatesHint() string { return In(i18n.Locale()).NoAutoUpdatesHint() }
+func NoAutoUpdatesHint() string {
+	return i18n.Say(func(l string) string { return In(l).NoAutoUpdatesHint() })
+}
 
 // NoAutoUpdatesHint says "Windows-ARM64.apk doesn't check for or install updates, and never makes itself the app that opens .apk files. New ver…"
 // in the language of msgs.
@@ -2838,7 +3396,9 @@ func (msgs Messages) NoAutoUpdatesHint() string {
 
 // Releases says "Releases"
 // in the language the app shows.
-func Releases() string { return In(i18n.Locale()).Releases() }
+func Releases() string {
+	return i18n.Say(func(l string) string { return In(l).Releases() })
+}
 
 // Releases says "Releases"
 // in the language of msgs.
@@ -2848,7 +3408,9 @@ func (msgs Messages) Releases() string {
 
 // ToastFailed says "That didn't work."
 // in the language the app shows.
-func ToastFailed() string { return In(i18n.Locale()).ToastFailed() }
+func ToastFailed() string {
+	return i18n.Say(func(l string) string { return In(l).ToastFailed() })
+}
 
 // ToastFailed says "That didn't work."
 // in the language of msgs.
@@ -2858,7 +3420,9 @@ func (msgs Messages) ToastFailed() string {
 
 // ToastNoRuntime says "The runtime didn't answer."
 // in the language the app shows.
-func ToastNoRuntime() string { return In(i18n.Locale()).ToastNoRuntime() }
+func ToastNoRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).ToastNoRuntime() })
+}
 
 // ToastNoRuntime says "The runtime didn't answer."
 // in the language of msgs.
@@ -2868,7 +3432,9 @@ func (msgs Messages) ToastNoRuntime() string {
 
 // ThisPC says "This PC"
 // in the language the app shows.
-func ThisPC() string { return In(i18n.Locale()).ThisPC() }
+func ThisPC() string {
+	return i18n.Say(func(l string) string { return In(l).ThisPC() })
+}
 
 // ThisPC says "This PC"
 // in the language of msgs.
@@ -2878,7 +3444,9 @@ func (msgs Messages) ThisPC() string {
 
 // AppLogs says "App logs"
 // in the language the app shows.
-func AppLogs() string { return In(i18n.Locale()).AppLogs() }
+func AppLogs() string {
+	return i18n.Say(func(l string) string { return In(l).AppLogs() })
+}
 
 // AppLogs says "App logs"
 // in the language of msgs.
@@ -2888,7 +3456,9 @@ func (msgs Messages) AppLogs() string {
 
 // CheckAgain says "Check again"
 // in the language the app shows.
-func CheckAgain() string { return In(i18n.Locale()).CheckAgain() }
+func CheckAgain() string {
+	return i18n.Say(func(l string) string { return In(l).CheckAgain() })
+}
 
 // CheckAgain says "Check again"
 // in the language of msgs.
@@ -2898,7 +3468,9 @@ func (msgs Messages) CheckAgain() string {
 
 // CopyReport says "Copy report"
 // in the language the app shows.
-func CopyReport() string { return In(i18n.Locale()).CopyReport() }
+func CopyReport() string {
+	return i18n.Say(func(l string) string { return In(l).CopyReport() })
+}
 
 // CopyReport says "Copy report"
 // in the language of msgs.
@@ -2908,7 +3480,9 @@ func (msgs Messages) CopyReport() string {
 
 // SaveJSON says "Save as JSON…"
 // in the language the app shows.
-func SaveJSON() string { return In(i18n.Locale()).SaveJSON() }
+func SaveJSON() string {
+	return i18n.Say(func(l string) string { return In(l).SaveJSON() })
+}
 
 // SaveJSON says "Save as JSON…"
 // in the language of msgs.
@@ -2918,7 +3492,9 @@ func (msgs Messages) SaveJSON() string {
 
 // CopyLog says "Copy log"
 // in the language the app shows.
-func CopyLog() string { return In(i18n.Locale()).CopyLog() }
+func CopyLog() string {
+	return i18n.Say(func(l string) string { return In(l).CopyLog() })
+}
 
 // CopyLog says "Copy log"
 // in the language of msgs.
@@ -2928,7 +3504,9 @@ func (msgs Messages) CopyLog() string {
 
 // DemoBanner says "Sample data: the runtime isn't connected yet, so nothing here was checked on this PC."
 // in the language the app shows.
-func DemoBanner() string { return In(i18n.Locale()).DemoBanner() }
+func DemoBanner() string {
+	return i18n.Say(func(l string) string { return In(l).DemoBanner() })
+}
 
 // DemoBanner says "Sample data: the runtime isn't connected yet, so nothing here was checked on this PC."
 // in the language of msgs.
@@ -2938,7 +3516,9 @@ func (msgs Messages) DemoBanner() string {
 
 // HeadReady says "Apps written in Java or Kotlin can run on this PC"
 // in the language the app shows.
-func HeadReady() string { return In(i18n.Locale()).HeadReady() }
+func HeadReady() string {
+	return i18n.Say(func(l string) string { return In(l).HeadReady() })
+}
 
 // HeadReady says "Apps written in Java or Kotlin can run on this PC"
 // in the language of msgs.
@@ -2948,7 +3528,9 @@ func (msgs Messages) HeadReady() string {
 
 // HeadNotReady says "Apps can't run on this PC yet"
 // in the language the app shows.
-func HeadNotReady() string { return In(i18n.Locale()).HeadNotReady() }
+func HeadNotReady() string {
+	return i18n.Say(func(l string) string { return In(l).HeadNotReady() })
+}
 
 // HeadNotReady says "Apps can't run on this PC yet"
 // in the language of msgs.
@@ -2958,7 +3540,9 @@ func (msgs Messages) HeadNotReady() string {
 
 // CheckedAt says "Checked today at {time}."
 // in the language the app shows.
-func CheckedAt(time_ string) string { return In(i18n.Locale()).CheckedAt(time_) }
+func CheckedAt(time_ string) string {
+	return i18n.Say(func(l string) string { return In(l).CheckedAt(time_) })
+}
 
 // CheckedAt says "Checked today at {time}."
 // in the language of msgs.
@@ -2968,7 +3552,9 @@ func (msgs Messages) CheckedAt(time_ string) string {
 
 // NativeARM64 says "Native ARM64"
 // in the language the app shows.
-func NativeARM64() string { return In(i18n.Locale()).NativeARM64() }
+func NativeARM64() string {
+	return i18n.Say(func(l string) string { return In(l).NativeARM64() })
+}
 
 // NativeARM64 says "Native ARM64"
 // in the language of msgs.
@@ -2978,7 +3564,9 @@ func (msgs Messages) NativeARM64() string {
 
 // OSBuild says "OS build"
 // in the language the app shows.
-func OSBuild() string { return In(i18n.Locale()).OSBuild() }
+func OSBuild() string {
+	return i18n.Say(func(l string) string { return In(l).OSBuild() })
+}
 
 // OSBuild says "OS build"
 // in the language of msgs.
@@ -2988,7 +3576,9 @@ func (msgs Messages) OSBuild() string {
 
 // ThisProcess says "This process"
 // in the language the app shows.
-func ThisProcess() string { return In(i18n.Locale()).ThisProcess() }
+func ThisProcess() string {
+	return i18n.Say(func(l string) string { return In(l).ThisProcess() })
+}
 
 // ThisProcess says "This process"
 // in the language of msgs.
@@ -2998,7 +3588,9 @@ func (msgs Messages) ThisProcess() string {
 
 // JavaMissingChip says "Not found"
 // in the language the app shows.
-func JavaMissingChip() string { return In(i18n.Locale()).JavaMissingChip() }
+func JavaMissingChip() string {
+	return i18n.Say(func(l string) string { return In(l).JavaMissingChip() })
+}
 
 // JavaMissingChip says "Not found"
 // in the language of msgs.
@@ -3008,7 +3600,9 @@ func (msgs Messages) JavaMissingChip() string {
 
 // Found says "Found"
 // in the language the app shows.
-func Found() string { return In(i18n.Locale()).Found() }
+func Found() string {
+	return i18n.Say(func(l string) string { return In(l).Found() })
+}
 
 // Found says "Found"
 // in the language of msgs.
@@ -3018,7 +3612,9 @@ func (msgs Messages) Found() string {
 
 // Vendor says "Vendor"
 // in the language the app shows.
-func Vendor() string { return In(i18n.Locale()).Vendor() }
+func Vendor() string {
+	return i18n.Say(func(l string) string { return In(l).Vendor() })
+}
 
 // Vendor says "Vendor"
 // in the language of msgs.
@@ -3028,7 +3624,9 @@ func (msgs Messages) Vendor() string {
 
 // Version says "Version"
 // in the language the app shows.
-func Version() string { return In(i18n.Locale()).Version() }
+func Version() string {
+	return i18n.Say(func(l string) string { return In(l).Version() })
+}
 
 // Version says "Version"
 // in the language of msgs.
@@ -3038,7 +3636,9 @@ func (msgs Messages) Version() string {
 
 // Architecture says "Architecture"
 // in the language the app shows.
-func Architecture() string { return In(i18n.Locale()).Architecture() }
+func Architecture() string {
+	return i18n.Say(func(l string) string { return In(l).Architecture() })
+}
 
 // Architecture says "Architecture"
 // in the language of msgs.
@@ -3048,7 +3648,9 @@ func (msgs Messages) Architecture() string {
 
 // Location says "Location"
 // in the language the app shows.
-func Location() string { return In(i18n.Locale()).Location() }
+func Location() string {
+	return i18n.Say(func(l string) string { return In(l).Location() })
+}
 
 // Location says "Location"
 // in the language of msgs.
@@ -3058,7 +3660,9 @@ func (msgs Messages) Location() string {
 
 // Device says "Device"
 // in the language the app shows.
-func Device() string { return In(i18n.Locale()).Device() }
+func Device() string {
+	return i18n.Say(func(l string) string { return In(l).Device() })
+}
 
 // Device says "Device"
 // in the language of msgs.
@@ -3068,7 +3672,9 @@ func (msgs Messages) Device() string {
 
 // Driver says "Driver"
 // in the language the app shows.
-func Driver() string { return In(i18n.Locale()).Driver() }
+func Driver() string {
+	return i18n.Say(func(l string) string { return In(l).Driver() })
+}
 
 // Driver says "Driver"
 // in the language of msgs.
@@ -3078,7 +3684,9 @@ func (msgs Messages) Driver() string {
 
 // VulkanForApps says "Vulkan for apps"
 // in the language the app shows.
-func VulkanForApps() string { return In(i18n.Locale()).VulkanForApps() }
+func VulkanForApps() string {
+	return i18n.Say(func(l string) string { return In(l).VulkanForApps() })
+}
 
 // VulkanForApps says "Vulkan for apps"
 // in the language of msgs.
@@ -3088,7 +3696,9 @@ func (msgs Messages) VulkanForApps() string {
 
 // CantRunYetTitle says "What this PC can't run yet"
 // in the language the app shows.
-func CantRunYetTitle() string { return In(i18n.Locale()).CantRunYetTitle() }
+func CantRunYetTitle() string {
+	return i18n.Say(func(l string) string { return In(l).CantRunYetTitle() })
+}
 
 // CantRunYetTitle says "What this PC can't run yet"
 // in the language of msgs.
@@ -3098,7 +3708,9 @@ func (msgs Messages) CantRunYetTitle() string {
 
 // Cant32 says "Native code for 32-bit ARM, x86 or x86-64"
 // in the language the app shows.
-func Cant32() string { return In(i18n.Locale()).Cant32() }
+func Cant32() string {
+	return i18n.Say(func(l string) string { return In(l).Cant32() })
+}
 
 // Cant32 says "Native code for 32-bit ARM, x86 or x86-64"
 // in the language of msgs.
@@ -3108,7 +3720,9 @@ func (msgs Messages) Cant32() string {
 
 // CantVulkan says "Vulkan calls from apps"
 // in the language the app shows.
-func CantVulkan() string { return In(i18n.Locale()).CantVulkan() }
+func CantVulkan() string {
+	return i18n.Say(func(l string) string { return In(l).CantVulkan() })
+}
 
 // CantVulkan says "Vulkan calls from apps"
 // in the language of msgs.
@@ -3118,7 +3732,9 @@ func (msgs Messages) CantVulkan() string {
 
 // CantDevices says "Camera, microphone, location, sensors and WebView"
 // in the language the app shows.
-func CantDevices() string { return In(i18n.Locale()).CantDevices() }
+func CantDevices() string {
+	return i18n.Say(func(l string) string { return In(l).CantDevices() })
+}
 
 // CantDevices says "Camera, microphone, location, sensors and WebView"
 // in the language of msgs.
@@ -3128,7 +3744,9 @@ func (msgs Messages) CantDevices() string {
 
 // CantPlay says "Google Play services"
 // in the language the app shows.
-func CantPlay() string { return In(i18n.Locale()).CantPlay() }
+func CantPlay() string {
+	return i18n.Say(func(l string) string { return In(l).CantPlay() })
+}
 
 // CantPlay says "Google Play services"
 // in the language of msgs.
@@ -3138,7 +3756,9 @@ func (msgs Messages) CantPlay() string {
 
 // CantOutside says "Native code outside profiles N0 – N2"
 // in the language the app shows.
-func CantOutside() string { return In(i18n.Locale()).CantOutside() }
+func CantOutside() string {
+	return i18n.Say(func(l string) string { return In(l).CantOutside() })
+}
 
 // CantOutside says "Native code outside profiles N0 – N2"
 // in the language of msgs.
@@ -3148,7 +3768,9 @@ func (msgs Messages) CantOutside() string {
 
 // CantSandbox says "Each app has its own process for crash handling; that isn't a security sandbox"
 // in the language the app shows.
-func CantSandbox() string { return In(i18n.Locale()).CantSandbox() }
+func CantSandbox() string {
+	return i18n.Say(func(l string) string { return In(l).CantSandbox() })
+}
 
 // CantSandbox says "Each app has its own process for crash handling; that isn't a security sandbox"
 // in the language of msgs.
@@ -3158,7 +3780,9 @@ func (msgs Messages) CantSandbox() string {
 
 // NoLogs says "No app has run since Windows-ARM64.apk started. Apps' logs show here once they open."
 // in the language the app shows.
-func NoLogs() string { return In(i18n.Locale()).NoLogs() }
+func NoLogs() string {
+	return i18n.Say(func(l string) string { return In(l).NoLogs() })
+}
 
 // NoLogs says "No app has run since Windows-ARM64.apk started. Apps' logs show here once they open."
 // in the language of msgs.
@@ -3168,7 +3792,9 @@ func (msgs Messages) NoLogs() string {
 
 // StoppedWhileStarting says "Stopped while starting"
 // in the language the app shows.
-func StoppedWhileStarting() string { return In(i18n.Locale()).StoppedWhileStarting() }
+func StoppedWhileStarting() string {
+	return i18n.Say(func(l string) string { return In(l).StoppedWhileStarting() })
+}
 
 // StoppedWhileStarting says "Stopped while starting"
 // in the language of msgs.
@@ -3178,7 +3804,9 @@ func (msgs Messages) StoppedWhileStarting() string {
 
 // LogsPrivate says "Logs stay on this PC. They leave out your apps' data, passwords and tokens, and the full environment."
 // in the language the app shows.
-func LogsPrivate() string { return In(i18n.Locale()).LogsPrivate() }
+func LogsPrivate() string {
+	return i18n.Say(func(l string) string { return In(l).LogsPrivate() })
+}
 
 // LogsPrivate says "Logs stay on this PC. They leave out your apps' data, passwords and tokens, and the full environment."
 // in the language of msgs.
@@ -3188,7 +3816,9 @@ func (msgs Messages) LogsPrivate() string {
 
 // DropHere says "Put it here"
 // in the language the app shows.
-func DropHere() string { return In(i18n.Locale()).DropHere() }
+func DropHere() string {
+	return i18n.Say(func(l string) string { return In(l).DropHere() })
+}
 
 // DropHere says "Put it here"
 // in the language of msgs.
@@ -3198,7 +3828,9 @@ func (msgs Messages) DropHere() string {
 
 // DropSwap says "Swap places"
 // in the language the app shows.
-func DropSwap() string { return In(i18n.Locale()).DropSwap() }
+func DropSwap() string {
+	return i18n.Say(func(l string) string { return In(l).DropSwap() })
+}
 
 // DropSwap says "Swap places"
 // in the language of msgs.
@@ -3208,7 +3840,9 @@ func (msgs Messages) DropSwap() string {
 
 // DropLeft says "On the left"
 // in the language the app shows.
-func DropLeft() string { return In(i18n.Locale()).DropLeft() }
+func DropLeft() string {
+	return i18n.Say(func(l string) string { return In(l).DropLeft() })
+}
 
 // DropLeft says "On the left"
 // in the language of msgs.
@@ -3218,7 +3852,9 @@ func (msgs Messages) DropLeft() string {
 
 // DropRight says "On the right"
 // in the language the app shows.
-func DropRight() string { return In(i18n.Locale()).DropRight() }
+func DropRight() string {
+	return i18n.Say(func(l string) string { return In(l).DropRight() })
+}
 
 // DropRight says "On the right"
 // in the language of msgs.
@@ -3228,7 +3864,9 @@ func (msgs Messages) DropRight() string {
 
 // DropAbove says "Above"
 // in the language the app shows.
-func DropAbove() string { return In(i18n.Locale()).DropAbove() }
+func DropAbove() string {
+	return i18n.Say(func(l string) string { return In(l).DropAbove() })
+}
 
 // DropAbove says "Above"
 // in the language of msgs.
@@ -3238,7 +3876,9 @@ func (msgs Messages) DropAbove() string {
 
 // DropBelow says "Below"
 // in the language the app shows.
-func DropBelow() string { return In(i18n.Locale()).DropBelow() }
+func DropBelow() string {
+	return i18n.Say(func(l string) string { return In(l).DropBelow() })
+}
 
 // DropBelow says "Below"
 // in the language of msgs.
@@ -3248,7 +3888,9 @@ func (msgs Messages) DropBelow() string {
 
 // DragHint says "Drag onto another pane to split, onto the sidebar to give it a place of its own, or out of the window to open it in a…"
 // in the language the app shows.
-func DragHint() string { return In(i18n.Locale()).DragHint() }
+func DragHint() string {
+	return i18n.Say(func(l string) string { return In(l).DragHint() })
+}
 
 // DragHint says "Drag onto another pane to split, onto the sidebar to give it a place of its own, or out of the window to open it in a…"
 // in the language of msgs.
@@ -3258,7 +3900,9 @@ func (msgs Messages) DragHint() string {
 
 // ErrorsOnly says "Errors and warnings only"
 // in the language the app shows.
-func ErrorsOnly() string { return In(i18n.Locale()).ErrorsOnly() }
+func ErrorsOnly() string {
+	return i18n.Say(func(l string) string { return In(l).ErrorsOnly() })
+}
 
 // ErrorsOnly says "Errors and warnings only"
 // in the language of msgs.
@@ -3268,7 +3912,9 @@ func (msgs Messages) ErrorsOnly() string {
 
 // NoLines says "No errors or warnings."
 // in the language the app shows.
-func NoLines() string { return In(i18n.Locale()).NoLines() }
+func NoLines() string {
+	return i18n.Say(func(l string) string { return In(l).NoLines() })
+}
 
 // NoLines says "No errors or warnings."
 // in the language of msgs.
@@ -3278,7 +3924,9 @@ func (msgs Messages) NoLines() string {
 
 // SaveLog says "Save for a bug report…"
 // in the language the app shows.
-func SaveLog() string { return In(i18n.Locale()).SaveLog() }
+func SaveLog() string {
+	return i18n.Say(func(l string) string { return In(l).SaveLog() })
+}
 
 // SaveLog says "Save for a bug report…"
 // in the language of msgs.
@@ -3288,7 +3936,9 @@ func (msgs Messages) SaveLog() string {
 
 // StoppedByYou says "stopped by you"
 // in the language the app shows.
-func StoppedByYou() string { return In(i18n.Locale()).StoppedByYou() }
+func StoppedByYou() string {
+	return i18n.Say(func(l string) string { return In(l).StoppedByYou() })
+}
 
 // StoppedByYou says "stopped by you"
 // in the language of msgs.
@@ -3298,7 +3948,9 @@ func (msgs Messages) StoppedByYou() string {
 
 // FileMissing says "File not found"
 // in the language the app shows.
-func FileMissing() string { return In(i18n.Locale()).FileMissing() }
+func FileMissing() string {
+	return i18n.Say(func(l string) string { return In(l).FileMissing() })
+}
 
 // FileMissing says "File not found"
 // in the language of msgs.
@@ -3308,7 +3960,9 @@ func (msgs Messages) FileMissing() string {
 
 // Locate says "Locate…"
 // in the language the app shows.
-func Locate() string { return In(i18n.Locale()).Locate() }
+func Locate() string {
+	return i18n.Say(func(l string) string { return In(l).Locate() })
+}
 
 // Locate says "Locate…"
 // in the language of msgs.
@@ -3318,7 +3972,9 @@ func (msgs Messages) Locate() string {
 
 // LocateTitle says "Where is {app}'s APK?"
 // in the language the app shows.
-func LocateTitle(app string) string { return In(i18n.Locale()).LocateTitle(app) }
+func LocateTitle(app string) string {
+	return i18n.Say(func(l string) string { return In(l).LocateTitle(app) })
+}
 
 // LocateTitle says "Where is {app}'s APK?"
 // in the language of msgs.
@@ -3328,7 +3984,9 @@ func (msgs Messages) LocateTitle(app string) string {
 
 // DiagSub says "This PC and app logs"
 // in the language the app shows.
-func DiagSub() string { return In(i18n.Locale()).DiagSub() }
+func DiagSub() string {
+	return i18n.Say(func(l string) string { return In(l).DiagSub() })
+}
 
 // DiagSub says "This PC and app logs"
 // in the language of msgs.
@@ -3338,7 +3996,9 @@ func (msgs Messages) DiagSub() string {
 
 // AsksFor says "Asks for"
 // in the language the app shows.
-func AsksFor() string { return In(i18n.Locale()).AsksFor() }
+func AsksFor() string {
+	return i18n.Say(func(l string) string { return In(l).AsksFor() })
+}
 
 // AsksFor says "Asks for"
 // in the language of msgs.
@@ -3348,7 +4008,9 @@ func (msgs Messages) AsksFor() string {
 
 // AsksForHint says "{perms}. Windows-ARM64.apk doesn't ask you about these; the app gets what your account can do."
 // in the language the app shows.
-func AsksForHint(perms string) string { return In(i18n.Locale()).AsksForHint(perms) }
+func AsksForHint(perms string) string {
+	return i18n.Say(func(l string) string { return In(l).AsksForHint(perms) })
+}
 
 // AsksForHint says "{perms}. Windows-ARM64.apk doesn't ask you about these; the app gets what your account can do."
 // in the language of msgs.
@@ -3358,7 +4020,9 @@ func (msgs Messages) AsksForHint(perms string) string {
 
 // PermInternet says "Internet access"
 // in the language the app shows.
-func PermInternet() string { return In(i18n.Locale()).PermInternet() }
+func PermInternet() string {
+	return i18n.Say(func(l string) string { return In(l).PermInternet() })
+}
 
 // PermInternet says "Internet access"
 // in the language of msgs.
@@ -3368,7 +4032,9 @@ func (msgs Messages) PermInternet() string {
 
 // PermNetwork says "network state"
 // in the language the app shows.
-func PermNetwork() string { return In(i18n.Locale()).PermNetwork() }
+func PermNetwork() string {
+	return i18n.Say(func(l string) string { return In(l).PermNetwork() })
+}
 
 // PermNetwork says "network state"
 // in the language of msgs.
@@ -3378,7 +4044,9 @@ func (msgs Messages) PermNetwork() string {
 
 // PermVibrate says "vibration"
 // in the language the app shows.
-func PermVibrate() string { return In(i18n.Locale()).PermVibrate() }
+func PermVibrate() string {
+	return i18n.Say(func(l string) string { return In(l).PermVibrate() })
+}
 
 // PermVibrate says "vibration"
 // in the language of msgs.
@@ -3388,7 +4056,9 @@ func (msgs Messages) PermVibrate() string {
 
 // PermStorage says "storage"
 // in the language the app shows.
-func PermStorage() string { return In(i18n.Locale()).PermStorage() }
+func PermStorage() string {
+	return i18n.Say(func(l string) string { return In(l).PermStorage() })
+}
 
 // PermStorage says "storage"
 // in the language of msgs.
@@ -3398,7 +4068,9 @@ func (msgs Messages) PermStorage() string {
 
 // PermAudio says "microphone"
 // in the language the app shows.
-func PermAudio() string { return In(i18n.Locale()).PermAudio() }
+func PermAudio() string {
+	return i18n.Say(func(l string) string { return In(l).PermAudio() })
+}
 
 // PermAudio says "microphone"
 // in the language of msgs.
@@ -3408,7 +4080,9 @@ func (msgs Messages) PermAudio() string {
 
 // PermCamera says "camera"
 // in the language the app shows.
-func PermCamera() string { return In(i18n.Locale()).PermCamera() }
+func PermCamera() string {
+	return i18n.Say(func(l string) string { return In(l).PermCamera() })
+}
 
 // PermCamera says "camera"
 // in the language of msgs.
@@ -3418,7 +4092,9 @@ func (msgs Messages) PermCamera() string {
 
 // PermLocation says "location"
 // in the language the app shows.
-func PermLocation() string { return In(i18n.Locale()).PermLocation() }
+func PermLocation() string {
+	return i18n.Say(func(l string) string { return In(l).PermLocation() })
+}
 
 // PermLocation says "location"
 // in the language of msgs.
@@ -3428,7 +4104,9 @@ func (msgs Messages) PermLocation() string {
 
 // PermNotifications says "notifications"
 // in the language the app shows.
-func PermNotifications() string { return In(i18n.Locale()).PermNotifications() }
+func PermNotifications() string {
+	return i18n.Say(func(l string) string { return In(l).PermNotifications() })
+}
 
 // PermNotifications says "notifications"
 // in the language of msgs.
@@ -3438,7 +4116,9 @@ func (msgs Messages) PermNotifications() string {
 
 // PermBluetooth says "Bluetooth"
 // in the language the app shows.
-func PermBluetooth() string { return In(i18n.Locale()).PermBluetooth() }
+func PermBluetooth() string {
+	return i18n.Say(func(l string) string { return In(l).PermBluetooth() })
+}
 
 // PermBluetooth says "Bluetooth"
 // in the language of msgs.
@@ -3448,7 +4128,9 @@ func (msgs Messages) PermBluetooth() string {
 
 // PermOther says "{count, plural, one {# other permission} other {# other permissions}}"
 // in the language the app shows.
-func PermOther(count int) string { return In(i18n.Locale()).PermOther(count) }
+func PermOther(count int) string {
+	return i18n.Say(func(l string) string { return In(l).PermOther(count) })
+}
 
 // PermOther says "{count, plural, one {# other permission} other {# other permissions}}"
 // in the language of msgs.
@@ -3458,7 +4140,9 @@ func (msgs Messages) PermOther(count int) string {
 
 // OpenLogFolder says "Open log folder"
 // in the language the app shows.
-func OpenLogFolder() string { return In(i18n.Locale()).OpenLogFolder() }
+func OpenLogFolder() string {
+	return i18n.Say(func(l string) string { return In(l).OpenLogFolder() })
+}
 
 // OpenLogFolder says "Open log folder"
 // in the language of msgs.
@@ -3468,7 +4152,9 @@ func (msgs Messages) OpenLogFolder() string {
 
 // AppLabel says "App"
 // in the language the app shows.
-func AppLabel() string { return In(i18n.Locale()).AppLabel() }
+func AppLabel() string {
+	return i18n.Say(func(l string) string { return In(l).AppLabel() })
+}
 
 // AppLabel says "App"
 // in the language of msgs.
@@ -3478,7 +4164,9 @@ func (msgs Messages) AppLabel() string {
 
 // RunLabel says "Run"
 // in the language the app shows.
-func RunLabel() string { return In(i18n.Locale()).RunLabel() }
+func RunLabel() string {
+	return i18n.Say(func(l string) string { return In(l).RunLabel() })
+}
 
 // RunLabel says "Run"
 // in the language of msgs.
@@ -3488,7 +4176,9 @@ func (msgs Messages) RunLabel() string {
 
 // ColTime says "Time"
 // in the language the app shows.
-func ColTime() string { return In(i18n.Locale()).ColTime() }
+func ColTime() string {
+	return i18n.Say(func(l string) string { return In(l).ColTime() })
+}
 
 // ColTime says "Time"
 // in the language of msgs.
@@ -3498,7 +4188,9 @@ func (msgs Messages) ColTime() string {
 
 // ColPID says "pid/tid"
 // in the language the app shows.
-func ColPID() string { return In(i18n.Locale()).ColPID() }
+func ColPID() string {
+	return i18n.Say(func(l string) string { return In(l).ColPID() })
+}
 
 // ColPID says "pid/tid"
 // in the language of msgs.
@@ -3508,7 +4200,9 @@ func (msgs Messages) ColPID() string {
 
 // ColLevel says "Level"
 // in the language the app shows.
-func ColLevel() string { return In(i18n.Locale()).ColLevel() }
+func ColLevel() string {
+	return i18n.Say(func(l string) string { return In(l).ColLevel() })
+}
 
 // ColLevel says "Level"
 // in the language of msgs.
@@ -3518,7 +4212,9 @@ func (msgs Messages) ColLevel() string {
 
 // ColStage says "Stage"
 // in the language the app shows.
-func ColStage() string { return In(i18n.Locale()).ColStage() }
+func ColStage() string {
+	return i18n.Say(func(l string) string { return In(l).ColStage() })
+}
 
 // ColStage says "Stage"
 // in the language of msgs.
@@ -3528,7 +4224,9 @@ func (msgs Messages) ColStage() string {
 
 // ColMessage says "Message"
 // in the language the app shows.
-func ColMessage() string { return In(i18n.Locale()).ColMessage() }
+func ColMessage() string {
+	return i18n.Say(func(l string) string { return In(l).ColMessage() })
+}
 
 // ColMessage says "Message"
 // in the language of msgs.
@@ -3538,7 +4236,9 @@ func (msgs Messages) ColMessage() string {
 
 // FailStage says "Stage"
 // in the language the app shows.
-func FailStage() string { return In(i18n.Locale()).FailStage() }
+func FailStage() string {
+	return i18n.Say(func(l string) string { return In(l).FailStage() })
+}
 
 // FailStage says "Stage"
 // in the language of msgs.
@@ -3548,7 +4248,9 @@ func (msgs Messages) FailStage() string {
 
 // FailModule says "Module"
 // in the language the app shows.
-func FailModule() string { return In(i18n.Locale()).FailModule() }
+func FailModule() string {
+	return i18n.Say(func(l string) string { return In(l).FailModule() })
+}
 
 // FailModule says "Module"
 // in the language of msgs.
@@ -3558,7 +4260,9 @@ func (msgs Messages) FailModule() string {
 
 // FailSymbol says "Symbol"
 // in the language the app shows.
-func FailSymbol() string { return In(i18n.Locale()).FailSymbol() }
+func FailSymbol() string {
+	return i18n.Say(func(l string) string { return In(l).FailSymbol() })
+}
 
 // FailSymbol says "Symbol"
 // in the language of msgs.
@@ -3568,7 +4272,9 @@ func (msgs Messages) FailSymbol() string {
 
 // FailNeededAt says "Needed at"
 // in the language the app shows.
-func FailNeededAt() string { return In(i18n.Locale()).FailNeededAt() }
+func FailNeededAt() string {
+	return i18n.Say(func(l string) string { return In(l).FailNeededAt() })
+}
 
 // FailNeededAt says "Needed at"
 // in the language of msgs.
@@ -3578,7 +4284,9 @@ func (msgs Messages) FailNeededAt() string {
 
 // FailProfile says "Native profile"
 // in the language the app shows.
-func FailProfile() string { return In(i18n.Locale()).FailProfile() }
+func FailProfile() string {
+	return i18n.Say(func(l string) string { return In(l).FailProfile() })
+}
 
 // FailProfile says "Native profile"
 // in the language of msgs.
@@ -3588,7 +4296,9 @@ func (msgs Messages) FailProfile() string {
 
 // FailGraphics says "Graphics"
 // in the language the app shows.
-func FailGraphics() string { return In(i18n.Locale()).FailGraphics() }
+func FailGraphics() string {
+	return i18n.Say(func(l string) string { return In(l).FailGraphics() })
+}
 
 // FailGraphics says "Graphics"
 // in the language of msgs.
@@ -3598,7 +4308,9 @@ func (msgs Messages) FailGraphics() string {
 
 // FailProcess says "Process"
 // in the language the app shows.
-func FailProcess() string { return In(i18n.Locale()).FailProcess() }
+func FailProcess() string {
+	return i18n.Say(func(l string) string { return In(l).FailProcess() })
+}
 
 // FailProcess says "Process"
 // in the language of msgs.
@@ -3608,7 +4320,9 @@ func (msgs Messages) FailProcess() string {
 
 // FailAPK says "APK"
 // in the language the app shows.
-func FailAPK() string { return In(i18n.Locale()).FailAPK() }
+func FailAPK() string {
+	return i18n.Say(func(l string) string { return In(l).FailAPK() })
+}
 
 // FailAPK says "APK"
 // in the language of msgs.
@@ -3618,7 +4332,9 @@ func (msgs Messages) FailAPK() string {
 
 // StoppedLoadingNative says "Stopped while loading native code"
 // in the language the app shows.
-func StoppedLoadingNative() string { return In(i18n.Locale()).StoppedLoadingNative() }
+func StoppedLoadingNative() string {
+	return i18n.Say(func(l string) string { return In(l).StoppedLoadingNative() })
+}
 
 // StoppedLoadingNative says "Stopped while loading native code"
 // in the language of msgs.
@@ -3628,7 +4344,9 @@ func (msgs Messages) StoppedLoadingNative() string {
 
 // OSArch says "OS architecture"
 // in the language the app shows.
-func OSArch() string { return In(i18n.Locale()).OSArch() }
+func OSArch() string {
+	return i18n.Say(func(l string) string { return In(l).OSArch() })
+}
 
 // OSArch says "OS architecture"
 // in the language of msgs.
@@ -3638,7 +4356,9 @@ func (msgs Messages) OSArch() string {
 
 // RuntimeProcess says "Runtime process"
 // in the language the app shows.
-func RuntimeProcess() string { return In(i18n.Locale()).RuntimeProcess() }
+func RuntimeProcess() string {
+	return i18n.Say(func(l string) string { return In(l).RuntimeProcess() })
+}
 
 // RuntimeProcess says "Runtime process"
 // in the language of msgs.
@@ -3648,7 +4368,9 @@ func (msgs Messages) RuntimeProcess() string {
 
 // NotEmulated says "arm64 · not emulated"
 // in the language the app shows.
-func NotEmulated() string { return In(i18n.Locale()).NotEmulated() }
+func NotEmulated() string {
+	return i18n.Say(func(l string) string { return In(l).NotEmulated() })
+}
 
 // NotEmulated says "arm64 · not emulated"
 // in the language of msgs.
@@ -3658,7 +4380,9 @@ func (msgs Messages) NotEmulated() string {
 
 // OnePerApp says "arm64 · one per app"
 // in the language the app shows.
-func OnePerApp() string { return In(i18n.Locale()).OnePerApp() }
+func OnePerApp() string {
+	return i18n.Say(func(l string) string { return In(l).OnePerApp() })
+}
 
 // OnePerApp says "arm64 · one per app"
 // in the language of msgs.
@@ -3668,7 +4392,9 @@ func (msgs Messages) OnePerApp() string {
 
 // ProfilesLabel says "Profiles"
 // in the language the app shows.
-func ProfilesLabel() string { return In(i18n.Locale()).ProfilesLabel() }
+func ProfilesLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ProfilesLabel() })
+}
 
 // ProfilesLabel says "Profiles"
 // in the language of msgs.
@@ -3678,7 +4404,9 @@ func (msgs Messages) ProfilesLabel() string {
 
 // DefaultLabel says "Default"
 // in the language the app shows.
-func DefaultLabel() string { return In(i18n.Locale()).DefaultLabel() }
+func DefaultLabel() string {
+	return i18n.Say(func(l string) string { return In(l).DefaultLabel() })
+}
 
 // DefaultLabel says "Default"
 // in the language of msgs.
@@ -3688,7 +4416,9 @@ func (msgs Messages) DefaultLabel() string {
 
 // OffEveryApp says "Off for every app"
 // in the language the app shows.
-func OffEveryApp() string { return In(i18n.Locale()).OffEveryApp() }
+func OffEveryApp() string {
+	return i18n.Say(func(l string) string { return In(l).OffEveryApp() })
+}
 
 // OffEveryApp says "Off for every app"
 // in the language of msgs.
@@ -3698,7 +4428,9 @@ func (msgs Messages) OffEveryApp() string {
 
 // UnsupportedABIs says "32-bit ARM, x86"
 // in the language the app shows.
-func UnsupportedABIs() string { return In(i18n.Locale()).UnsupportedABIs() }
+func UnsupportedABIs() string {
+	return i18n.Say(func(l string) string { return In(l).UnsupportedABIs() })
+}
 
 // UnsupportedABIs says "32-bit ARM, x86"
 // in the language of msgs.
@@ -3708,7 +4440,9 @@ func (msgs Messages) UnsupportedABIs() string {
 
 // FrameworkLabel says "Framework"
 // in the language the app shows.
-func FrameworkLabel() string { return In(i18n.Locale()).FrameworkLabel() }
+func FrameworkLabel() string {
+	return i18n.Say(func(l string) string { return In(l).FrameworkLabel() })
+}
 
 // FrameworkLabel says "Framework"
 // in the language of msgs.
@@ -3718,7 +4452,9 @@ func (msgs Messages) FrameworkLabel() string {
 
 // Win32Surface says "Win32 surface"
 // in the language the app shows.
-func Win32Surface() string { return In(i18n.Locale()).Win32Surface() }
+func Win32Surface() string {
+	return i18n.Say(func(l string) string { return In(l).Win32Surface() })
+}
 
 // Win32Surface says "Win32 surface"
 // in the language of msgs.
@@ -3728,7 +4464,9 @@ func (msgs Messages) Win32Surface() string {
 
 // AutoUses says "Automatic uses"
 // in the language the app shows.
-func AutoUses() string { return In(i18n.Locale()).AutoUses() }
+func AutoUses() string {
+	return i18n.Say(func(l string) string { return In(l).AutoUses() })
+}
 
 // AutoUses says "Automatic uses"
 // in the language of msgs.
@@ -3738,7 +4476,9 @@ func (msgs Messages) AutoUses() string {
 
 // DriverWorks says "Driver works"
 // in the language the app shows.
-func DriverWorks() string { return In(i18n.Locale()).DriverWorks() }
+func DriverWorks() string {
+	return i18n.Say(func(l string) string { return In(l).DriverWorks() })
+}
 
 // DriverWorks says "Driver works"
 // in the language of msgs.
@@ -3748,7 +4488,9 @@ func (msgs Messages) DriverWorks() string {
 
 // DriverTranslated says "Translated (Dozen)"
 // in the language the app shows.
-func DriverTranslated() string { return In(i18n.Locale()).DriverTranslated() }
+func DriverTranslated() string {
+	return i18n.Say(func(l string) string { return In(l).DriverTranslated() })
+}
 
 // DriverTranslated says "Translated (Dozen)"
 // in the language of msgs.
@@ -3758,7 +4500,9 @@ func (msgs Messages) DriverTranslated() string {
 
 // AppsNotYet says "Apps: not yet"
 // in the language the app shows.
-func AppsNotYet() string { return In(i18n.Locale()).AppsNotYet() }
+func AppsNotYet() string {
+	return i18n.Say(func(l string) string { return In(l).AppsNotYet() })
+}
 
 // AppsNotYet says "Apps: not yet"
 // in the language of msgs.
@@ -3768,7 +4512,9 @@ func (msgs Messages) AppsNotYet() string {
 
 // DiagGLESTitle says "OpenGL ES (ANGLE)"
 // in the language the app shows.
-func DiagGLESTitle() string { return In(i18n.Locale()).DiagGLESTitle() }
+func DiagGLESTitle() string {
+	return i18n.Say(func(l string) string { return In(l).DiagGLESTitle() })
+}
 
 // DiagGLESTitle says "OpenGL ES (ANGLE)"
 // in the language of msgs.
@@ -3778,7 +4524,9 @@ func (msgs Messages) DiagGLESTitle() string {
 
 // DiagHeadSub says "Native code: a restricted set is available, experimental and off by default. Vulkan for apps: not available yet."
 // in the language the app shows.
-func DiagHeadSub() string { return In(i18n.Locale()).DiagHeadSub() }
+func DiagHeadSub() string {
+	return i18n.Say(func(l string) string { return In(l).DiagHeadSub() })
+}
 
 // DiagHeadSub says "Native code: a restricted set is available, experimental and off by default. Vulkan for apps: not available yet."
 // in the language of msgs.
@@ -3788,7 +4536,9 @@ func (msgs Messages) DiagHeadSub() string {
 
 // BackToApps says "Back to the apps"
 // in the language the app shows.
-func BackToApps() string { return In(i18n.Locale()).BackToApps() }
+func BackToApps() string {
+	return i18n.Say(func(l string) string { return In(l).BackToApps() })
+}
 
 // BackToApps says "Back to the apps"
 // in the language of msgs.
@@ -3798,7 +4548,9 @@ func (msgs Messages) BackToApps() string {
 
 // AddedToday says "Added today"
 // in the language the app shows.
-func AddedToday() string { return In(i18n.Locale()).AddedToday() }
+func AddedToday() string {
+	return i18n.Say(func(l string) string { return In(l).AddedToday() })
+}
 
 // AddedToday says "Added today"
 // in the language of msgs.
@@ -3808,7 +4560,9 @@ func (msgs Messages) AddedToday() string {
 
 // AddedOn says "Added {date}"
 // in the language the app shows.
-func AddedOn(date string) string { return In(i18n.Locale()).AddedOn(date) }
+func AddedOn(date string) string {
+	return i18n.Say(func(l string) string { return In(l).AddedOn(date) })
+}
 
 // AddedOn says "Added {date}"
 // in the language of msgs.
@@ -3818,7 +4572,9 @@ func (msgs Messages) AddedOn(date string) string {
 
 // AppDataSize says "App data · {size}"
 // in the language the app shows.
-func AppDataSize(size string) string { return In(i18n.Locale()).AppDataSize(size) }
+func AppDataSize(size string) string {
+	return i18n.Say(func(l string) string { return In(l).AppDataSize(size) })
+}
 
 // AppDataSize says "App data · {size}"
 // in the language of msgs.
@@ -3828,7 +4584,9 @@ func (msgs Messages) AppDataSize(size string) string {
 
 // Clear says "Clear…"
 // in the language the app shows.
-func Clear() string { return In(i18n.Locale()).Clear() }
+func Clear() string {
+	return i18n.Say(func(l string) string { return In(l).Clear() })
+}
 
 // Clear says "Clear…"
 // in the language of msgs.
@@ -3838,7 +4596,9 @@ func (msgs Messages) Clear() string {
 
 // ClearDone says "Cleared."
 // in the language the app shows.
-func ClearDone() string { return In(i18n.Locale()).ClearDone() }
+func ClearDone() string {
+	return i18n.Say(func(l string) string { return In(l).ClearDone() })
+}
 
 // ClearDone says "Cleared."
 // in the language of msgs.
@@ -3848,7 +4608,9 @@ func (msgs Messages) ClearDone() string {
 
 // ConvertedCode says "Converted app code"
 // in the language the app shows.
-func ConvertedCode() string { return In(i18n.Locale()).ConvertedCode() }
+func ConvertedCode() string {
+	return i18n.Say(func(l string) string { return In(l).ConvertedCode() })
+}
 
 // ConvertedCode says "Converted app code"
 // in the language of msgs.
@@ -3858,7 +4620,9 @@ func (msgs Messages) ConvertedCode() string {
 
 // ConvertedCodeHint says "Made the first time each app opens, so later starts are quicker. {size}. Anything cleared is made again when needed."
 // in the language the app shows.
-func ConvertedCodeHint(size string) string { return In(i18n.Locale()).ConvertedCodeHint(size) }
+func ConvertedCodeHint(size string) string {
+	return i18n.Say(func(l string) string { return In(l).ConvertedCodeHint(size) })
+}
 
 // ConvertedCodeHint says "Made the first time each app opens, so later starts are quicker. {size}. Anything cleared is made again when needed."
 // in the language of msgs.
@@ -3868,7 +4632,9 @@ func (msgs Messages) ConvertedCodeHint(size string) string {
 
 // AppDataTotalHint says "Each app keeps what it saves in a folder of its own here. {size} in all. Moving it needs every app stopped."
 // in the language the app shows.
-func AppDataTotalHint(size string) string { return In(i18n.Locale()).AppDataTotalHint(size) }
+func AppDataTotalHint(size string) string {
+	return i18n.Say(func(l string) string { return In(l).AppDataTotalHint(size) })
+}
 
 // AppDataTotalHint says "Each app keeps what it saves in a folder of its own here. {size} in all. Moving it needs every app stopped."
 // in the language of msgs.
@@ -3878,7 +4644,9 @@ func (msgs Messages) AppDataTotalHint(size string) string {
 
 // JavaOwnInstalled says "Windows-ARM64.apk's own (installed by it)"
 // in the language the app shows.
-func JavaOwnInstalled() string { return In(i18n.Locale()).JavaOwnInstalled() }
+func JavaOwnInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).JavaOwnInstalled() })
+}
 
 // JavaOwnInstalled says "Windows-ARM64.apk's own (installed by it)"
 // in the language of msgs.
@@ -3888,7 +4656,9 @@ func (msgs Messages) JavaOwnInstalled() string {
 
 // JavaInstalledOn says "Installed by Windows-ARM64.apk on {date}, in its own folder. Only it uses this runtime: Java elsewhere on your PC, th…"
 // in the language the app shows.
-func JavaInstalledOn(date string) string { return In(i18n.Locale()).JavaInstalledOn(date) }
+func JavaInstalledOn(date string) string {
+	return i18n.Say(func(l string) string { return In(l).JavaInstalledOn(date) })
+}
 
 // JavaInstalledOn says "Installed by Windows-ARM64.apk on {date}, in its own folder. Only it uses this runtime: Java elsewhere on your PC, th…"
 // in the language of msgs.
@@ -3898,7 +4668,9 @@ func (msgs Messages) JavaInstalledOn(date string) string {
 
 // DownloadMB says "{done} MB of {total} MB"
 // in the language the app shows.
-func DownloadMB(done string, total string) string { return In(i18n.Locale()).DownloadMB(done, total) }
+func DownloadMB(done string, total string) string {
+	return i18n.Say(func(l string) string { return In(l).DownloadMB(done, total) })
+}
 
 // DownloadMB says "{done} MB of {total} MB"
 // in the language of msgs.
@@ -3908,7 +4680,9 @@ func (msgs Messages) DownloadMB(done string, total string) string {
 
 // NativeNoticeTitle says "Running with restricted native code ({profile})"
 // in the language the app shows.
-func NativeNoticeTitle(profile string) string { return In(i18n.Locale()).NativeNoticeTitle(profile) }
+func NativeNoticeTitle(profile string) string {
+	return i18n.Say(func(l string) string { return In(l).NativeNoticeTitle(profile) })
+}
 
 // NativeNoticeTitle says "Running with restricted native code ({profile})"
 // in the language of msgs.
@@ -3918,7 +4692,9 @@ func (msgs Messages) NativeNoticeTitle(profile string) string {
 
 // NativeNoticeBody says "Experimental. If the app needs anything outside {profile}, it stops with a clear message."
 // in the language the app shows.
-func NativeNoticeBody(profile string) string { return In(i18n.Locale()).NativeNoticeBody(profile) }
+func NativeNoticeBody(profile string) string {
+	return i18n.Say(func(l string) string { return In(l).NativeNoticeBody(profile) })
+}
 
 // NativeNoticeBody says "Experimental. If the app needs anything outside {profile}, it stops with a clear message."
 // in the language of msgs.
@@ -3928,7 +4704,9 @@ func (msgs Messages) NativeNoticeBody(profile string) string {
 
 // OtherAppsRunning says "Your other apps kept running. Close this pane with ×."
 // in the language the app shows.
-func OtherAppsRunning() string { return In(i18n.Locale()).OtherAppsRunning() }
+func OtherAppsRunning() string {
+	return i18n.Say(func(l string) string { return In(l).OtherAppsRunning() })
+}
 
 // OtherAppsRunning says "Your other apps kept running. Close this pane with ×."
 // in the language of msgs.
@@ -3938,7 +4716,9 @@ func (msgs Messages) OtherAppsRunning() string {
 
 // FromItsWindow says "From its window"
 // in the language the app shows.
-func FromItsWindow() string { return In(i18n.Locale()).FromItsWindow() }
+func FromItsWindow() string {
+	return i18n.Say(func(l string) string { return In(l).FromItsWindow() })
+}
 
 // FromItsWindow says "From its window"
 // in the language of msgs.
@@ -3948,7 +4728,9 @@ func (msgs Messages) FromItsWindow() string {
 
 // BesideHeading says "Beside {pane}"
 // in the language the app shows.
-func BesideHeading(pane string) string { return In(i18n.Locale()).BesideHeading(pane) }
+func BesideHeading(pane string) string {
+	return i18n.Say(func(l string) string { return In(l).BesideHeading(pane) })
+}
 
 // BesideHeading says "Beside {pane}"
 // in the language of msgs.
@@ -3958,7 +4740,9 @@ func (msgs Messages) BesideHeading(pane string) string {
 
 // BelowHeading says "Below {pane}"
 // in the language the app shows.
-func BelowHeading(pane string) string { return In(i18n.Locale()).BelowHeading(pane) }
+func BelowHeading(pane string) string {
+	return i18n.Say(func(l string) string { return In(l).BelowHeading(pane) })
+}
 
 // BelowHeading says "Below {pane}"
 // in the language of msgs.
@@ -3968,7 +4752,9 @@ func (msgs Messages) BelowHeading(pane string) string {
 
 // EndsAtOnce says "Ends it at once"
 // in the language the app shows.
-func EndsAtOnce() string { return In(i18n.Locale()).EndsAtOnce() }
+func EndsAtOnce() string {
+	return i18n.Say(func(l string) string { return In(l).EndsAtOnce() })
+}
 
 // EndsAtOnce says "Ends it at once"
 // in the language of msgs.
@@ -3978,7 +4764,9 @@ func (msgs Messages) EndsAtOnce() string {
 
 // OpenAsPaneSub says "In the main window"
 // in the language the app shows.
-func OpenAsPaneSub() string { return In(i18n.Locale()).OpenAsPaneSub() }
+func OpenAsPaneSub() string {
+	return i18n.Say(func(l string) string { return In(l).OpenAsPaneSub() })
+}
 
 // OpenAsPaneSub says "In the main window"
 // in the language of msgs.
@@ -3988,7 +4776,9 @@ func (msgs Messages) OpenAsPaneSub() string {
 
 // OpenBesideSub says "Split the current pane"
 // in the language the app shows.
-func OpenBesideSub() string { return In(i18n.Locale()).OpenBesideSub() }
+func OpenBesideSub() string {
+	return i18n.Say(func(l string) string { return In(l).OpenBesideSub() })
+}
 
 // OpenBesideSub says "Split the current pane"
 // in the language of msgs.
@@ -3998,7 +4788,9 @@ func (msgs Messages) OpenBesideSub() string {
 
 // OpenInWindowSub says "Separate window on the taskbar"
 // in the language the app shows.
-func OpenInWindowSub() string { return In(i18n.Locale()).OpenInWindowSub() }
+func OpenInWindowSub() string {
+	return i18n.Say(func(l string) string { return In(l).OpenInWindowSub() })
+}
 
 // OpenInWindowSub says "Separate window on the taskbar"
 // in the language of msgs.
@@ -4008,7 +4800,9 @@ func (msgs Messages) OpenInWindowSub() string {
 
 // CloseDoc says "Close"
 // in the language the app shows.
-func CloseDoc() string { return In(i18n.Locale()).CloseDoc() }
+func CloseDoc() string {
+	return i18n.Say(func(l string) string { return In(l).CloseDoc() })
+}
 
 // CloseDoc says "Close"
 // in the language of msgs.
@@ -4018,7 +4812,9 @@ func (msgs Messages) CloseDoc() string {
 
 // SignedUpdates says "Signed app updates"
 // in the language the app shows.
-func SignedUpdates() string { return In(i18n.Locale()).SignedUpdates() }
+func SignedUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).SignedUpdates() })
+}
 
 // SignedUpdates says "Signed app updates"
 // in the language of msgs.
@@ -4028,7 +4824,9 @@ func (msgs Messages) SignedUpdates() string {
 
 // SignedUpdatesHint says "Checks GitHub Releases for a newer Windows-ARM64.apk build signed with the project's Ed25519 update key."
 // in the language the app shows.
-func SignedUpdatesHint() string { return In(i18n.Locale()).SignedUpdatesHint() }
+func SignedUpdatesHint() string {
+	return i18n.Say(func(l string) string { return In(l).SignedUpdatesHint() })
+}
 
 // SignedUpdatesHint says "Checks GitHub Releases for a newer Windows-ARM64.apk build signed with the project's Ed25519 update key."
 // in the language of msgs.
@@ -4038,7 +4836,9 @@ func (msgs Messages) SignedUpdatesHint() string {
 
 // CheckUpdates says "Check for updates"
 // in the language the app shows.
-func CheckUpdates() string { return In(i18n.Locale()).CheckUpdates() }
+func CheckUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).CheckUpdates() })
+}
 
 // CheckUpdates says "Check for updates"
 // in the language of msgs.
@@ -4048,7 +4848,9 @@ func (msgs Messages) CheckUpdates() string {
 
 // InstallUpdate says "Install {version} & restart"
 // in the language the app shows.
-func InstallUpdate(version string) string { return In(i18n.Locale()).InstallUpdate(version) }
+func InstallUpdate(version string) string {
+	return i18n.Say(func(l string) string { return In(l).InstallUpdate(version) })
+}
 
 // InstallUpdate says "Install {version} & restart"
 // in the language of msgs.
@@ -4058,7 +4860,9 @@ func (msgs Messages) InstallUpdate(version string) string {
 
 // AppUpToDate says "Windows-ARM64.apk {version} is up to date."
 // in the language the app shows.
-func AppUpToDate(version string) string { return In(i18n.Locale()).AppUpToDate(version) }
+func AppUpToDate(version string) string {
+	return i18n.Say(func(l string) string { return In(l).AppUpToDate(version) })
+}
 
 // AppUpToDate says "Windows-ARM64.apk {version} is up to date."
 // in the language of msgs.
@@ -4068,7 +4872,9 @@ func (msgs Messages) AppUpToDate(version string) string {
 
 // VulkanTranslatedNote says "This PC has no native GPU Vulkan driver — Vulkan runs through Windows' Dozen translation layer (OpenGL ES 2.0 only)…"
 // in the language the app shows.
-func VulkanTranslatedNote() string { return In(i18n.Locale()).VulkanTranslatedNote() }
+func VulkanTranslatedNote() string {
+	return i18n.Say(func(l string) string { return In(l).VulkanTranslatedNote() })
+}
 
 // VulkanTranslatedNote says "This PC has no native GPU Vulkan driver — Vulkan runs through Windows' Dozen translation layer (OpenGL ES 2.0 only)…"
 // in the language of msgs.
@@ -4078,7 +4884,9 @@ func (msgs Messages) VulkanTranslatedNote() string {
 
 // SwitchProfileN2Retry says "Use Profile N2 & reopen"
 // in the language the app shows.
-func SwitchProfileN2Retry() string { return In(i18n.Locale()).SwitchProfileN2Retry() }
+func SwitchProfileN2Retry() string {
+	return i18n.Say(func(l string) string { return In(l).SwitchProfileN2Retry() })
+}
 
 // SwitchProfileN2Retry says "Use Profile N2 & reopen"
 // in the language of msgs.
@@ -4088,7 +4896,9 @@ func (msgs Messages) SwitchProfileN2Retry() string {
 
 // ManagedTitle says "Android runtime"
 // in the language the app shows.
-func ManagedTitle() string { return In(i18n.Locale()).ManagedTitle() }
+func ManagedTitle() string {
+	return i18n.Say(func(l string) string { return In(l).ManagedTitle() })
+}
 
 // ManagedTitle says "Android runtime"
 // in the language of msgs.
@@ -4098,7 +4908,9 @@ func (msgs Messages) ManagedTitle() string {
 
 // ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
 // in the language the app shows.
-func ManagedHint() string { return In(i18n.Locale()).ManagedHint() }
+func ManagedHint() string {
+	return i18n.Say(func(l string) string { return In(l).ManagedHint() })
+}
 
 // ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
 // in the language of msgs.
@@ -4108,7 +4920,9 @@ func (msgs Messages) ManagedHint() string {
 
 // ManagedJava says "Java"
 // in the language the app shows.
-func ManagedJava() string { return In(i18n.Locale()).ManagedJava() }
+func ManagedJava() string {
+	return i18n.Say(func(l string) string { return In(l).ManagedJava() })
+}
 
 // ManagedJava says "Java"
 // in the language of msgs.
@@ -4118,7 +4932,9 @@ func (msgs Messages) ManagedJava() string {
 
 // ManagedART says "ART (experimental)"
 // in the language the app shows.
-func ManagedART() string { return In(i18n.Locale()).ManagedART() }
+func ManagedART() string {
+	return i18n.Say(func(l string) string { return In(l).ManagedART() })
+}
 
 // ManagedART says "ART (experimental)"
 // in the language of msgs.
@@ -4128,7 +4944,9 @@ func (msgs Messages) ManagedART() string {
 
 // ARTGraphicsNote says "With ART the app draws on the CPU; the choice above applies when it runs on Java."
 // in the language the app shows.
-func ARTGraphicsNote() string { return In(i18n.Locale()).ARTGraphicsNote() }
+func ARTGraphicsNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTGraphicsNote() })
+}
 
 // ARTGraphicsNote says "With ART the app draws on the CPU; the choice above applies when it runs on Java."
 // in the language of msgs.
@@ -4138,7 +4956,9 @@ func (msgs Messages) ARTGraphicsNote() string {
 
 // FailedART says "The experimental ART runtime couldn't run it."
 // in the language the app shows.
-func FailedART() string { return In(i18n.Locale()).FailedART() }
+func FailedART() string {
+	return i18n.Say(func(l string) string { return In(l).FailedART() })
+}
 
 // FailedART says "The experimental ART runtime couldn't run it."
 // in the language of msgs.
@@ -4148,7 +4968,9 @@ func (msgs Messages) FailedART() string {
 
 // TryJava says "Try it on Java?"
 // in the language the app shows.
-func TryJava() string { return In(i18n.Locale()).TryJava() }
+func TryJava() string {
+	return i18n.Say(func(l string) string { return In(l).TryJava() })
+}
 
 // TryJava says "Try it on Java?"
 // in the language of msgs.
@@ -4158,7 +4980,9 @@ func (msgs Messages) TryJava() string {
 
 // TryJavaHint says "Java is the default runtime and runs the app's code as usual. ART stays available in its settings."
 // in the language the app shows.
-func TryJavaHint() string { return In(i18n.Locale()).TryJavaHint() }
+func TryJavaHint() string {
+	return i18n.Say(func(l string) string { return In(l).TryJavaHint() })
+}
 
 // TryJavaHint says "Java is the default runtime and runs the app's code as usual. ART stays available in its settings."
 // in the language of msgs.
@@ -4168,7 +4992,9 @@ func (msgs Messages) TryJavaHint() string {
 
 // UseJavaRetry says "Use Java & reopen"
 // in the language the app shows.
-func UseJavaRetry() string { return In(i18n.Locale()).UseJavaRetry() }
+func UseJavaRetry() string {
+	return i18n.Say(func(l string) string { return In(l).UseJavaRetry() })
+}
 
 // UseJavaRetry says "Use Java & reopen"
 // in the language of msgs.
@@ -4178,7 +5004,9 @@ func (msgs Messages) UseJavaRetry() string {
 
 // RemoveKeepData says "Keep app data (remove APK only)"
 // in the language the app shows.
-func RemoveKeepData() string { return In(i18n.Locale()).RemoveKeepData() }
+func RemoveKeepData() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveKeepData() })
+}
 
 // RemoveKeepData says "Keep app data (remove APK only)"
 // in the language of msgs.
@@ -4188,7 +5016,9 @@ func (msgs Messages) RemoveKeepData() string {
 
 // RemoveKeepDataHint says "Keeps this app's saved data on your PC. Reinstalling the same APK later brings your data back."
 // in the language the app shows.
-func RemoveKeepDataHint() string { return In(i18n.Locale()).RemoveKeepDataHint() }
+func RemoveKeepDataHint() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveKeepDataHint() })
+}
 
 // RemoveKeepDataHint says "Keeps this app's saved data on your PC. Reinstalling the same APK later brings your data back."
 // in the language of msgs.
@@ -4198,7 +5028,9 @@ func (msgs Messages) RemoveKeepDataHint() string {
 
 // RemoveDeleteData says "Delete APK and all app data"
 // in the language the app shows.
-func RemoveDeleteData() string { return In(i18n.Locale()).RemoveDeleteData() }
+func RemoveDeleteData() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveDeleteData() })
+}
 
 // RemoveDeleteData says "Delete APK and all app data"
 // in the language of msgs.
@@ -4208,7 +5040,9 @@ func (msgs Messages) RemoveDeleteData() string {
 
 // RemoveDeleteDataHint says "Also permanently deletes this app's saved data ({size}) and converted code. This can't be undone."
 // in the language the app shows.
-func RemoveDeleteDataHint(size string) string { return In(i18n.Locale()).RemoveDeleteDataHint(size) }
+func RemoveDeleteDataHint(size string) string {
+	return i18n.Say(func(l string) string { return In(l).RemoveDeleteDataHint(size) })
+}
 
 // RemoveDeleteDataHint says "Also permanently deletes this app's saved data ({size}) and converted code. This can't be undone."
 // in the language of msgs.
@@ -4218,7 +5052,9 @@ func (msgs Messages) RemoveDeleteDataHint(size string) string {
 
 // RemoveDeleteDataHintEmpty says "Also permanently deletes any saved data and converted code for this app. This can't be undone."
 // in the language the app shows.
-func RemoveDeleteDataHintEmpty() string { return In(i18n.Locale()).RemoveDeleteDataHintEmpty() }
+func RemoveDeleteDataHintEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveDeleteDataHintEmpty() })
+}
 
 // RemoveDeleteDataHintEmpty says "Also permanently deletes any saved data and converted code for this app. This can't be undone."
 // in the language of msgs.
@@ -4228,7 +5064,9 @@ func (msgs Messages) RemoveDeleteDataHintEmpty() string {
 
 // RemoveAPKOnly says "Remove APK"
 // in the language the app shows.
-func RemoveAPKOnly() string { return In(i18n.Locale()).RemoveAPKOnly() }
+func RemoveAPKOnly() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveAPKOnly() })
+}
 
 // RemoveAPKOnly says "Remove APK"
 // in the language of msgs.
@@ -4238,7 +5076,9 @@ func (msgs Messages) RemoveAPKOnly() string {
 
 // RemoveAndDeleteData says "Delete APK & data"
 // in the language the app shows.
-func RemoveAndDeleteData() string { return In(i18n.Locale()).RemoveAndDeleteData() }
+func RemoveAndDeleteData() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveAndDeleteData() })
+}
 
 // RemoveAndDeleteData says "Delete APK & data"
 // in the language of msgs.
@@ -4248,7 +5088,9 @@ func (msgs Messages) RemoveAndDeleteData() string {
 
 // UpdateFailed says "The update didn't install. This version still works."
 // in the language the app shows.
-func UpdateFailed() string { return In(i18n.Locale()).UpdateFailed() }
+func UpdateFailed() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateFailed() })
+}
 
 // UpdateFailed says "The update didn't install. This version still works."
 // in the language of msgs.
@@ -4258,7 +5100,9 @@ func (msgs Messages) UpdateFailed() string {
 
 // UpdateInstalling says "Installing…"
 // in the language the app shows.
-func UpdateInstalling() string { return In(i18n.Locale()).UpdateInstalling() }
+func UpdateInstalling() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateInstalling() })
+}
 
 // UpdateInstalling says "Installing…"
 // in the language of msgs.
@@ -4268,7 +5112,9 @@ func (msgs Messages) UpdateInstalling() string {
 
 // UpdateStopsApps says "Open apps stop while the update installs."
 // in the language the app shows.
-func UpdateStopsApps() string { return In(i18n.Locale()).UpdateStopsApps() }
+func UpdateStopsApps() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateStopsApps() })
+}
 
 // UpdateStopsApps says "Open apps stop while the update installs."
 // in the language of msgs.

@@ -77,4 +77,6 @@ Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 |---|---|---|
 | MyGo 的发行说明支持 `windows/arm64` | 前端可以是原生 ARM64 | 已阅读；Go 模块在 Windows 11 ARM64 上构建并通过测试 |
 | MyGo 是 Go 工具依赖（`go tool mygo …`） | 其版本随 `go.mod` 变化 | 已构建 |
-| `ui.Bitmap.Update` 不复制地直接使用从原点排布的 `*image.RGBA`，直到下一次 `Update`；须在主线程或通过 `Window.Update` 调用 | 前端把运行时的每一帧复制到自有的缓冲区，从不把运行时会复用的缓冲区交给位图 | 在 v0.11.1 中阅读；`TestFramesShowTheNewestCopy` |
+| `ui.Bitmap.Update` 不复制地直接使用从原点排布的 `*image.RGBA`，直到下一次 `Update`；须在主线程或通过 `Window.Update` 调用 | 前端把运行时的每一帧复制到自有的缓冲区，从不把运行时会复用的缓冲区交给位图 | 在 v1.0.0-beta.10 中阅读；`TestFramesShowTheNewestCopy` |
+| 自 v1.0 起，视图只构建一次并跟随信号：`ui.Dynamic` 在其读取的信号变化时重新生成其区域；视图构建过程中写入的信号会被报告（`Tester.OwnedWrites`） | 模型仍是普通的 Go 状态，由一个修订信号驱动；视图在构建时从不写入模型（[gui.md](gui.md#视图如何跟随模型)） | 在 v1.0.0-beta.10 中阅读；`TestScreensRender` 用 `Untracked`、`OwnedWrites` 和 `StaticEffects` 检查每个屏幕；`TestAppLogsToolbarFollowsShownRun` |
+| `Element.Size()` 在调整元素尺寸的布局之后一帧才变化 | 窗格在得知自身空间后才显示手机外框 | 在 v1.0.0-beta.10 中阅读；`TestPaneFrameSizedOnFirstShow` |

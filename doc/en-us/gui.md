@@ -77,6 +77,17 @@ chosen run's log with its error category, Errors and warnings only, Copy log and
 report…. A run's log stays after its pane closes. Only Diagnostics shows error categories, paths
 and versions; panes and Home say what happened in words.
 
+## How the views follow the model
+
+The library, the panes, the sheets' choices and the settings are plain Go state in `App`. With
+MyGo 1.0 a view is built once and follows signals: the regions that show that state read one
+revision signal (`App.rev`), and each handler (`act`), each runtime result run on the main thread
+(`onMain`) and each first frame or frame of a new size bumps it (`touch`), so those regions are
+made again. A control that edits a field uses a signal bound to it (`bind`); no view writes the
+model while it is being built. A frame of the same size only updates the app's `ui.Bitmap`. An
+element's measured size arrives a frame after the layout that gave it, so a pane keeps its phone
+frame unseen until its room is known instead of showing it once at a stand-in scale.
+
 ## Files
 
 | File | Holds |

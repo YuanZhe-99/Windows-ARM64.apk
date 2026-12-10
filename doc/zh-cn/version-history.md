@@ -7,6 +7,7 @@
 - 2026-12-10。Go 升级到 `1.27.5`。Go vet、测试（这台机器上 cgo 关闭）、MyGo vet、i18n 检查和文档检查通过。
 - 2026-12-10。MyGo 升级到最新发行版 `v0.11.1`；不跟随 `v1.0.0` 测试版。迁移预览报告无需修改源码；界面已为禁用的按钮设置提示，v0.11 现在会显示它们。同样的检查通过。在 Windows ARM64 上，重新构建的前端显示了主页、运行中的 Java 窗格（帧、点击、重新启动）、应用详情和设置，包括禁用的“移动”按钮的提示。
 - 2026-12-10。合并 Mac.apk `main` 至 `86d4005`；自 `93c0351` 以来只改动了 `signatures/cla.json`，因此移植审计的搜索结果和上游入口不变。在 Windows ARM64 上，`check-requirements.ps1`（`WINAPK_JAVA_HOME` 指向 JDK 21）、`build.ps1 -Component All`、`test.ps1 -Suite Host`（39 项检查）和 `TestRealARTRuntimeEmbed` 通过，构建出的 19 个 EXE 和 DLL 文件都是 ARM64 PE。前端复制帧所依赖的 MyGo 契约记录在 [upstream.md](upstream.md) 中。
+- 2026-12-10。MyGo 升级到其最新标签 `v1.0.0-beta.10`；`v1.0.0` 尚未发布。MyGo 1.0 只构建一次视图并通过信号更新它，因此界面经手工移植：模型仍是普通的 Go 状态，由一个修订信号驱动，控件绑定到它，视图在构建时从不写入模型（[gui.md](gui.md#视图如何跟随模型)）。界面测试在 1.0 的 `Tester` 上运行，并检查每个屏幕是否有未跟踪的读取、构建期间的写入和不读取信号的 Effect。移植修复了它发现的两个回归：窗格的手机外框在测得空间之前会以替代比例显示一次；未选择应用时应用日志的工具栏保持禁用。检查了 Go `1.27.5` 和 Mac.apk `86d4005`，未变。Go vet、测试、MyGo vet、i18n 检查和文档检查通过；在 Windows ARM64 上，重新构建的前端运行了主页、Java 和 ART 窗格、应用的独立窗口、拆分、详情、设置和诊断。[MyGo 1.0 前端](platform-notes.md#mygo-10-前端)
 
 ## 0.1.7（2026-11-27）
 

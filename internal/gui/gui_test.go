@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,12 +42,14 @@ func newHarness(t *testing.T, withJava, samples bool) *harness {
 	return h
 }
 
-// settle runs what was reported until nothing more comes for a moment.
+// settle runs what was reported until nothing more comes for a moment,
+// telling the view after each as the main thread does (App.onMain).
 func (h *harness) settle() {
 	for {
 		select {
 		case fn := <-h.q:
 			fn()
+			h.a.touch()
 		case <-time.After(30 * time.Millisecond):
 			return
 		}
@@ -68,6 +71,18 @@ func shoot(t *testing.T, tt *ui.Tester, name string) {
 	defer f.Close()
 	if err := png.Encode(f, tt.Image()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// reactiveClean fails t where the view read a signal once outside a
+// binding, wrote one while making itself, or made a Watch or Effect that
+// depends on nothing (mygo-maintenance).
+func reactiveClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for what, got := range map[string][]string{"untracked reads": tt.Untracked(), "writes while making": tt.OwnedWrites(), "static effects": tt.StaticEffects()} {
+		if len(got) > 0 {
+			t.Errorf("%s: %v", what, got)
+		}
 	}
 }
 
@@ -135,12 +150,14 @@ func TestScreensRender(t *testing.T) {
 					tt.SetDark(dark)
 					tt.Frame()
 					sc.setup(h.a)
+					h.a.touch()
 					h.settle()
 					tt.Frame()
 					tt.Frame()
 					if want := sc.want(L.In(lang)); !tt.HasText(want) {
 						t.Fatalf("%s does not show %q", sc.name, want)
 					}
+					reactiveClean(t, tt)
 					shoot(t, tt, name)
 				})
 			}
@@ -226,6 +243,7 @@ func TestFailedStartKeepsCategoryOutOfTheWords(t *testing.T) {
 	}
 	a.diag.page, a.diag.app = 1, e.ID
 	a.showTab(tabDiag, false)
+	a.touch()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("GUEST_SYMBOL_UNRESOLVED") {
@@ -355,16 +373,16 @@ func TestDragRowOntoPane(t *testing.T) {
 	if !ok {
 		t.Fatal("no sidebar row")
 	}
-	tt.Press(src.X+10, src.Y+5)
+	tt.Press(ui.Point{X: src.X + 10, Y: src.Y + 5}, 0)
 	for i := 1; i <= 10; i++ {
 		f := float32(i) / 10
-		tt.Move(src.X+10+(1230-src.X-10)*f, src.Y+5+(400-src.Y-5)*f)
+		tt.MoveTo(ui.Point{X: src.X + 10 + (1230-src.X-10)*f, Y: src.Y + 5 + (400-src.Y-5)*f})
 		tt.Frame()
 	}
 	if !tt.HasText(L.DropRight()) {
 		t.Fatal("no drop zones while dragging")
 	}
-	tt.Release(1230, 400)
+	tt.Release(ui.Point{X: 1230, Y: 400})
 	tt.Frame()
 	tt.Frame()
 	if got := a.homeGroup().tabs(); len(got) != 2 || got[1] != appTab("com.example.noteslite") {
@@ -394,6 +412,32 @@ func TestRunsKeepTheirLogs(t *testing.T) {
 	}
 	if len(logLines(r.state.Log, true)) == 0 {
 		t.Fatal("the error line was dropped")
+	}
+}
+
+// TestAppLogsToolbarFollowsShownRun (regression, MyGo 1.0 port): App logs
+// opened with no app chosen shows the first app's run, and its toolbar acts
+// on that run: Copy log copies its lines.
+func TestAppLogsToolbarFollowsShownRun(t *testing.T) {
+	h := newHarness(t, true, true)
+	a := h.a
+	e := a.entry("com.example.tilepuzzle")
+	a.launch(e, false, false)
+	h.settle()
+	a.diag.page, a.diag.app = 1, ""
+	a.showTab(tabDiag, false)
+	a.touch()
+	a.async = func(func()) {} // no toast timer
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click(L.CopyLog()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want := strings.Join(a.runs[e.ID][0].state.Log, "\n")
+	if got := tt.Clipboard(); want == "" || got != want {
+		t.Fatalf("Copy log copied %q, want the shown run's %q", got, want)
 	}
 }
 
@@ -446,6 +490,7 @@ func TestScreenSizeToldOnce(t *testing.T) {
 		t.Fatalf("told %v", s.told)
 	}
 	a.rotate(s, e)
+	a.touch()
 	tt.Frame()
 	if s.told != (size{phoneH, phoneW}) {
 		t.Fatalf("after rotating, told %v", s.told)
@@ -515,8 +560,8 @@ func TestSurfaceBitmapAndPointerForwarding(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	// Tap near the center of the main pane where the phone surface sits.
-	tt.Press(760, 410)
-	tt.Release(760, 410)
+	tt.Press(ui.Point{X: 760, Y: 410}, 0)
+	tt.Release(ui.Point{X: 760, Y: 410})
 	tt.Frame()
 	if len(fc.rec.actions) < 2 || fc.rec.actions[0] != winapk.PointerDown || fc.rec.actions[1] != winapk.PointerUp {
 		t.Fatalf("expected pointer down/up forwarded, got %v", fc.rec.actions)
@@ -580,8 +625,8 @@ func TestFramesShowTheNewestCopy(t *testing.T) {
 }
 
 // TestPaneFrameSizedOnFirstShow: the first frame the main window shows an
-// app's pane in (opened, or back from its own window) draws its surface at
-// the pane's scale, not at a stand-in scale until the app draws again.
+// app's surface in (opened, or back from its own window) draws it at the
+// pane's scale, never at a stand-in scale; it shows within two frames.
 func TestPaneFrameSizedOnFirstShow(t *testing.T) {
 	fc := &frameClient{Mock: winapk.NewMock(true, 0)}
 	h := &harness{q: make(chan func(), 256)}
@@ -597,13 +642,20 @@ func TestPaneFrameSizedOnFirstShow(t *testing.T) {
 	h.a.launch(h.a.entry("com.example.noteslite"), false, false)
 	h.settle()
 	img := image.NewRGBA(image.Rect(0, 0, phoneW, phoneH))
-	for i := range img.Pix {
-		img.Pix[i] = 0x80
+	gray := color.RGBA{0x80, 0x80, 0x80, 0xFF}
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = gray.R, gray.G, gray.B, gray.A
 	}
 	fc.rec.onFrame(img)
 	h.settle()
 
-	tt.Frame()
+	// The middle of the main pane, where the phone's surface sits.
+	for i := 0; tt.Image().RGBAAt(760, 410) != gray; i++ {
+		if i == 2 {
+			t.Fatal("the surface did not show within two frames")
+		}
+		tt.Frame()
+	}
 	firstPix := append([]byte(nil), tt.Image().Pix...)
 	tt.Frame()
 	if string(firstPix) != string(tt.Image().Pix) {
@@ -661,6 +713,7 @@ func TestARTIsChosenExplicitly(t *testing.T) {
 	choose := func(label string) {
 		t.Helper()
 		a.openDetails(e.ID)
+		a.touch()
 		tt.Frame()
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -848,6 +901,7 @@ func TestCopyAPKToAppDataAndUninstallModes(t *testing.T) {
 	h.a.openRemoveConfirm(pkg)
 	h.settle()
 	h.a.confirm.keepData = false
+	h.a.touch()
 	tt.Frame()
 	if !tt.HasText(L.RemoveAndDeleteData()) {
 		t.Fatal("delete-all button text missing when keepData=false")
@@ -945,11 +999,13 @@ func TestFitPaneReopenUsesPaneSize(t *testing.T) {
 	// Starting state must not permanently latch s.told before Running arrives.
 	s.told = size{}
 	s.state.Phase = winapk.Starting
+	h.a.touch()
 	tt.Frame()
 	if s.told != (size{}) {
 		t.Fatalf("told latched while Starting: %v", s.told)
 	}
 	s.state.Phase = winapk.Running
+	h.a.touch()
 	tt.Frame()
 	if s.told.w <= 700 || s.told.h <= 500 {
 		t.Fatalf("told not sent after transitioning to Running: %v", s.told)
@@ -1021,7 +1077,7 @@ func TestStandaloneHeaderFitsNarrowWidth(t *testing.T) {
 	a := h.a
 	e := a.entry("com.example.noteslite")
 	a.open[e.ID] = &session{id: e.ID, state: winapk.State{Phase: winapk.Running}}
-	tt := ui.NewTester(func(c *ui.Context) { a.appWindowView(c, e.ID) }, paneMinW, 720)
+	tt := ui.NewTester(func() { a.appWindowView(e.ID) }, paneMinW, 720)
 	tt.Frame()
 	tt.Frame()
 

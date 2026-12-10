@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Windows-ARM64.apk/internal/winapk"
@@ -55,40 +56,52 @@ func (a *App) inspect(path string) {
 }
 
 // sheet is a dialog over the dimmed window with a title and a close
-// button; body fills it and foot (optional) anchors at the bottom.
-func sheet(c *ui.Context, key string, open *bool, title string, width float32, body func(), foot ...func()) {
-	p := pal(c)
-	ui.DialogBase(c.Key(key), open, func(backdrop, panel ui.Element) {
-		backdrop.Background(p.scrim)
-		panel.Width(width).MaxWidthPercent(92).MaxHeightPercent(90).Radius(radiusDlg).Background(p.pane).Clip().Shadow(0, 18, 48, 0, ui.RGBA(10, 16, 24, 0.3)).Label(title).Children(func() {
-			ui.Row(c).FillWidth().Height(52).Shrink(0).Padding(0, 12, 0, 20).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.border).Children(func() {
-				ui.Text(c, title).FontSize(16).FontWeight(600).Grow(1).Level(1)
-				if iconButton(c, key+"-close", icClose, L.WindowClose()).Clicked() {
-					*open = false
-				}
-			})
-			ui.Scroll(c.Key(key+"-body")).Grow(1).FillWidth().Padding(20, 24).Gap(16).Children(body)
-			if len(foot) > 0 && foot[0] != nil {
-				ui.Row(c).FillWidth().Shrink(0).Padding(12, 24).Gap(8).AlignItems(ui.Center).Background(p.subtle).BorderWidth(1, 0, 0, 0).BorderColor(p.border).Children(foot[0])
-			}
+// button, open while *open is; body fills it and foot (optional) anchors at
+// the bottom. title is read as it opens; body and foot follow the model.
+func (a *App) sheet(key string, open *bool, title func() string, width float32, body func(), foot ...func()) {
+	p := pal()
+	ui.DialogBase(bind(a, open), func(backdrop, panel ui.Element) {
+		t := title()
+		backdrop.Style(style.Background(p.scrim))
+		panel.Style(style.Direction(style.Vertical), style.Width(width), style.MaxWidth(style.Percent(92)), style.MaxHeight(style.Percent(90)), style.Radius(radiusDlg), style.Background(p.pane), style.Overflow(style.Clip),
+			style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: 0, Color: style.RGBA(10, 16, 24, 0.3)})).Label(t)
+		ui.Row().Style(style.Width(style.Fill), style.Height(52), style.NoShrink(true), style.Padding(0, 12, 0, 20), style.Align(style.Center), style.BorderColor(p.border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+			ui.Text(t).Style(style.FontSize(16), style.FontWeight(600), style.Grow(1)).Level(1)
+			iconButton(key+"-close", icClose, L.WindowClose()).OnClick(a.act(func() {
+				*open = false
+			}))
 		})
+		ui.ScrollView().Key(key+"-body").Style(style.Grow(1), style.Width(style.Fill), style.Padding(20, 24), style.Gap(16)).Children(func() {
+			ui.Dynamic(func() {
+				a.rev.Get()
+				body()
+			})
+		})
+		if len(foot) > 0 && foot[0] != nil {
+			ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(12, 24), style.Gap(8), style.Align(style.Center), style.Background(p.subtle), style.BorderColor(p.border), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					foot[0]()
+				})
+			})
+		}
 	})
 }
 
 // featureRow is a line of what an APK holds: an icon, a title over a
 // sentence, and how far it works here.
-func featureRow(c *ui.Context, i int, icon *ui.SVG, title, hint, word string, t tone) {
-	p := pal(c)
-	ui.Row(c).FillWidth().Gap(14).Padding(10, 16).AlignItems(ui.Center).BorderWidth(min(float32(i), 1), 0, 0, 0).BorderColor(p.hover).Children(func() {
-		tile(c, icon, 32, p.hover, p.text)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, title).FontWeight(600)
+func featureRow(i int, icon *ui.SVG, title, hint, word string, t tone) {
+	p := pal()
+	ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(10, 16), style.Align(style.Center), style.BorderColor(p.hover), style.BorderWidth(min(float32(i), 1), 0, 0, 0)).Children(func() {
+		tile(icon, 32, p.hover, p.text)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			ui.Text(title).Style(style.FontWeight(600))
 			if hint != "" {
-				muted(c, hint, 13).Wrap()
+				muted(hint, 13).Style(style.Wrap(true))
 			}
 		})
 		if word != "" {
-			chip(c, word, t)
+			chip(word, t)
 		}
 	})
 }
@@ -137,11 +150,11 @@ func permissionWords(perms []string) string {
 
 // apkFeatures are the lines of what an APK holds (design/Inspect.html,
 // AppDetails.html), with how far each works for e's settings.
-func (a *App) apkFeatures(c *ui.Context, apk winapk.APK, native winapk.Native, showPerms bool) {
-	p := pal(c)
-	ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
+func (a *App) apkFeatures(apk winapk.APK, native winapk.Native, showPerms bool) {
+	p := pal()
+	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
 		i := 0
-		featureRow(c, i, icJava, L.FeatJava(), L.FeatJavaHint(), L.LevelWorks(), toneGood)
+		featureRow(i, icJava, L.FeatJava(), L.FeatJavaHint(), L.LevelWorks(), toneGood)
 		i++
 		if len(apk.NativeLibs) > 0 {
 			word, t := L.NativeOffChip(), toneWarn
@@ -151,7 +164,7 @@ func (a *App) apkFeatures(c *ui.Context, apk winapk.APK, native winapk.Native, s
 			case native == winapk.NativeRestricted:
 				word, t = L.LevelExperimental(), toneWarn
 			}
-			featureRow(c, i, icChip, L.FeatNative(strings.Join(apk.ABIs, ", ")), L.FeatNativeHint(len(apk.NativeLibs)), word, t)
+			featureRow(i, icChip, L.FeatNative(strings.Join(apk.ABIs, ", ")), L.FeatNativeHint(len(apk.NativeLibs)), word, t)
 			i++
 		}
 		if apk.GLES {
@@ -159,7 +172,7 @@ func (a *App) apkFeatures(c *ui.Context, apk winapk.APK, native winapk.Native, s
 			if apk.GLESVersion != "" {
 				glesTitle += " " + apk.GLESVersion
 			}
-			featureRow(c, i, icCube, glesTitle, L.FeatGLESHint(), L.LevelExperimental(), toneWarn)
+			featureRow(i, icCube, glesTitle, L.FeatGLESHint(), L.LevelExperimental(), toneWarn)
 			i++
 		}
 		if apk.Vulkan {
@@ -167,20 +180,20 @@ func (a *App) apkFeatures(c *ui.Context, apk winapk.APK, native winapk.Native, s
 			if a.report.Machine.VulkanLoader == "available" {
 				vkWord, vkTone = L.LevelExperimental(), toneWarn
 			}
-			featureRow(c, i, icMonitor, "Vulkan", L.FeatVulkanHint(), vkWord, vkTone)
+			featureRow(i, icMonitor, "Vulkan", L.FeatVulkanHint(), vkWord, vkTone)
 			i++
 		}
 		if showPerms && len(apk.Permissions) > 0 {
 			if pw := permissionWords(apk.Permissions); pw != "" {
-				featureRow(c, i, icShield, L.AsksFor(), L.AsksForHint(pw), "", toneNeutral)
+				featureRow(i, icShield, L.AsksFor(), L.AsksForHint(pw), "", toneNeutral)
 			}
 		}
 	})
 }
 
 // verdictCard is what this PC can do with an APK, in words.
-func verdictCard(c *ui.Context, apk winapk.APK) {
-	p := pal(c)
+func verdictCard(apk winapk.APK) {
+	p := pal()
 	title, body, t := L.VerdictCanRun(), L.VerdictCanRunBody(), toneGood
 	switch apk.Verdict {
 	case winapk.NeedsNative:
@@ -195,82 +208,77 @@ func verdictCard(c *ui.Context, apk winapk.APK) {
 	if t != toneGood {
 		icon = icWarn
 	}
-	ui.Row(c).FillWidth().Gap(12).Padding(12, 16).Radius(radiusCard).Background(bg).Children(func() {
-		ui.Icon(c, icon).FontSize(18).TextColor(fg).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, title).FontWeight(600).TextColor(fg)
-			ui.Text(c, body).FontSize(13).Wrap()
+	ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Padding(12, 16), style.Radius(radiusCard), style.Background(bg)).Children(func() {
+		ui.Icon(icon).Style(style.FontSize(18), style.TextColor(fg), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Text(title).Style(style.FontWeight(600), style.TextColor(fg))
+			ui.Text(body).Style(style.FontSize(13))
 		})
 	})
 }
 
 // addSheet is Add an app (design/Inspect.html): what's inside the APK and
 // what this PC can run, how it opens, and Add to library or Add and open.
-func (a *App) addSheet(c *ui.Context) {
-	if !a.add.open {
-		return
-	}
-	p := pal(c)
-	apk := a.add.apk
-	ready := !a.add.reading && !a.add.failed
-	sheet(c, "add", &a.add.open, L.AddAnApp(), 680, func() {
+func (a *App) addSheet() {
+	p := pal()
+	a.sheet("add", &a.add.open, L.AddAnApp, 680, func() {
+		apk := a.add.apk
 		if a.add.reading {
-			ui.Row(c).Gap(10).Children(func() {
-				ui.Spinner(c)
-				muted(c, L.Reading(filepath.Base(a.add.path)), fontBody)
+			ui.Row().Style(style.Gap(10)).Children(func() {
+				ui.Spinner()
+				muted(L.Reading(filepath.Base(a.add.path)), fontBody)
 			})
 			return
 		}
 		if a.add.failed {
-			ui.Text(c, L.ReadFailed(filepath.Base(a.add.path))).Wrap()
+			ui.Text(L.ReadFailed(filepath.Base(a.add.path)))
 			return
 		}
 		tmp := &entry{ID: apk.Package, APK: apk}
 		a.loadIcon(tmp)
-		ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
-			appIcon(c, tmp, 52)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, apk.Label).FontSize(20).FontWeight(600)
-				muted(c, L.VersionLine(apk.Version, apk.Package, mib(apk.Size)), 13)
-				muted(c, L.FromFile(filepath.Base(a.add.path)), 13)
+		ui.Row().Style(style.Width(style.Fill), style.Gap(16), style.Align(style.Center)).Children(func() {
+			appIcon(tmp, 52)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(apk.Label).Style(style.FontSize(20), style.FontWeight(600))
+				muted(L.VersionLine(apk.Version, apk.Package, mib(apk.Size)), 13)
+				muted(L.FromFile(filepath.Base(a.add.path)), 13)
 			})
-			if button(c, "add-other", L.ChooseAnother(), nil).Clicked() {
-				a.chooseAPK()
-			}
+			button("add-other", L.ChooseAnother(), nil).OnClick(a.chooseAPK)
 		})
-		verdictCard(c, apk)
-		sectionTitle(c, L.WhatsInside())
+		verdictCard(apk)
+		sectionTitle(L.WhatsInside())
 		selNative := winapk.NativeOff
 		if a.add.nativeMode == 1 {
 			selNative = winapk.NativeRestricted
 		}
-		a.apkFeatures(c, apk, selNative, true)
+		a.apkFeatures(apk, selNative, true)
 		if a.entry(apk.Package) != nil {
-			ui.Text(c, L.AlreadyAdded()).FontSize(13).TextColor(p.warn).Wrap()
+			ui.Text(L.AlreadyAdded()).Style(style.FontSize(13), style.TextColor(p.warn))
 		}
 		if len(apk.NativeLibs) > 0 && apk.Verdict != winapk.Unsupported {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-				muted(c, L.NativeCodeTitle(), 13).Grow(1)
-				ui.Segmented(c.Key("add-native"), &a.add.nativeMode, L.NativeOff(), L.NativeRestricted()).Label(L.NativeCodeTitle())
+			ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+				muted(L.NativeCodeTitle(), 13).Style(style.Grow(1))
+				ui.Segmented(bind(a, &a.add.nativeMode), L.NativeOff(), L.NativeRestricted()).Key("add-native").Label(L.NativeCodeTitle())
 			})
 		}
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			muted(c, L.Opens(), 13).Grow(1)
-			ui.Segmented(c.Key("add-opens"), &a.add.inWindow, L.AsPane(), L.InOwnWindow()).Label(L.Opens())
+		ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+			muted(L.Opens(), 13).Style(style.Grow(1))
+			ui.Segmented(bind(a, &a.add.inWindow), L.AsPane(), L.InOwnWindow()).Key("add-opens").Label(L.Opens())
 		})
 	}, func() {
-		ui.Icon(c, icInfo).FontSize(16).TextColor(p.muted)
-		muted(c, L.NothingRan(), 13).Grow(1)
-		if button(c, "add-cancel", L.Cancel(), nil).Clicked() {
+		apk := a.add.apk
+		ui.Icon(icInfo).Style(style.FontSize(16), style.TextColor(p.muted))
+		muted(L.NothingRan(), 13).Style(style.Grow(1))
+		button("add-cancel", L.Cancel(), nil).OnClick(a.act(func() {
 			a.add.open = false
-		}
-		if ready {
-			if button(c, "add-lib", L.AddToLibrary(), nil).Clicked() {
+		}))
+		if !a.add.reading && !a.add.failed {
+			button("add-lib", L.AddToLibrary(), nil).OnClick(a.act(func() {
 				a.addEntry(false)
-			}
-			if primary(c, "add-open", L.AddAndOpen(), nil).Disabled(apk.Verdict == winapk.NotYet || apk.Verdict == winapk.Unsupported || !a.report.Ready()).Clicked() {
+			}))
+			primary("add-open", L.AddAndOpen(), nil).Disabled(apk.Verdict == winapk.NotYet || apk.Verdict == winapk.Unsupported || !a.report.Ready()).OnClick(a.act(func() {
 				a.addEntry(true)
-			}
+			}))
 		}
 	})
 }
@@ -334,6 +342,7 @@ func (a *App) openDetails(id string) {
 	a.showTab(tabHome, false)
 }
 
+// addedWords says when an app was added: today, or its date.
 func addedWords(t time.Time) string {
 	if t.IsZero() {
 		return L.AddedToday()
@@ -346,155 +355,204 @@ func addedWords(t time.Time) string {
 }
 
 // detailsView is an app's two-column details and settings inside Home
-// (design/AppDetails.html).
-func (a *App) detailsView(c *ui.Context) {
-	e := a.entry(a.details.id)
-	if e == nil {
-		a.details.open = false
-		return
-	}
-	p := pal(c)
-	s := a.open[e.ID]
-	live := s != nil && s.live()
-
-	ui.Column(c.Key("details-" + e.ID)).Fill().Children(func() {
+// (design/AppDetails.html); narrower than 780 points, one column.
+func (a *App) detailsView() {
+	p := pal()
+	ui.Column().Key("details-"+a.details.id).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		// Header bar: < Back, 48pt icon, title & metadata, state, Open/Show ▾, ⋯
-		ui.Row(c).FillWidth().Padding(14, 24).Gap(12).Shrink(0).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.hover).Children(func() {
-			if iconButton(c, "det-back", icBack, L.BackToApps()).Clicked() {
-				a.details.open = false
+		ui.Dynamic(func() {
+			a.rev.Get()
+			e := a.entry(a.details.id)
+			if e == nil {
+				return
 			}
-			appIcon(c, e, 48)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, e.APK.Label).FontSize(22).FontWeight(600).Ellipsis("…").MaxLines(1)
-				muted(c, L.Version()+" "+e.APK.Version+" · "+e.APK.Package+" · "+addedWords(e.Added), 13).Ellipsis("…").MaxLines(1)
-			})
-			state := L.StateStopped()
-			if s != nil {
-				state = stateWords(s, false, e, a)
-			}
-			muted(c, state, 13).NoWrap()
-			if live {
-				a.showButton(c, e)
-			} else if e.runnable() {
-				a.openButton(c, e)
-			}
-			iconButton(c, "det-more", icMore, L.More()).Menu(func(m *ui.Menu) { a.rowMenu(m, e) })
-		})
-
-		scroll := ui.Scroll(c.Key("det-scroll")).Grow(1).FillWidth().Padding(18, 24).Gap(24)
-		cols := 2
-		if scroll.LayoutBounds().W > 0 && scroll.LayoutBounds().W < 780 {
-			cols = 1
-		}
-		scroll.Children(func() {
-			ui.Grid(c.Key("det-grid")).Columns(cols).Gap(24).FillWidth().Children(func() {
-				// Left column: What works on this PC, Opening, Data.
-				ui.Column(c).Gap(18).MinWidth(0).Children(func() {
-					ui.Column(c).Gap(8).FillWidth().Children(func() {
-						sectionTitle(c, L.WhatWorks())
-						a.apkFeatures(c, e.APK, e.Native, false)
-						if e.LastFailed != "" {
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								muted(c, L.LastFailed(), 13)
-								if link(c, "det-log", L.WhatHappened()).Clicked() {
-									a.details.open = false
-									a.diag.page, a.diag.app = 1, e.ID
-									a.showTab(tabDiag, false)
-								}
-							})
-						}
-					})
-
-					ui.Column(c).Gap(8).FillWidth().Children(func() {
-						sectionTitle(c, L.Opening())
-						ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-							ui.Row(c).FillWidth().Gap(14).Padding(10, 16).AlignItems(ui.Center).Children(func() {
-								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-									ui.Text(c, L.OpensTitle()).FontWeight(600)
-									muted(c, L.OpensHint(), 13).Wrap()
-								})
-								cur := 0
-								if e.InWindow {
-									cur = 1
-								}
-								if ui.Segmented(c.Key("det-opens"), &cur, L.AsPane(), L.InOwnWindow()).Label(L.OpensTitle()).Changed() {
-									e.InWindow = cur == 1
-									a.saveLibrary()
-								}
-							})
-							ui.Row(c).FillWidth().Gap(14).Padding(10, 16).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(p.hover).Children(func() {
-								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-									ui.Text(c, L.ScreenSize()).FontWeight(600)
-									muted(c, L.ScreenSizeHint(), 13).Wrap()
-								})
-								opts := []string{L.ScreenPhone(), L.ScreenTablet(), L.ScreenFit()}
-								cur := opts[min(max(e.Screen, 0), 2)]
-								if ui.Select(c.Key("det-screen"), &cur, opts).Label(L.ScreenSize()).MinWidth(175).Changed() {
-									for i, o := range opts {
-										if o == cur {
-											e.Screen = i
-										}
-									}
-									a.saveLibrary()
-								}
-							})
-						})
-					})
-
-					ui.Column(c).Gap(8).FillWidth().Children(func() {
-						sectionTitle(c, L.Data())
-						dataSz := mib(a.appDataBytes[e.ID])
-						ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-							ui.Row(c).FillWidth().Gap(10).Padding(10, 16).AlignItems(ui.Center).Children(func() {
-								tile(c, icFolder, 32, p.hover, p.text)
-								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-									ui.Text(c, L.AppDataSize(dataSz)).FontWeight(600)
-									muted(c, L.AppDataHint(), 13).Wrap()
-								})
-								if iconButton(c, "det-folder", icFolder, L.OpenFolder()).Clicked() {
-									dir := winapk.AppDataDir(a.appDataDir(), e.APK.Package)
-									a.async(func() {
-										_ = os.MkdirAll(dir, 0o700)
-										_ = mygo.Shell.OpenPath(dir)
-									})
-								}
-								if button(c, "det-clear", L.Clear(), nil).Disabled(live).Clicked() {
-									pkg := e.APK.Package
-									root := a.appDataDir()
-									a.async(func() {
-										_ = winapk.ClearAppData(root, pkg)
-										a.later(func() {
-											a.appDataBytes[pkg] = 0
-											a.refreshStorage()
-											a.setToast(L.ClearDone())
-										})
-									})
-								}
-								if dangerButton(c, "det-remove", L.RemoveApp()).Clicked() {
-									a.openRemoveConfirm(e.ID)
-								}
-							})
-						})
-					})
+			s := a.open[e.ID]
+			ui.Row().Style(style.Width(style.Fill), style.Padding(14, 24), style.Gap(12), style.NoShrink(true), style.Align(style.Center), style.BorderColor(p.hover), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				iconButton("det-back", icBack, L.BackToApps()).OnClick(a.act(func() {
+					a.details.open = false
+				}))
+				appIcon(e, 48)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text(e.APK.Label).Style(style.FontSize(22), style.FontWeight(600), style.Ellipsis("…"), style.MaxLines(1))
+					muted(L.Version()+" "+e.APK.Version+" · "+e.APK.Package+" · "+addedWords(e.Added), 13).Style(style.Ellipsis("…"), style.MaxLines(1))
 				})
-
-				// Right column: Advanced (native profile & graphics backend).
-				ui.Column(c).Gap(8).MinWidth(0).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						sectionTitle(c, L.Advanced())
-						ui.Spacer(c)
-						advLabel := L.ShowAdvanced()
-						if a.details.advanced {
-							advLabel = L.Hide()
-						}
-						if link(c, "det-adv", advLabel).Clicked() {
-							a.details.advanced = !a.details.advanced
-						}
-					})
-					if a.details.advanced {
-						a.advanced(c, e)
+				state := L.StateStopped()
+				if s != nil {
+					state = stateWords(s, false, e, a)
+				}
+				muted(state, 13).Style(style.NoWrap(true))
+				if s != nil && s.live() {
+					a.showButton(e)
+				} else if e.runnable() {
+					a.openButton(e)
+				}
+				iconButton("det-more", icMore, L.More()).Menu(func(m *ui.Menu) { a.rowMenu(m, e) })
+			})
+		})
+		scroll := ui.ScrollView().Key("det-scroll").Style(style.Grow(1), style.Width(style.Fill), style.Padding(18, 24), style.Gap(24))
+		width := scroll.Size()
+		scroll.Children(func() {
+			ui.Box().Key("det-grid").Style(style.Gap(24), style.Width(style.Fill),
+				style.Columns(func() style.TrackList {
+					if w := width.Get().Width; w > 0 && w < 780 {
+						return style.Repeat(1, style.Fr(1))
+					}
+					return style.Repeat(2, style.Fr(1))
+				})).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					if e := a.entry(a.details.id); e != nil {
+						a.detailsColumns(e)
 					}
 				})
+			})
+		})
+	})
+}
+
+// detailsColumns are Details' two columns: what works, opening and data;
+// then Advanced.
+// Notes: made in a Dynamic that follows the model.
+func (a *App) detailsColumns(e *entry) {
+	p := pal()
+	s := a.open[e.ID]
+	live := s != nil && s.live()
+	// Left column: What works on this PC, Opening, Data.
+	ui.Column().Style(style.Gap(18), style.MinWidth(0)).Children(func() {
+		ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+			sectionTitle(L.WhatWorks())
+			a.apkFeatures(e.APK, e.Native, false)
+			if e.LastFailed != "" {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					muted(L.LastFailed(), 13)
+					link("det-log", L.WhatHappened()).OnClick(a.act(func() {
+						a.details.open = false
+						a.diag.page, a.diag.app = 1, e.ID
+						a.showTab(tabDiag, false)
+					}))
+				})
+			}
+		})
+
+		ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+			sectionTitle(L.Opening())
+			ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(10, 16), style.Align(style.Center)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(L.OpensTitle()).Style(style.FontWeight(600))
+						muted(L.OpensHint(), 13).Style(style.Wrap(true))
+					})
+					opens := ui.NewSignal(choice(e.InWindow))
+					ui.Segmented(opens, L.AsPane(), L.InOwnWindow()).Key("det-opens").Label(L.OpensTitle()).OnChange(a.act(func() {
+						e.InWindow = opens.Peek() == 1
+						a.saveLibrary()
+					}))
+				})
+				ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(10, 16), style.Align(style.Center), style.BorderColor(p.hover), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(L.ScreenSize()).Style(style.FontWeight(600))
+						muted(L.ScreenSizeHint(), 13).Style(style.Wrap(true))
+					})
+					opts := []string{L.ScreenPhone(), L.ScreenTablet(), L.ScreenFit()}
+					screen := ui.NewSignal(opts[min(max(e.Screen, 0), 2)])
+					ui.Select(screen, opts).Key("det-screen").Label(L.ScreenSize()).Style(style.MinWidth(175)).OnChange(a.act(func() {
+						for i, o := range opts {
+							if o == screen.Peek() {
+								e.Screen = i
+							}
+						}
+						a.saveLibrary()
+					}))
+				})
+			})
+		})
+
+		ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+			sectionTitle(L.Data())
+			dataSz := mib(a.appDataBytes[e.ID])
+			ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Padding(10, 16), style.Align(style.Center)).Children(func() {
+					tile(icFolder, 32, p.hover, p.text)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(L.AppDataSize(dataSz)).Style(style.FontWeight(600))
+						muted(L.AppDataHint(), 13).Style(style.Wrap(true))
+					})
+					iconButton("det-folder", icFolder, L.OpenFolder()).OnClick(func() {
+						dir := winapk.AppDataDir(a.appDataDir(), e.APK.Package)
+						a.async(func() {
+							_ = os.MkdirAll(dir, 0o700)
+							_ = mygo.Shell.OpenPath(dir)
+						})
+					})
+					button("det-clear", L.Clear(), nil).Disabled(live).OnClick(func() {
+						pkg := e.APK.Package
+						root := a.appDataDir()
+						a.async(func() {
+							_ = winapk.ClearAppData(root, pkg)
+							a.later(func() {
+								a.appDataBytes[pkg] = 0
+								a.refreshStorage()
+								a.setToast(L.ClearDone())
+							})
+						})
+					})
+					dangerButton("det-remove", L.RemoveApp()).OnClick(a.act(func() {
+						a.openRemoveConfirm(e.ID)
+					}))
+				})
+			})
+		})
+	})
+
+	// Right column: Advanced (native profile & graphics backend).
+	ui.Column().Style(style.Gap(8), style.MinWidth(0)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			sectionTitle(L.Advanced())
+			ui.Spacer()
+			advLabel := L.ShowAdvanced()
+			if a.details.advanced {
+				advLabel = L.Hide()
+			}
+			link("det-adv", advLabel).OnClick(a.act(func() {
+				a.details.advanced = !a.details.advanced
+			}))
+		})
+		if a.details.advanced {
+			a.advanced(e)
+		}
+	})
+}
+
+// choice is the index of a two-way choice that is on.
+func choice(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
+}
+
+// radioCard is a choice among a few, as a card with a radio ring: the
+// accent's tint while on.
+func radioCard(key, title, hint string, on bool, choose func()) {
+	p := pal()
+	look := style.Hover(style.Background(p.subtle))
+	if on {
+		look = style.Background(p.tint)
+	}
+	ui.ButtonBase().Key(key).Label(title).AccessSelected(on).Style(style.Width(style.Fill), style.Padding(8, 10), style.Radius(radiusCtl), look).OnClick(choose).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Start)).Children(func() {
+			ringCol := p.muted
+			if on {
+				ringCol = p.accent
+			}
+			ui.Box().Style(style.Width(16), style.Height(16), style.Radius(8), style.BorderWidth(1.5), style.BorderColor(ringCol), style.Align(style.Center), style.Justify(style.Center), style.Margin(2, 0, 0, 0), style.NoShrink(true)).Children(func() {
+				if on {
+					ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(p.accent))
+				}
+			})
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+				ui.Text(title).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.text))
+				muted(hint, fontSmall).Style(style.Wrap(true))
 			})
 		})
 	})
@@ -503,54 +561,48 @@ func (a *App) detailsView(c *ui.Context) {
 // advanced is an app's managed runtime, native code and graphics settings
 // card (design/AppDetails.html). The default JVM stays selected until the
 // person chooses the experimental ART.
-func (a *App) advanced(c *ui.Context, e *entry) {
-	p := pal(c)
+func (a *App) advanced(e *entry) {
+	p := pal()
 	art := e.VM == winapk.VMART
-	ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-		ui.Row(c).FillWidth().Padding(12, 16).Gap(14).AlignItems(ui.Start).Children(func() {
-			tile(c, icCode, 32, p.hover, p.text)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, L.ManagedTitle()).FontWeight(600)
-				muted(c, L.ManagedHint(), 13).Wrap()
+	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(14), style.Align(style.Start)).Children(func() {
+			tile(icCode, 32, p.hover, p.text)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				ui.Text(L.ManagedTitle()).Style(style.FontWeight(600))
+				muted(L.ManagedHint(), 13).Style(style.Wrap(true))
 			})
-			cur := 0
-			if art {
-				cur = 1
-			}
-			if ui.Segmented(c.Key("det-vm"), &cur, L.ManagedJava(), L.ManagedART()).Label(L.ManagedTitle()).Changed() {
+			vm := ui.NewSignal(choice(art))
+			ui.Segmented(vm, L.ManagedJava(), L.ManagedART()).Key("det-vm").Label(L.ManagedTitle()).OnChange(a.act(func() {
 				e.VM = ""
-				if cur == 1 {
+				if vm.Peek() == 1 {
 					e.VM = winapk.VMART
 				}
 				a.saveLibrary()
-			}
+			}))
 		})
 		if len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
-			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(p.hover).Children(func() {
-				ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Start).Children(func() {
-					tile(c, icChip, 32, p.hover, p.text)
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, L.NativeCodeTitle()).FontWeight(600)
-						muted(c, L.NativeCodeHint(), 13).Wrap()
+			ui.Column().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(10), style.BorderColor(p.hover), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Start)).Children(func() {
+					tile(icChip, 32, p.hover, p.text)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						ui.Text(L.NativeCodeTitle()).Style(style.FontWeight(600))
+						muted(L.NativeCodeHint(), 13).Style(style.Wrap(true))
 					})
-					cur := 0
-					if e.Native == winapk.NativeRestricted {
-						cur = 1
-					}
-					if ui.Segmented(c.Key("det-native"), &cur, L.NativeOff(), L.NativeRestricted()).Label(L.NativeCodeTitle()).Changed() {
+					native := ui.NewSignal(choice(e.Native == winapk.NativeRestricted))
+					ui.Segmented(native, L.NativeOff(), L.NativeRestricted()).Key("det-native").Label(L.NativeCodeTitle()).OnChange(a.act(func() {
 						e.Native = winapk.NativeOff
-						if cur == 1 {
+						if native.Peek() == 1 {
 							e.Native = winapk.NativeRestricted
 							if profileRank(e.Profile) < profileRank(maxProfile(winapk.N2, e.APK.Profile)) {
 								e.Profile = maxProfile(winapk.N2, e.APK.Profile)
 							}
 						}
 						a.saveLibrary()
-					}
+					}))
 				})
 				if e.Native == winapk.NativeRestricted {
-					ui.Column(c).FillWidth().Padding(0, 0, 0, 46).Gap(4).Children(func() {
-						ui.Text(c, L.ProfileTitle()).FontSize(13).FontWeight(600)
+					ui.Column().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 46), style.Gap(4)).Children(func() {
+						ui.Text(L.ProfileTitle()).Style(style.FontSize(13), style.FontWeight(600))
 						choices := []struct {
 							p           winapk.Profile
 							title, hint string
@@ -561,69 +613,49 @@ func (a *App) advanced(c *ui.Context, e *entry) {
 							{winapk.N2, L.ProfileN2(), L.ProfileN2Hint()},
 						}
 						for _, ch := range choices {
-							on := e.Profile == ch.p
 							hint := ch.hint
 							if ch.p != "" && ch.p == e.APK.Profile {
 								hint += " " + L.ProfileNeeded()
 							}
-							card := ui.ButtonBase(c.Key("det-prof-"+string(ch.p))).FillWidth().Padding(8, 10).Radius(radiusCtl).Selected(on).Label(ch.title)
-							if on {
-								card.Background(p.tint)
-							} else if card.Hovered() {
-								card.Background(p.subtle)
-							}
-							card.Children(func() {
-								ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-									ringCol := p.muted
-									if on {
-										ringCol = p.accent
-									}
-									ui.Box(c).Size(16, 16).Radius(8).Border(1.5, ringCol).Center().Margin(2, 0, 0, 0).Shrink(0).Children(func() {
-										if on {
-											ui.Box(c).Size(8, 8).Radius(4).Background(p.accent)
-										}
-									})
-									ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-										ui.Text(c, ch.title).FontSize(13).FontWeight(600).TextColor(p.text)
-										muted(c, hint, fontSmall).Wrap()
-									})
-								})
-							})
-							if card.Clicked() && e.Profile != ch.p {
-								e.Profile = ch.p
-								a.saveLibrary()
-							}
+							radioCard("det-prof-"+string(ch.p), ch.title, hint, e.Profile == ch.p, a.act(func() {
+								if e.Profile != ch.p {
+									e.Profile = ch.p
+									a.saveLibrary()
+								}
+							}))
 						}
 					})
 				}
 			})
 		}
-		ui.Column(c).FillWidth().Padding(12, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(p.hover).Children(func() {
-			ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Start).Children(func() {
-				tile(c, icCube, 32, p.hover, p.text)
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, L.GraphicsTitle()).FontWeight(600)
-					muted(c, L.GraphicsHint(), 13).Wrap()
+		ui.Column().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.BorderColor(p.hover), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Start)).Children(func() {
+				tile(icCube, 32, p.hover, p.text)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+					ui.Text(L.GraphicsTitle()).Style(style.FontWeight(600))
+					muted(L.GraphicsHint(), 13).Style(style.Wrap(true))
 				})
-				a.graphicsSelect(c, "det-gfx", &e.Graphics, true, func() { a.saveLibrary() }).Disabled(art)
+				a.graphicsSelect("det-gfx", &e.Graphics, true, a.saveLibrary).Disabled(art)
 			})
 			effGfx := e.Graphics
 			if effGfx == "" {
 				effGfx = a.prefs.Graphics
 			}
 			if art {
-				ui.Text(c, L.ARTGraphicsNote()).FontSize(12).TextColor(p.muted).Padding(0, 0, 0, 46).Wrap()
+				ui.Text(L.ARTGraphicsNote()).Style(style.FontSize(12), style.TextColor(p.muted), style.Padding(0, 0, 0, 46))
 			} else if effGfx == "vulkan" && a.report.Machine.VulkanTranslated {
-				ui.Text(c, L.VulkanTranslatedNote()).FontSize(12).TextColor(p.warn).Padding(0, 0, 0, 46).Wrap()
+				ui.Text(L.VulkanTranslatedNote()).Style(style.FontSize(12), style.TextColor(p.warn), style.Padding(0, 0, 0, 46))
 			}
 		})
 	})
-	muted(c, L.ChangesNextOpen(), 13).TextColor(p.muted)
+	muted(L.ChangesNextOpen(), 13)
 }
 
 // graphicsSelect chooses a graphics backend via a segmented control matching
-// design/. Returns: the control, for the caller to disable.
-func (a *App) graphicsSelect(c *ui.Context, key string, v *string, withDefault bool, changed func()) ui.Element {
+// design/, writing the choice to *v and calling changed.
+// Returns: the control, for the caller to disable.
+// Notes: made in a Dynamic that follows the model; *v is read as it is made.
+func (a *App) graphicsSelect(key string, v *string, withDefault bool, changed func()) ui.Element {
 	effective := *v
 	if withDefault && effective == "" {
 		effective = a.prefs.Graphics
@@ -632,32 +664,28 @@ func (a *App) graphicsSelect(c *ui.Context, key string, v *string, withDefault b
 		}
 	}
 	ids := []string{"auto", "vulkan", "d3d11"}
-	cur := 0
-	for i, id := range ids {
+	i := 0
+	for k, id := range ids {
 		if id == effective {
-			cur = i
+			i = k
 		}
 	}
-	seg := ui.Segmented(c.Key(key), &cur, L.GfxAuto(), "Vulkan", "Direct3D 11").Label(L.GraphicsTitle())
-	if seg.Changed() {
-		*v = ids[cur]
+	cur := ui.NewSignal(i)
+	return ui.Segmented(cur, L.GfxAuto(), "Vulkan", "Direct3D 11").Key(key).Label(L.GraphicsTitle()).OnChange(a.act(func() {
+		*v = ids[cur.Peek()]
 		changed()
-	}
-	return seg
+	}))
 }
 
 // docViewSheet shows a local text document (LICENSE or THIRD_PARTY_NOTICES.md).
-func (a *App) docViewSheet(c *ui.Context) {
-	if !a.docView.open {
-		return
-	}
-	sheet(c, "docview", &a.docView.open, a.docView.title, 740, func() {
-		ui.Text(c, a.docView.body).Font(fontMono).FontSize(fontSmall).Wrap()
+func (a *App) docViewSheet() {
+	a.sheet("docview", &a.docView.open, func() string { return a.docView.title }, 740, func() {
+		ui.Text(a.docView.body).Style(style.Font(fontMono), style.FontSize(fontSmall))
 	}, func() {
-		ui.Spacer(c)
-		if primary(c, "docview-ok", L.CloseDoc(), nil).Clicked() {
+		ui.Spacer()
+		primary("docview-ok", L.CloseDoc(), nil).OnClick(a.act(func() {
 			a.docView.open = false
-		}
+		}))
 	})
 }
 
@@ -688,142 +716,119 @@ func (a *App) openRemoveConfirm(id string) {
 
 // confirmDialog asks before what can't be undone (design/
 // CloseConfirm.html).
-func (a *App) confirmDialog(c *ui.Context) {
-	if !a.confirm.open {
-		return
-	}
-	p := pal(c)
-	title := L.CloseTitle()
-	var removeEntry *entry
-	if a.confirm.kind == confirmRemove {
-		removeEntry = a.entry(a.confirm.id)
-		if removeEntry == nil {
-			a.confirm = confirmState{}
-			return
+func (a *App) confirmDialog() {
+	p := pal()
+	ui.DialogBase(bind(a, &a.confirm.open), func(backdrop, panel ui.Element) {
+		title := L.CloseTitle()
+		if a.confirm.kind == confirmRemove {
+			if e := a.entry(a.confirm.id); e != nil {
+				title = L.RemoveTitle(e.APK.Label)
+			}
 		}
-		title = L.RemoveTitle(removeEntry.APK.Label)
-	}
-	ui.DialogBase(c.Key("confirm"), &a.confirm.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(p.scrim)
-		panel.Width(480).Radius(radiusDlg).Background(p.pane).Padding(24).Gap(14).Label(title).Children(func() {
-			ui.Text(c, title).FontSize(18).FontWeight(600).Level(1)
+		backdrop.Style(style.Background(p.scrim))
+		panel.Style(style.Direction(style.Vertical), style.Width(480), style.Radius(radiusDlg), style.Background(p.pane), style.Padding(24), style.Gap(14)).Label(title)
+		ui.Text(title).Style(style.FontSize(18), style.FontWeight(600)).Level(1)
+		ui.Dynamic(func() {
+			a.rev.Get()
 			if a.confirm.kind == confirmRemove {
-				muted(c, L.RemoveBody(), fontBody).Wrap()
-				delHint := L.RemoveDeleteDataHintEmpty()
-				if sz := a.appDataBytes[removeEntry.ID]; sz > 0 {
-					delHint = L.RemoveDeleteDataHint(mib(sz))
+				if e := a.entry(a.confirm.id); e != nil {
+					a.removeChoices(e)
 				}
-				choices := []struct {
-					key, title, hint string
-					keep             bool
-				}{
-					{"rm-keep-data", L.RemoveKeepData(), L.RemoveKeepDataHint(), true},
-					{"rm-del-data", L.RemoveDeleteData(), delHint, false},
-				}
-				ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Padding(4).Gap(4).Children(func() {
-					for _, ch := range choices {
-						on := a.confirm.keepData == ch.keep
-						card := ui.ButtonBase(c.Key(ch.key)).FillWidth().Padding(8, 10).Radius(radiusCtl).Selected(on).Label(ch.title)
-						if on {
-							card.Background(p.tint)
-						} else if card.Hovered() {
-							card.Background(p.subtle)
-						}
-						card.Children(func() {
-							ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-								ringCol := p.muted
-								if on {
-									ringCol = p.accent
-								}
-								ui.Box(c).Size(16, 16).Radius(8).Border(1.5, ringCol).Center().Margin(2, 0, 0, 0).Shrink(0).Children(func() {
-									if on {
-										ui.Box(c).Size(8, 8).Radius(4).Background(p.accent)
-									}
-								})
-								ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-									ui.Text(c, ch.title).FontSize(13).FontWeight(600).TextColor(p.text)
-									muted(c, ch.hint, fontSmall).Wrap()
-								})
-							})
-						})
-						if card.Clicked() && a.confirm.keepData != ch.keep {
-							a.confirm.keepData = ch.keep
-						}
-					}
-				})
-				ui.Row(c).FillWidth().Gap(8).Children(func() {
-					ui.Spacer(c)
-					if button(c, "rm-cancel", L.Cancel(), nil).Clicked() {
-						a.confirm = confirmState{}
-					}
-					if a.confirm.keepData {
-						if primary(c, "rm-ok", L.RemoveAPKOnly(), nil).Clicked() {
-							id := a.confirm.id
-							a.confirm = confirmState{}
-							a.details.open = false
-							a.removeEntry(id, true)
-						}
-					} else {
-						if dangerButton(c, "rm-ok", L.RemoveAndDeleteData()).Clicked() {
-							id := a.confirm.id
-							a.confirm = confirmState{}
-							a.details.open = false
-							a.removeEntry(id, false)
-						}
-					}
-				})
 				return
 			}
-			muted(c, L.CloseBody(), fontBody).Wrap()
-			panes := a.paneApps()
-			ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-				i := 0
-				line := func(id, word string, t tone) {
-					e := a.entry(id)
-					if e == nil {
-						return
-					}
-					ui.Row(c).FillWidth().Gap(10).Padding(10, 14).BorderWidth(min(float32(i), 1), 0, 0, 0).BorderColor(p.hover).Children(func() {
-						appIcon(c, e, 24)
-						ui.Text(c, e.APK.Label).Grow(1)
-						chip(c, word, t)
-					})
-					i++
-				}
-				for _, id := range panes {
-					line(id, L.Stops(), toneWarn)
-				}
-				for _, id := range a.windowApps() {
-					if a.prefs.CloseStopsAll {
-						line(id, L.Stops(), toneWarn)
-					} else {
-						line(id, L.KeepsRunning(), toneGood)
-					}
-				}
-			})
-			muted(c, L.CloseHint(), 13).Wrap()
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Checkbox(c.Key("close-dont"), &a.confirm.dontAsk, L.DontAskAgain())
-				ui.Spacer(c)
-				if button(c, "close-cancel", L.Cancel(), nil).Clicked() {
-					a.confirm = confirmState{}
-				}
-				n := len(panes)
-				if a.prefs.CloseStopsAll {
-					n += len(a.windowApps())
-				}
-				if primary(c, "close-ok", L.StopAndClose(n), nil).Clicked() {
-					if a.confirm.dontAsk {
-						pr := a.prefs
-						pr.AskOnClose = false
-						a.setPrefs(pr)
-					}
-					a.confirm = confirmState{closing: true}
-					if a.window != nil {
-						a.window.Close()
-					}
-				}
-			})
+			a.closeChoices()
 		})
+	})
+}
+
+// removeChoices are the remove confirmation's body: keep the app's data or
+// delete it, then Cancel and remove.
+// Notes: made in a Dynamic that follows the model.
+func (a *App) removeChoices(e *entry) {
+	p := pal()
+	muted(L.RemoveBody(), fontBody).Style(style.Wrap(true))
+	delHint := L.RemoveDeleteDataHintEmpty()
+	if sz := a.appDataBytes[e.ID]; sz > 0 {
+		delHint = L.RemoveDeleteDataHint(mib(sz))
+	}
+	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Padding(4), style.Gap(4)).Children(func() {
+		radioCard("rm-keep-data", L.RemoveKeepData(), L.RemoveKeepDataHint(), a.confirm.keepData, a.act(func() { a.confirm.keepData = true }))
+		radioCard("rm-del-data", L.RemoveDeleteData(), delHint, !a.confirm.keepData, a.act(func() { a.confirm.keepData = false }))
+	})
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+		ui.Spacer()
+		button("rm-cancel", L.Cancel(), nil).OnClick(a.act(func() {
+			a.confirm = confirmState{}
+		}))
+		remove := func(keepData bool) func() {
+			return a.act(func() {
+				id := a.confirm.id
+				a.confirm = confirmState{}
+				a.details.open = false
+				a.removeEntry(id, keepData)
+			})
+		}
+		if a.confirm.keepData {
+			primary("rm-ok", L.RemoveAPKOnly(), nil).OnClick(remove(true))
+		} else {
+			dangerButton("rm-ok", L.RemoveAndDeleteData()).OnClick(remove(false))
+		}
+	})
+}
+
+// closeChoices are the close confirmation's body: the apps that stop and
+// those that keep running, Don't ask again, then Cancel and Stop and close.
+// Notes: made in a Dynamic that follows the model.
+func (a *App) closeChoices() {
+	p := pal()
+	muted(L.CloseBody(), fontBody).Style(style.Wrap(true))
+	panes := a.paneApps()
+	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+		i := 0
+		line := func(id, word string, t tone) {
+			e := a.entry(id)
+			if e == nil {
+				return
+			}
+			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Padding(10, 14), style.BorderColor(p.hover), style.BorderWidth(min(float32(i), 1), 0, 0, 0)).Children(func() {
+				appIcon(e, 24)
+				ui.Text(e.APK.Label).Style(style.Grow(1))
+				chip(word, t)
+			})
+			i++
+		}
+		for _, id := range panes {
+			line(id, L.Stops(), toneWarn)
+		}
+		for _, id := range a.windowApps() {
+			if a.prefs.CloseStopsAll {
+				line(id, L.Stops(), toneWarn)
+			} else {
+				line(id, L.KeepsRunning(), toneGood)
+			}
+		}
+	})
+	muted(L.CloseHint(), 13).Style(style.Wrap(true))
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Checkbox(bind(a, &a.confirm.dontAsk), L.DontAskAgain()).Key("close-dont")
+		ui.Spacer()
+		button("close-cancel", L.Cancel(), nil).OnClick(a.act(func() {
+			a.confirm = confirmState{}
+		}))
+		n := len(panes)
+		if a.prefs.CloseStopsAll {
+			n += len(a.windowApps())
+		}
+		primary("close-ok", L.StopAndClose(n), nil).OnClick(a.act(func() {
+			if a.confirm.dontAsk {
+				pr := a.prefs
+				pr.AskOnClose = false
+				a.setPrefs(pr)
+			}
+			a.confirm = confirmState{closing: true}
+			if a.window != nil {
+				a.window.Close()
+			}
+		}))
 	})
 }

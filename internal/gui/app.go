@@ -29,7 +29,12 @@ import (
 
 // App is the interface's state.
 type App struct {
-	rt  winapk.Client
+	rt winapk.Client
+	// rev counts the changes of the model below, which is plain Go state:
+	// views read it in bindings and Dynamic regions to follow the model, and
+	// every change made in a handler (act) or brought back by later bumps it
+	// (touch).
+	rev *ui.Signal[int]
 	dir string // holds gui.json and library.json; "" keeps nothing (tests)
 	// demo keeps the library in memory: it holds sample apps.
 	demo   bool
@@ -65,15 +70,14 @@ type App struct {
 	sizes     map[string]size // each pane's room in the last frame
 	panesRoom size            // panes stage container bounds in the last frame
 	lastStage size            // last measured app stage bounds in the main window
-	// dragging is the tab dragged over the panes, "" for none; pending is
-	// what runs once the frame is built (afterFrame).
-	dragging, zonesFor string
-	pending            []func()
-	quitting           bool
-	sbClickAt          time.Time // last click time on sb-hide for single vs double click
+	// dragTab is the tab being dragged, "" for none: the panes show where
+	// it may go while it is.
+	dragTab   *ui.Signal[string]
+	quitting  bool
+	sbClickAt time.Time // last click time on sb-hide for single vs double click
 
-	homeQuery  string
-	homeFilter int // 0 all, 1 open
+	homeQuery  *ui.Signal[string]
+	homeFilter *ui.Signal[int] // 0 all, 1 open
 	diag       diagState
 	settings   settingsState
 	add        addState
@@ -172,7 +176,8 @@ type entry struct {
 	// LastFailed is the category of the last start that failed, "" if none.
 	LastFailed string `json:"lastFailed"`
 
-	icon ui.ImageSource
+	// icon is the launcher icon decoded, nil when the APK has none.
+	icon *ui.Bitmap
 }
 
 // runnable tells whether Open is offered: the verdict lets it run here.
@@ -256,15 +261,18 @@ func (f *frameSlot) put(src *image.RGBA) bool {
 
 // showFrame puts the newest waiting frame on screen and frees the buffer it
 // replaces. Main thread.
-func (s *session) showFrame() {
+// Returns: whether it was the first frame or one of a new size, which the
+// views must lay out again; the others repaint the bitmap's images alone.
+func (s *session) showFrame() bool {
 	f := &s.frames
 	f.mu.Lock()
 	img := f.next
 	f.next, f.queued = nil, false
 	f.mu.Unlock()
 	if img == nil {
-		return
+		return false
 	}
+	fresh := s.frame == nil || s.shown == nil || s.shown.Rect != img.Rect
 	if s.frame == nil {
 		s.frame = ui.NewBitmap(img)
 	} else {
@@ -276,6 +284,7 @@ func (s *session) showFrame() {
 		f.mu.Unlock()
 	}
 	s.shown = img
+	return fresh
 }
 
 // setView records the window that shows s, its own or else the main one, for
@@ -308,6 +317,7 @@ func New(rt winapk.Client, dir string, demo bool) *App {
 		open: map[string]*session{}, runs: map[string][]*session{},
 		staging: map[string]stageJob{}, stageSeq: map[string]uint64{},
 		sizes: map[string]size{}, appDataBytes: map[string]int64{},
+		rev: ui.NewSignal(0), homeQuery: ui.NewSignal(""), homeFilter: ui.NewSignal(0), dragTab: ui.NewSignal(""),
 	}
 	a.later = a.onMain
 	a.async = func(fn func()) { go fn() }
@@ -359,7 +369,7 @@ func (a *App) newEntry(apk winapk.APK) *entry {
 // loadIcon decodes the icon the APK carries.
 func (a *App) loadIcon(e *entry) {
 	if len(e.APK.Icon) > 0 {
-		if img, err := ui.DecodeImage(e.APK.Icon); err == nil {
+		if img, err := ui.DecodeBitmap(e.APK.Icon); err == nil {
 			e.icon = img
 		}
 	}
@@ -415,20 +425,52 @@ func (a *App) entry(id string) *entry {
 	return nil
 }
 
-// onMain runs fn on the main thread, redrawing every window after it.
+// touch tells the views that the model changed: those following it run
+// again. Main thread, in a handler or a window's Update.
+func (a *App) touch() { a.rev.Update(func(n int) int { return n + 1 }) }
+
+// act is a handler that changes the model: fn, then touch.
+func (a *App) act(fn func()) func() { return func() { fn(); a.touch() } }
+
+// bind follows a plain field of the model with a signal, for a widget that
+// edits one (a dialog's open flag, a segmented control, a check box): the
+// model's changes reach the signal, and the widget's the field, touched.
+// Notes: made in a view, it lasts as long as the part of the view that made
+// it; field outlives it.
+func bind[T comparable](a *App, field *T) *ui.Signal[T] {
+	sig := ui.NewSignal(*field)
+	ui.Watch(func() T { a.rev.Get(); return *field }, func(v, _ T) { sig.Set(v) })
+	ui.Watch(sig.Get, func(v, _ T) {
+		if *field != v {
+			*field = v
+			a.touch()
+		}
+	})
+	return sig
+}
+
+// onMain runs fn on the main thread as the main window runs a handler, then
+// touches the model so that every window shows the change.
+// Notes: views follow the model only through rev, so a change made without
+// touch shows only after the next one.
 func (a *App) onMain(fn func()) {
 	mygo.RunOnMain(func() {
-		fn()
-		if a.window != nil {
-			a.window.Invalidate()
-		}
-		if a.diagWin != nil {
-			a.diagWin.Invalidate()
-		}
-		for _, s := range a.open {
-			if s.win != nil {
-				s.win.Invalidate()
+		run := func() {
+			fn()
+			a.touch()
+			if a.diagWin != nil {
+				a.diagWin.Invalidate()
 			}
+			for _, s := range a.open {
+				if s.win != nil {
+					s.win.Invalidate()
+				}
+			}
+		}
+		if a.window != nil {
+			a.window.Update(run)
+		} else {
+			run()
 		}
 	})
 }
@@ -800,7 +842,11 @@ func (a *App) startRuntime(e *entry, s *session) {
 			}
 			w := s.view.Load()
 			show := func() {
-				s.showFrame()
+				// A first frame, or one of another size, changes what the
+				// pane shows; the others only repaint its image.
+				if s.showFrame() {
+					a.touch()
+				}
 				// It moved to another window while the frame waited.
 				if cur := s.view.Load(); cur != nil && cur != w {
 					cur.Invalidate()

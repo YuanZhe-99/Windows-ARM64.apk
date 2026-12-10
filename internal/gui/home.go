@@ -6,71 +6,88 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Windows-ARM64.apk/internal/winapk"
 	L "github.com/YuanZhe-99/Windows-ARM64.apk/locales"
 )
 
-// homeView is Home: Apps with Check this PC and Add APK…, search, All or
-// Open, then one row per app; empty, a place to drop an APK and what runs
-// on this PC today. A dropped APK opens Add an app.
-func (a *App) homeView(c *ui.Context) {
-	if a.details.open {
-		a.detailsView(c)
-		return
-	}
-	p := pal(c)
-	body := ui.Column(c.Key("home")).Fill()
-	if apk := firstAPK(body.DroppedFiles()); apk != "" {
-		a.inspect(apk)
-	}
-	over := body.FileDragOver()
-	body.Children(func() {
-		ui.Row(c).FillWidth().Padding(18, 24, 10, 24).Gap(8).Shrink(0).Children(func() {
-			ui.Text(c, L.HomeApps()).FontSize(fontTitle).FontWeight(600).Grow(1).Level(1)
-			if button(c, "home-check", L.CheckThisPC(), nil).Clicked() {
-				a.showTab(tabDiag, false)
-				a.check()
-			}
-			if primary(c, "home-add", L.AddAPK(), icPlus).Clicked() {
-				a.chooseAPK()
-			}
-		})
-		if len(a.library) == 0 {
-			a.emptyHome(c, over)
+// homeView is Home: the library, or an app's Details over it.
+func (a *App) homeView() {
+	ui.DynamicOn(func() bool { a.rev.Get(); return a.details.open && a.entry(a.details.id) != nil }, func(details bool) {
+		if details {
+			a.detailsView()
 			return
 		}
-		ui.Row(c).FillWidth().Padding(0, 24, 10, 24).Gap(10).Shrink(0).Children(func() {
-			ui.SearchField(c.Key("home-search"), &a.homeQuery).Placeholder(L.SearchApps()).Width(260)
-			ui.Segmented(c.Key("home-filter"), &a.homeFilter, L.FilterAll(), L.FilterOpen()).Label(L.FilterLabel())
-			ui.Spacer(c)
-			muted(c, L.AppsCount(len(a.library)), 13)
+		a.libraryView()
+	})
+}
+
+// libraryView is Home's library: Apps with Check this PC and Add APK…,
+// search, All or Open, then one row per app; empty, a place to drop an APK
+// and what runs on this PC today. A dropped APK opens Add an app.
+func (a *App) libraryView() {
+	p := pal()
+	over := ui.NewSignal(false)
+	body := ui.Column().Key("home").Style(style.Width(style.Fill), style.Height(style.Fill)).
+		OnFileDragOver(over.Set).
+		OnFileDrop(func(files []string) {
+			if apk := firstAPK(files); apk != "" {
+				a.inspect(apk)
+				a.touch()
+			}
 		})
-		list := ui.Scroll(c.Key("home-list")).Grow(1).FillWidth().Padding(0, 24, 16, 24).Gap(0)
-		if over {
-			list.Background(p.tint.Alpha(0.5))
-		}
-		list.Children(func() {
-			ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-				n := 0
-				q := strings.ToLower(strings.TrimSpace(a.homeQuery))
-				for _, e := range a.library {
-					s := a.open[e.ID]
-					if a.homeFilter == 1 && (s == nil || !s.live()) {
-						continue
-					}
-					if q != "" && !strings.Contains(strings.ToLower(e.APK.Label+" "+e.APK.Package), q) {
-						continue
-					}
-					a.appRow(c, e, n > 0)
-					n++
-				}
-				if n == 0 {
-					muted(c, L.NoAppsFound(), 13).Padding(16)
-				}
+	body.Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Padding(18, 24, 10, 24), style.Gap(8), style.NoShrink(true)).Children(func() {
+			ui.Text(L.HomeApps()).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Grow(1)).Level(1)
+			button("home-check", L.CheckThisPC(), nil).OnClick(a.act(func() {
+				a.showTab(tabDiag, false)
+				a.check()
+			}))
+			primary("home-add", L.AddAPK(), icPlus).OnClick(a.chooseAPK)
+		})
+		ui.DynamicOn(func() bool { a.rev.Get(); return len(a.library) == 0 }, func(empty bool) {
+			if empty {
+				a.emptyHome(over)
+				return
+			}
+			ui.Row().Style(style.Width(style.Fill), style.Padding(0, 24, 10, 24), style.Gap(10), style.NoShrink(true)).Children(func() {
+				ui.SearchField(a.homeQuery).Placeholder(L.SearchApps()).Key("home-search").Style(style.Width(260))
+				ui.Segmented(a.homeFilter, L.FilterAll(), L.FilterOpen()).Key("home-filter").Label(L.FilterLabel())
+				ui.Spacer()
+				muted(func() string { a.rev.Get(); return L.AppsCount(len(a.library)) }, 13)
 			})
-			muted(c, L.HomeFoot(), 13).Margin(12, 0, 0, 0).Wrap()
+			ui.ScrollView().Key("home-list").Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 24, 16, 24), style.Gap(0),
+				style.Background(func() style.Color {
+					if over.Get() {
+						return p.tint.Alpha(0.5)
+					}
+					return style.Transparent
+				})).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+					ui.Dynamic(func() {
+						a.rev.Get()
+						q := strings.ToLower(strings.TrimSpace(a.homeQuery.Get()))
+						openOnly := a.homeFilter.Get() == 1
+						n := 0
+						for _, e := range a.library {
+							if s := a.open[e.ID]; openOnly && (s == nil || !s.live()) {
+								continue
+							}
+							if q != "" && !strings.Contains(strings.ToLower(e.APK.Label+" "+e.APK.Package), q) {
+								continue
+							}
+							a.appRow(e, n > 0)
+							n++
+						}
+						if n == 0 {
+							muted(L.NoAppsFound(), 13).Style(style.Padding(16))
+						}
+					})
+				})
+				muted(L.HomeFoot(), 13).Style(style.Margin(12, 0, 0, 0), style.Wrap(true))
+			})
 		})
 	})
 }
@@ -84,39 +101,49 @@ func fileExt(path string) string {
 }
 
 // emptyHome is Home with no apps: drop or choose an APK, and what runs on
-// this PC today (design/LibraryEmpty.html).
-func (a *App) emptyHome(c *ui.Context, over bool) {
-	p := pal(c)
-	ui.Scroll(c.Key("home-empty")).Grow(1).FillWidth().Padding(8, 24, 24, 24).Gap(20).Children(func() {
-		drop := ui.Column(c).FillWidth().Padding(36, 24).Gap(10).AlignItems(ui.Center).Radius(radiusCard).Border(2, p.border).BorderStyle(ui.BorderDashed)
-		if over {
-			drop.Background(p.tint).BorderColor(p.accent)
-		}
-		drop.Children(func() {
-			tile(c, icApk, 44, p.tint, p.accentText)
-			ui.Text(c, L.EmptyTitle()).FontSize(18).FontWeight(600)
-			muted(c, L.EmptyBody(), fontBody).Wrap().MaxWidth(480).TextAlign(ui.Center)
-			if primary(c, "empty-choose", L.ChooseAPK(), nil).Clicked() {
-				a.chooseAPK()
-			}
+// this PC today (design/LibraryEmpty.html). over tells while files are
+// dragged over Home.
+func (a *App) emptyHome(over *ui.Signal[bool]) {
+	p := pal()
+	ui.ScrollView().Key("home-empty").Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 24, 24, 24), style.Gap(20)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(36, 24), style.Gap(10), style.Align(style.Center), style.Radius(radiusCard), style.BorderWidth(2), style.BorderStyle(style.Dashed),
+			style.BorderColor(func() style.Color {
+				if over.Get() {
+					return p.accent
+				}
+				return p.border
+			}),
+			style.Background(func() style.Color {
+				if over.Get() {
+					return p.tint
+				}
+				return style.Transparent
+			})).Children(func() {
+			tile(icApk, 44, p.tint, p.accentText)
+			ui.Text(L.EmptyTitle()).Style(style.FontSize(18), style.FontWeight(600))
+			muted(L.EmptyBody(), fontBody).Style(style.Wrap(true), style.MaxWidth(480), style.TextAlign(style.Center))
+			primary("empty-choose", L.ChooseAPK(), nil).OnClick(a.chooseAPK)
 		})
-		sectionTitle(c, L.RunsToday())
-		ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-			for i, f := range a.todayRows() {
-				ui.Row(c).FillWidth().Gap(14).Padding(12, 16).BorderWidth(min(float32(i), 1), 0, 0, 0).BorderColor(p.hover).Children(func() {
-					tile(c, f.icon, 32, p.hover, p.text)
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						ui.Text(c, f.title).FontWeight(600)
-						muted(c, f.hint, 13).Wrap()
+		sectionTitle(L.RunsToday())
+		ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+			ui.Dynamic(func() {
+				a.rev.Get()
+				for i, f := range a.todayRows() {
+					ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(12, 16), style.BorderColor(p.hover), style.BorderWidth(min(float32(i), 1), 0, 0, 0)).Children(func() {
+						tile(f.icon, 32, p.hover, p.text)
+						ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+							ui.Text(f.title).Style(style.FontWeight(600))
+							muted(f.hint, 13).Style(style.Wrap(true))
+						})
+						chip(f.word, f.tone)
 					})
-					chip(c, f.word, f.tone)
-				})
-			}
+				}
+			})
 		})
-		muted(c, L.TrustNote(), 13).Wrap()
-		if link(c, "empty-diag", L.SeeFullCheck()).Clicked() {
+		muted(L.TrustNote(), 13).Style(style.Wrap(true))
+		link("empty-diag", L.SeeFullCheck()).OnClick(a.act(func() {
 			a.showTab(tabDiag, false)
-		}
+		}))
 	})
 }
 
@@ -166,135 +193,131 @@ func (a *App) todayRows() []todayRow {
 // appRow is an app on Home: its icon and label, what it is and how it
 // opens, a chip where something is limited, its state, and Open with ▾ —
 // Details where it can't run here. Right-click opens its menu.
-func (a *App) appRow(c *ui.Context, e *entry, border bool) {
-	p := pal(c)
+// Notes: made in a Dynamic that follows the model.
+func (a *App) appRow(e *entry, border bool) {
+	p := pal()
 	s := a.open[e.ID]
 	live := s != nil && s.live()
-	row := ui.Row(c.Key("row-"+e.ID)).FillWidth().Gap(14).Padding(12, 16).AlignItems(ui.Center)
+	bw := float32(0)
 	if border {
-		row.BorderWidth(1, 0, 0, 0).BorderColor(p.hover)
+		bw = 1
 	}
-	if row.Hovered() {
-		row.Background(p.subtle)
-	}
+	row := ui.Row().Key("row-"+e.ID).Style(style.Width(style.Fill), style.Gap(14), style.Padding(12, 16), style.Align(style.Center),
+		style.BorderWidth(bw, 0, 0, 0), style.BorderColor(p.hover), style.Hover(style.Background(p.subtle)))
 	row.ContextMenu(func(m *ui.Menu) { a.rowMenu(m, e) })
 	row.Children(func() {
-		appIcon(c, e, 36)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, e.APK.Label).FontWeight(600).Ellipsis("…").MaxLines(1)
-			muted(c, a.appLine(e), 13).Ellipsis("…").MaxLines(1)
+		appIcon(e, 36)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(e.APK.Label).Style(style.FontWeight(600), style.Ellipsis("…"), style.MaxLines(1))
+			muted(a.appLine(e), 13).Style(style.Ellipsis("…"), style.MaxLines(1))
 		})
 		if word, t, ok := a.appChip(e); ok {
-			chip(c, word, t)
+			chip(word, t)
 		}
 		state := L.StateStopped()
 		if s != nil {
 			state = stateWords(s, false, e, a)
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(100).Shrink(0).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.MinWidth(100), style.NoShrink(true)).Children(func() {
 			if live {
-				dot(c, p.success)
-				ui.Text(c, state).FontSize(13).TextColor(p.success).NoWrap()
+				dot(p.success)
+				ui.Text(state).Style(style.FontSize(13), style.TextColor(p.success), style.NoWrap(true))
 			} else if s != nil && s.state.Phase == winapk.Failed {
-				ui.Text(c, state).FontSize(13).TextColor(p.danger).NoWrap()
+				ui.Text(state).Style(style.FontSize(13), style.TextColor(p.danger), style.NoWrap(true))
 			} else {
-				muted(c, state, 13).NoWrap()
+				muted(state, 13).Style(style.NoWrap(true))
 			}
 		})
 		switch {
 		case a.missing[e.APK.Path] && !live:
-			if button(c, "locate-"+e.ID, L.Locate(), nil).Clicked() {
+			button("locate-"+e.ID, L.Locate(), nil).OnClick(func() {
 				a.locate(e)
-			}
+			})
 		case !e.runnable():
-			if button(c, "details-"+e.ID, L.Details(), nil).Clicked() {
+			button("details-"+e.ID, L.Details(), nil).OnClick(a.act(func() {
 				a.openDetails(e.ID)
-			}
+			}))
 		case live:
-			a.showButton(c, e)
+			a.showButton(e)
 		default:
-			a.openButton(c, e)
+			a.openButton(e)
 		}
 	})
 }
 
 // showButton is the split button for an already-open app: Show and ▾.
-func (a *App) showButton(c *ui.Context, e *entry) {
-	p := pal(c)
-	ui.Row(c).Shrink(0).Children(func() {
-		b := ui.ButtonBase(c.Key("show-"+e.ID)).Height(32).Padding(0, 12).Radius(radiusCtl).Border(1, p.border).Background(p.pane).Label(L.Show())
-		if b.Hovered() {
-			b.Background(p.hover)
-		}
-		b.Children(func() { ui.Text(c, L.Show()).TextColor(p.text).NoWrap() })
-		if b.Clicked() {
-			a.reveal(e.ID)
-		}
-		m := ui.ButtonBase(c.Key("show-more-"+e.ID)).Size(28, 32).Radius(radiusCtl).Margin(0, 0, 0, 1).Border(1, p.border).Background(p.pane).Center().Label(L.More())
-		if m.Hovered() {
-			m.Background(p.hover)
-		}
-		m.Children(func() { ui.Icon(c, icChevron).FontSize(14).TextColor(p.text) })
-		m.Menu(func(m *ui.Menu) { a.rowMenu(m, e) })
+func (a *App) showButton(e *entry) {
+	p := pal()
+	ui.Row().Style(style.NoShrink(true)).Children(func() {
+		ui.ButtonBase().Key("show-"+e.ID).Label(L.Show()).
+			Style(style.Height(32), style.Padding(0, 12), style.Radius(radiusCtl), style.BorderWidth(1), style.BorderColor(p.border), style.Background(p.pane), style.Hover(style.Background(p.hover))).
+			OnClick(a.act(func() { a.reveal(e.ID) })).
+			Children(func() {
+				ui.Text(L.Show()).Style(style.TextColor(p.text), style.NoWrap(true))
+			})
+		ui.ButtonBase().Key("show-more-"+e.ID).Label(L.More()).
+			Style(style.Width(28), style.Height(32), style.Radius(radiusCtl), style.Margin(0, 0, 0, 1), style.BorderWidth(1), style.BorderColor(p.border), style.Background(p.pane), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover))).
+			Menu(func(m *ui.Menu) { a.rowMenu(m, e) }).
+			Children(func() {
+				ui.Icon(icChevron).Style(style.FontSize(14), style.TextColor(p.text))
+			})
 	})
 }
 
 // openButton is the split button: Open (the app's default way) and ▾,
-// which offers the other ways once.
-func (a *App) openButton(c *ui.Context, e *entry) {
-	p := pal(c)
+// which offers the other ways once. Without a Java runtime both are
+// disabled, Open saying why.
+func (a *App) openButton(e *entry) {
+	p := pal()
 	ready := a.report.Ready()
-	ui.Row(c).Shrink(0).Children(func() {
+	ui.Row().Style(style.NoShrink(true)).Children(func() {
 		label := L.OpenAsPane()
 		if e.InWindow {
 			label = L.OpenInWindow()
 		}
-		b := ui.ButtonBase(c.Key("open-"+e.ID)).Height(32).Padding(0, 12).Radius(radiusCtl).Background(p.accent).Label(label).Disabled(!ready)
-		if !ready {
-			b.Opacity(0.45).Tooltip(L.OpenNeedsJava())
-		}
-		b.Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icPlay).FontSize(12).TextColor(p.onAccent)
-				ui.Text(c, L.Open()).FontWeight(600).TextColor(p.onAccent).NoWrap()
+		b := ui.ButtonBase().Key("open-"+e.ID).Label(label).Disabled(!ready).
+			Style(style.Height(32), style.Padding(0, 12), style.Radius(radiusCtl), style.Background(p.accent)).
+			OnClick(a.act(func() { a.launch(e, e.InWindow, false) })).
+			Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.Icon(icPlay).Style(style.FontSize(12), style.TextColor(p.onAccent))
+					ui.Text(L.Open()).Style(style.FontWeight(600), style.TextColor(p.onAccent), style.NoWrap(true))
+				})
 			})
-		})
-		if b.Clicked() {
-			a.launch(e, e.InWindow, false)
-		}
-		m := ui.ButtonBase(c.Key("open-more-"+e.ID)).Size(28, 32).Radius(radiusCtl).Margin(0, 0, 0, 1).Background(p.accent).Center().Label(L.OpenOtherWays()).Disabled(!ready)
 		if !ready {
-			m.Opacity(0.45)
+			b.Tooltip(L.OpenNeedsJava())
 		}
-		m.Children(func() { ui.Icon(c, icChevron).FontSize(14).TextColor(p.onAccent) })
-		m.Menu(func(m *ui.Menu) { a.openItems(m, e) })
+		ui.ButtonBase().Key("open-more-"+e.ID).Label(L.OpenOtherWays()).Disabled(!ready).
+			Style(style.Width(28), style.Height(32), style.Radius(radiusCtl), style.Margin(0, 0, 0, 1), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).
+			Menu(func(m *ui.Menu) { a.openItems(m, e) }).
+			Children(func() {
+				ui.Icon(icChevron).Style(style.FontSize(14), style.TextColor(p.onAccent))
+			})
 	})
 }
 
 // openItems are the ways to open an app just this once, then Change how
 // it opens… (design/OpenMenu.html).
 func (a *App) openItems(m *ui.Menu, e *entry) {
-	p1 := m.Item(L.OpenAsPane()).Icon(miPane).Subtitle(L.OpenAsPaneSub())
-	if !e.InWindow {
-		p1.Trailing(L.Default())
-	}
-	if p1.Chosen() {
+	pane := m.Item(L.OpenAsPane()).Icon(miPane).Subtitle(L.OpenAsPaneSub()).OnClick(a.act(func() {
 		a.launch(e, false, false)
+	}))
+	if !e.InWindow {
+		pane.Trailing(L.Default())
 	}
-	if m.Item(L.OpenBeside()).Icon(miSplitR).Subtitle(L.OpenBesideSub()).Chosen() {
+	m.Item(L.OpenBeside()).Icon(miSplitR).Subtitle(L.OpenBesideSub()).OnClick(a.act(func() {
 		a.launch(e, false, true)
-	}
-	p2 := m.Item(L.OpenInWindow()).Icon(miWindow).Subtitle(L.OpenInWindowSub())
-	if e.InWindow {
-		p2.Trailing(L.Default())
-	}
-	if p2.Chosen() {
+	}))
+	win := m.Item(L.OpenInWindow()).Icon(miWindow).Subtitle(L.OpenInWindowSub()).OnClick(a.act(func() {
 		a.launch(e, true, false)
+	}))
+	if e.InWindow {
+		win.Trailing(L.Default())
 	}
 	m.Separator()
-	if m.Item(L.ChangeHowOpens(e.APK.Label)).Icon(miGear).Chosen() {
+	m.Item(L.ChangeHowOpens(e.APK.Label)).Icon(miGear).OnClick(a.act(func() {
 		a.openDetails(e.ID)
-	}
+	}))
 }
 
 // rowMenu is an app's menu on Home (design/ContextMenu.html).
@@ -302,54 +325,54 @@ func (a *App) rowMenu(m *ui.Menu, e *entry) {
 	s := a.open[e.ID]
 	switch {
 	case s != nil && s.live() && s.win != nil:
-		if m.Item(L.ShowWindow()).Icon(miWindow).Trailing("Enter").Chosen() {
+		m.Item(L.ShowWindow()).Icon(miWindow).Trailing("Enter").OnClick(a.act(func() {
 			a.reveal(e.ID)
-		}
-		if m.Item(L.BackToMain()).Icon(miDockIn).Trailing(L.AsPane()).Chosen() {
+		}))
+		m.Item(L.BackToMain()).Icon(miDockIn).Trailing(L.AsPane()).OnClick(a.act(func() {
 			a.toPane(e.ID)
-		}
-		if m.Item(L.OpenBeside()).Icon(miSplitR).Chosen() {
+		}))
+		m.Item(L.OpenBeside()).Icon(miSplitR).OnClick(a.act(func() {
 			a.toPane(e.ID)
 			if a.cur != nil {
 				a.splitWith(a.cur.focus, appTab(e.ID), true)
 			}
-		}
+		}))
 	case s != nil && s.live():
-		if m.Item(L.Show()).Icon(miPane).Trailing("Enter").Chosen() {
+		m.Item(L.Show()).Icon(miPane).Trailing("Enter").OnClick(a.act(func() {
 			a.reveal(e.ID)
-		}
-		if m.Item(L.OpenInOwnWindow()).Icon(miWindow).Chosen() {
+		}))
+		m.Item(L.OpenInOwnWindow()).Icon(miWindow).OnClick(a.act(func() {
 			a.toWindow(e.ID)
-		}
+		}))
 	case e.runnable():
 		ready := a.report.Ready()
-		if m.Item(L.OpenAsPane()).Icon(miPane).Disabled(!ready).Chosen() {
+		m.Item(L.OpenAsPane()).Icon(miPane).Disabled(!ready).OnClick(a.act(func() {
 			a.launch(e, false, false)
-		}
-		if m.Item(L.OpenBeside()).Icon(miSplitR).Disabled(!ready).Chosen() {
+		}))
+		m.Item(L.OpenBeside()).Icon(miSplitR).Disabled(!ready).OnClick(a.act(func() {
 			a.launch(e, false, true)
-		}
-		if m.Item(L.OpenInWindow()).Icon(miWindow).Disabled(!ready).Chosen() {
+		}))
+		m.Item(L.OpenInWindow()).Icon(miWindow).Disabled(!ready).OnClick(a.act(func() {
 			a.launch(e, true, false)
-		}
+		}))
 	}
 	if s != nil && s.live() {
 		m.Separator()
-		if m.Item(L.Stop()).Icon(miStop).Chosen() {
+		m.Item(L.Stop()).Icon(miStop).OnClick(a.act(func() {
 			a.stopApp(e.ID, false)
-		}
+		}))
 	}
 	m.Separator()
 	a.appMenuItems(m, e)
 	if !strings.HasPrefix(e.APK.Path, "sample:") && !a.missing[e.APK.Path] {
-		if m.Item(L.OpenFolder()).Icon(miFolder).Chosen() {
+		m.Item(L.OpenFolder()).Icon(miFolder).OnClick(func() {
 			a.async(func() { mygo.Shell.ShowItemInFolder(e.APK.Path) })
-		}
+		})
 	}
 	m.Separator()
-	if m.Item(L.RemoveFromLibrary()).Icon(miTrash).Danger().Chosen() {
+	m.Item(L.RemoveFromLibrary()).Icon(miTrash).Danger().OnClick(a.act(func() {
 		a.openRemoveConfirm(e.ID)
-	}
+	}))
 }
 
 // appLine says what an app is and how it opens.
@@ -402,35 +425,43 @@ type installState struct {
 
 // javaCard is the card above the panes while no Java runtime is found:
 // what Windows-ARM64.apk would get and where, or how far getting it is.
-func (a *App) javaCard(c *ui.Context) {
-	if a.checked.IsZero() || a.report.Ready() {
-		return
-	}
-	p := pal(c)
-	ui.Column(c.Key("java-card")).FillWidth().Shrink(0).Padding(0, 0, margin, 0).Children(func() {
-		ui.Row(c).FillWidth().Gap(14).Padding(14, 18).Radius(radiusCard).Background(p.tint).Border(1, p.tintBorder).AlignItems(ui.Center).Children(func() {
-			tile(c, icJava, 36, p.pane, p.accentText)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, L.JavaCardTitle()).FontWeight(600).TextColor(p.accentText)
-				if a.install.running {
-					muted(c, installWords(a.install.step), 13)
-					ui.Progress(c, a.installFrac()).FillWidth().MaxWidth(420)
+func (a *App) javaCard() {
+	p := pal()
+	ui.DynamicOn(func() int {
+		a.rev.Get()
+		switch {
+		case a.checked.IsZero() || a.report.Ready():
+			return 0
+		case a.install.running:
+			return 2
+		}
+		return 1
+	}, func(mode int) {
+		if mode == 0 {
+			return
+		}
+		running := mode == 2
+		ui.Column().Key("java-card").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, 0, margin, 0)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(14, 18), style.Radius(radiusCard), style.Background(p.tint), style.BorderWidth(1), style.BorderColor(p.tintBorder), style.Align(style.Center)).Children(func() {
+				tile(icJava, 36, p.pane, p.accentText)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Text(L.JavaCardTitle()).Style(style.FontWeight(600), style.TextColor(p.accentText))
+					if running {
+						muted(func() string { a.rev.Get(); return installWords(a.install.step) }, 13)
+						ui.ProgressBar(func() float64 { a.rev.Get(); return a.installFrac() }).Style(style.Width(style.Fill), style.MaxWidth(420))
+						return
+					}
+					muted(L.JavaCardBody(), 13).Style(style.Wrap(true))
+				})
+				if running {
+					button("java-show", L.ShowProgress(), nil).OnClick(a.act(func() {
+						a.install.shown = true
+					}))
 					return
 				}
-				muted(c, L.JavaCardBody(), 13).Wrap()
+				button("java-folder", L.UseFolder(), nil).OnClick(a.chooseJavaFolder)
+				primary("java-get", L.GetJava(), icDownload).OnClick(a.act(a.installJava))
 			})
-			if a.install.running {
-				if button(c, "java-show", L.ShowProgress(), nil).Clicked() {
-					a.install.shown = true
-				}
-				return
-			}
-			if button(c, "java-folder", L.UseFolder(), nil).Clicked() {
-				a.chooseJavaFolder()
-			}
-			if primary(c, "java-get", L.GetJava(), icDownload).Clicked() {
-				a.installJava()
-			}
 		})
 	})
 }
@@ -468,6 +499,8 @@ func installWords(s winapk.InstallStep) string {
 
 // installJava gets Windows-ARM64.apk's own Java runtime, showing the
 // steps; doctor checks again after it.
+// Notes: progress reaches the view at each step and each whole percent, not
+// at every block downloaded.
 func (a *App) installJava() {
 	if a.install.running {
 		return
@@ -475,18 +508,22 @@ func (a *App) installJava() {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.install = installState{running: true, shown: true, cancel: cancel}
 	a.async(func() {
+		lastStep, lastFrac := winapk.InstallStep(-1), -1.0
 		err := a.rt.InstallJava(ctx, javaDir(), func(s winapk.InstallStep, f float64) {
+			if s == lastStep && f-lastFrac < 0.01 && f < 1 {
+				return
+			}
+			lastStep, lastFrac = s, f
 			a.later(func() { a.install.step, a.install.frac = s, f })
 		})
 		a.later(func() {
 			cancel()
-			a.install.running = false
+			a.install.running, a.install.shown = false, false
 			if err != nil && ctx.Err() == nil {
 				a.install.failed = true
 				a.setToast(L.JavaFailed())
 				return
 			}
-			a.install.shown = false
 			pr := a.prefs
 			pr.JavaHome = ""
 			a.setPrefs(pr)
@@ -497,70 +534,72 @@ func (a *App) installJava() {
 
 // installDialog shows getting the runtime step by step (design/
 // RuntimeInstall.html); Hide leaves the card's progress, Cancel stops it.
-func (a *App) installDialog(c *ui.Context) {
-	if !a.install.shown || !a.install.running {
-		return
-	}
-	p := pal(c)
-	ui.DialogBase(c.Key("install"), &a.install.shown, func(backdrop, panel ui.Element) {
-		backdrop.Background(p.scrim)
-		panel.Width(520).Radius(radiusDlg).Background(p.pane).Clip().Label(L.GettingJava()).Children(func() {
-			ui.Row(c).FillWidth().Height(52).Padding(0, 12, 0, 20).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.border).Children(func() {
-				ui.Text(c, L.GettingJava()).FontSize(16).FontWeight(600).Grow(1).Level(1)
-				if iconButton(c, "install-x", icClose, L.Hide()).Clicked() {
+func (a *App) installDialog() {
+	p := pal()
+	ui.DialogBase(bind(a, &a.install.shown), func(backdrop, panel ui.Element) {
+		backdrop.Style(style.Background(p.scrim))
+		panel.Style(style.Width(520), style.Radius(radiusDlg), style.Background(p.pane), style.Overflow(style.Clip)).Label(L.GettingJava()).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(52), style.Padding(0, 12, 0, 20), style.Align(style.Center), style.BorderColor(p.border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Text(L.GettingJava()).Style(style.FontSize(16), style.FontWeight(600), style.Grow(1)).Level(1)
+				iconButton("install-x", icClose, L.Hide()).OnClick(a.act(func() {
 					a.install.shown = false
-				}
+				}))
 			})
-			ui.Column(c).FillWidth().Padding(20, 24).Gap(14).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, installWords(a.install.step)).FontWeight(600).Grow(1)
-					if a.install.step == winapk.StepDownload {
-						const estMB = 198
-						done := int(a.install.frac * estMB)
-						muted(c, L.DownloadMB(fmt.Sprintf("%d", done), fmt.Sprintf("%d", estMB)), fontSmall)
+			ui.Column().Style(style.Width(style.Fill), style.Padding(20, 24), style.Gap(14)).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						ui.Text(installWords(a.install.step)).Style(style.FontWeight(600), style.Grow(1))
+						if a.install.step == winapk.StepDownload {
+							const estMB = 198
+							done := int(a.install.frac * estMB)
+							muted(L.DownloadMB(fmt.Sprintf("%d", done), fmt.Sprintf("%d", estMB)), fontSmall)
+						}
+					})
+					ui.ProgressBar(a.installFrac()).Style(style.Width(style.Fill))
+					steps := []struct {
+						s           winapk.InstallStep
+						title, hint string
+					}{
+						{winapk.StepDownload, L.StepDownloadTitle(), L.StepDownloadHint()},
+						{winapk.StepCheck, L.StepCheckTitle(), L.StepCheckHint()},
+						{winapk.StepInstall, L.StepInstallTitle(), javaDir()},
+						{winapk.StepTest, L.StepTestTitle(), ""},
 					}
-				})
-				ui.Progress(c, a.installFrac()).FillWidth()
-				steps := []struct {
-					s           winapk.InstallStep
-					title, hint string
-				}{
-					{winapk.StepDownload, L.StepDownloadTitle(), L.StepDownloadHint()},
-					{winapk.StepCheck, L.StepCheckTitle(), L.StepCheckHint()},
-					{winapk.StepInstall, L.StepInstallTitle(), javaDir()},
-					{winapk.StepTest, L.StepTestTitle(), ""},
-				}
-				ui.Column(c).FillWidth().Border(1, p.border).Radius(radiusCard).Clip().Children(func() {
-					for i, st := range steps {
-						ui.Row(c).FillWidth().Gap(12).Padding(10, 14).BorderWidth(min(float32(i), 1), 0, 0, 0).BorderColor(p.hover).Children(func() {
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								ui.Text(c, st.title).FontWeight(600)
-								if st.hint != "" {
-									muted(c, st.hint, fontSmall).Wrap()
+					ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
+						for i, st := range steps {
+							ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Padding(10, 14), style.BorderColor(p.hover), style.BorderWidth(min(float32(i), 1), 0, 0, 0)).Children(func() {
+								ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+									ui.Text(st.title).Style(style.FontWeight(600))
+									if st.hint != "" {
+										muted(st.hint, fontSmall).Style(style.Wrap(true))
+									}
+								})
+								switch {
+								case st.s < a.install.step:
+									chip(L.StepDoneChip(), toneGood)
+								case st.s == a.install.step:
+									chip(L.StepNow(), toneAccent)
+								default:
+									chip(L.StepNext(), toneNeutral)
 								}
 							})
-							switch {
-							case st.s < a.install.step:
-								chip(c, L.StepDoneChip(), toneGood)
-							case st.s == a.install.step:
-								chip(c, L.StepNow(), toneAccent)
-							default:
-								chip(c, L.StepNext(), toneNeutral)
-							}
-						})
-					}
+						}
+					})
 				})
-				muted(c, L.JavaPrivate(), 13).Wrap()
+				muted(L.JavaPrivate(), 13).Style(style.Wrap(true))
 			})
-			ui.Row(c).FillWidth().Padding(12, 24).Gap(8).Background(p.subtle).BorderWidth(1, 0, 0, 0).BorderColor(p.border).Children(func() {
-				ui.Spacer(c)
-				if button(c, "install-cancel", L.Cancel(), nil).Clicked() && a.install.cancel != nil {
-					a.install.cancel()
+			ui.Row().Style(style.Width(style.Fill), style.Padding(12, 24), style.Gap(8), style.Background(p.subtle), style.BorderColor(p.border), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+				ui.Spacer()
+				button("install-cancel", L.Cancel(), nil).OnClick(a.act(func() {
+					if a.install.cancel != nil {
+						a.install.cancel()
+						a.install.shown = false
+					}
+				}))
+				primary("install-hide", L.Hide(), nil).OnClick(a.act(func() {
 					a.install.shown = false
-				}
-				if primary(c, "install-hide", L.Hide(), nil).Clicked() {
-					a.install.shown = false
-				}
+				}))
 			})
 		})
 	})

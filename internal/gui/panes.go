@@ -1,11 +1,12 @@
 package gui
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
-	"github.com/egoist/mygo/transfer"
-
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Windows-ARM64.apk/internal/winapk"
@@ -13,102 +14,144 @@ import (
 )
 
 // panesView is the current group: its split, or the pane maximized over
-// it.
-func (a *App) panesView(c *ui.Context) {
-	g := a.cur
-	if g == nil {
-		return
-	}
+// it. The panes are made anew only as the group or its split changes, so
+// that the apps' surfaces keep the keyboard while the model changes.
+func (a *App) panesView() {
 	// Esc is Back for the app in focus.
-	if s := a.open[appOf(g.focus)]; s != nil && s.live() && c.Shortcut(0, ui.KeyEscape) {
-		a.back(s)
-	}
-	area := ui.Column(c.Key("panes")).Grow(1).FillWidth().MinHeight(0)
-	if pr := area.LayoutBounds(); pr.W > 0 && pr.H > 0 {
-		a.panesRoom = size{pr.W, pr.H}
-	}
-	// The zones stay one frame after the drag leaves: the frame a drop
-	// lands in has to build the zone it lands on.
-	last := a.dragging
-	a.dragging, a.zonesFor = "", ""
-	if d, over := ui.DragOver[tabDrag](area); over {
-		a.dragging = d.tab
-	}
-	a.zonesFor = a.dragging
-	if a.zonesFor == "" {
-		a.zonesFor = last
-	}
-	area.Children(func() {
-		if g.zoom != "" {
-			a.tabPane(c, g, g.zoom, true, true)
-			return
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if g := a.cur; g != nil {
+			if s := a.open[appOf(g.focus)]; s != nil && s.live() {
+				a.back(s)
+			}
 		}
-		a.nodeView(c, g, g.root, "p", true, true)
 	})
+	area := ui.Column().Key("panes").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
+	room := area.Size()
+	ui.Watch(room.Get, func(r, _ ui.Size) {
+		if r.Width > 0 && r.Height > 0 {
+			a.panesRoom = size{r.Width, r.Height}
+		}
+	})
+	area.Children(func() {
+		ui.DynamicOn(func() string { a.rev.Get(); return a.cur.shape() }, func(string) {
+			g := a.cur
+			if g == nil {
+				return
+			}
+			if g.zoom != "" {
+				a.tabPane(g, g.zoom, true, true)
+				return
+			}
+			a.nodeView(g, g.root, "p", true, true)
+		})
+	})
+}
+
+// shape is the group and its split as text, which panesView remakes the
+// panes on: the group, the pane maximized, and each split's tabs and way.
+func (g *group) shape() string {
+	if g == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(n *node)
+	walk = func(n *node) {
+		switch {
+		case n == nil:
+		case n.first == nil:
+			b.WriteString(n.tab)
+		default:
+			if n.across {
+				b.WriteString("across(")
+			} else {
+				b.WriteString("down(")
+			}
+			walk(n.first)
+			b.WriteString(",")
+			walk(n.second)
+			b.WriteString(")")
+		}
+	}
+	walk(g.root)
+	return fmt.Sprintf("%p %s %s", g, g.zoom, b.String())
 }
 
 // nodeView draws one node of the split: a pane, or its two halves with a
 // divider between them. top and right tell whether the node touches the
 // window's top and right edges, where the caption buttons go.
-func (a *App) nodeView(c *ui.Context, g *group, n *node, path string, top, right bool) {
+// Side effects: dragging the divider keeps its ratio in the node.
+func (a *App) nodeView(g *group, n *node, path string, top, right bool) {
 	if n == nil {
 		return
 	}
 	if n.first == nil {
-		a.tabPane(c, g, n.tab, top, right)
+		a.tabPane(g, n.tab, top, right)
 		return
 	}
-	t := c.Theme()
-	quiet := *t
-	quiet.Border = ui.Transparent
-	c.SetTheme(&quiet)
-	first := func() {
-		c.SetTheme(t)
-		a.nodeView(c, g, n.first, path+"a", top, right && !n.across)
-	}
-	second := func() {
-		c.SetTheme(t)
-		a.nodeView(c, g, n.second, path+"b", top && n.across, right)
-	}
+	ratio := ui.NewSignal(n.ratio)
+	ui.Watch(ratio.Get, func(v, _ float32) { n.ratio = v })
+	first := func() { a.nodeView(g, n.first, path+"a", top, right && !n.across) }
+	second := func() { a.nodeView(g, n.second, path+"b", top && n.across, right) }
+	split := ui.SplitVerticalPercent
 	if n.across {
-		ui.SplitPercent(c.Key(path), &n.ratio, first, second).Fill()
-	} else {
-		ui.SplitVerticalPercent(c.Key(path), &n.ratio, first, second).Fill()
+		split = ui.SplitPercent
 	}
-	c.SetTheme(t)
+	// The panes float apart on the ground: no divider line between them.
+	split(ratio, first, second).Gap(0).Key(path).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // tabPane is a floating pane: rounded, its header and its tab's content;
 // in a group of several, an accent edge on the pane in focus.
-func (a *App) tabPane(c *ui.Context, g *group, t string, top, right bool) {
-	p := pal(c)
+// Side effects: the pane's size goes to a.sizes as it is laid out; the
+// keyboard coming into it brings the group's focus.
+func (a *App) tabPane(g *group, t string, top, right bool) {
+	p := pal()
 	several := len(g.tabs()) > 1 && g.zoom == ""
-	ui.Column(c.Key("at-" + t)).Fill().MinWidth(0).MinHeight(0).Padding(margin / 2).Children(func() {
-		box := ui.Column(c.Key("pane-"+t)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Radius(radiusCard).Clip().
-			Background(p.pane).Border(1, p.border).Shadow(0, 6, 18, 0, ui.RGBA(20, 30, 45, 0.08))
-		r := box.LayoutBounds()
-		a.sizes[t] = size{r.W, r.H}
-		if several && g.focus == t {
-			box.Border(2, p.accent)
-		}
-		if box.FocusWithin() && g.focus != t {
-			g.focus = t
-		}
+	edged := func() bool { a.rev.Get(); return several && g.focus == t }
+	ui.Column().Key("at-"+t).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Padding(margin/2)).Children(func() {
+		box := ui.Column().Key("pane-"+t).Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Radius(radiusCard), style.Overflow(style.Clip), style.Background(p.pane),
+			style.BorderWidth(func() float32 {
+				if edged() {
+					return 2
+				}
+				return 1
+			}),
+			style.BorderColor(func() style.Color {
+				if edged() {
+					return p.accent
+				}
+				return p.border
+			}),
+			style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: style.RGBA(20, 30, 45, 0.08)}))
+		sz := box.Size()
+		ui.Watch(sz.Get, func(r, _ ui.Size) { a.sizes[t] = size{r.Width, r.Height} })
+		ui.Watch(box.FocusWithin, func(in, _ bool) {
+			if in && g.focus != t {
+				g.focus = t
+				a.touch()
+			}
+		})
+		fold := ui.NewMemo(func() bool { w := sz.Get().Width; return w > 0 && w < paneFoldW })
+		room := ui.NewMemo(func() [2]bool {
+			r := size{sz.Get().Width, sz.Get().Height}
+			return [2]bool{canSplit(r, true), canSplit(r, false)}
+		})
 		box.Children(func() {
-			a.paneHeader(c, g, t, top, right, r.W)
-			ui.Column(c.Key("body-" + t)).Grow(1).FillWidth().MinHeight(0).Children(func() {
+			ui.Dynamic(func() {
+				a.rev.Get()
+				a.paneHeader(g, t, top, right, fold.Get(), room.Get())
+			})
+			ui.Column().Key("body-"+t).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 				switch t {
 				case tabHome:
-					a.homeView(c)
+					a.homeView()
 				case tabDiag:
-					a.diagView(c)
+					a.diagView()
 				default:
-					a.appBody(c, appOf(t), false)
+					a.appBody(appOf(t), false)
 				}
 			})
-			if a.zonesFor != "" && a.zonesFor != t {
-				a.dropZonesView(c, g, t)
-			}
+			ui.Show(func() bool { d := a.dragTab.Get(); return d != "" && d != t }, func() { a.dropZonesView(g, t) })
 		})
 	})
 }
@@ -116,12 +159,12 @@ func (a *App) tabPane(c *ui.Context, g *group, t string, top, right bool) {
 // tabDrag is what a dragged pane or sidebar row carries: its tab.
 type tabDrag struct{ tab string }
 
-// dropZonesView shows, while a pane is dragged over t's pane, where it may
-// go: a pane of the same group only trades places; from elsewhere beside t
-// on each side with room, or in its place.
-func (a *App) dropZonesView(c *ui.Context, g *group, t string) {
-	p := pal(c)
-	from := a.zonesFor
+// dropZonesView shows, while a pane is dragged, where it may go on t's
+// pane: a pane of the same group only trades places; from elsewhere beside
+// t on each side with room, or in its place.
+func (a *App) dropZonesView(g *group, t string) {
+	p := pal()
+	from := a.dragTab.Peek()
 	var zones []zoneRect
 	middle := L.DropHere()
 	switch r := a.sizes[t]; {
@@ -133,14 +176,7 @@ func (a *App) dropZonesView(c *ui.Context, g *group, t string) {
 		zones = dropZones(canSplit(r, true), canSplit(r, false))
 	}
 	for _, z := range zones {
-		zone := ui.Box(c.Key("drop-" + t + "-" + string(rune('0'+z.zone)))).Absolute().
-			LeftPercent(z.x).TopPercent(z.y).WidthPercent(z.w).HeightPercent(z.h).Radius(radiusCard).Center()
-		fg := p.muted
-		if d, on := ui.DragOver[tabDrag](zone); on {
-			a.dragging = d.tab
-			zone.Background(p.accent.Alpha(0.25)).Border(2, p.accent)
-			fg = p.accentText
-		}
+		hot := ui.NewSignal(false)
 		name := middle
 		switch z.zone {
 		case zoneLeft:
@@ -152,13 +188,35 @@ func (a *App) dropZonesView(c *ui.Context, g *group, t string) {
 		case zoneBottom:
 			name = L.DropBelow()
 		}
-		zone.Children(func() {
-			ui.Text(c, name).FontSize(fontSmall).FontWeight(600).TextColor(fg).NoWrap().Padding(4, 10).Radius(12).Background(p.pane).Border(1, p.border)
-		})
-		if d, ok := ui.Drop[tabDrag](zone); ok {
-			zz := z.zone
-			a.afterFrame(func() { a.dropFrom(d.tab, t, zz) })
-		}
+		ui.Box().Key("drop-"+t+"-"+string(rune('0'+z.zone))).
+			Style(style.Position(style.Absolute), style.Left(style.Percent(z.x)), style.Top(style.Percent(z.y)), style.Width(style.Percent(z.w)), style.Height(style.Percent(z.h)),
+				style.Radius(radiusCard), style.Align(style.Center), style.Justify(style.Center), style.BorderColor(p.accent),
+				style.Background(func() style.Color {
+					if hot.Get() {
+						return p.accent.Alpha(0.25)
+					}
+					return style.Transparent
+				}),
+				style.BorderWidth(func() float32 {
+					if hot.Get() {
+						return 2
+					}
+					return 0
+				})).
+			OnDragOver(func(_ tabDrag, in bool) { hot.Set(in) }).
+			OnDrop(func(d tabDrag, _ ui.Point) {
+				a.dropFrom(d.tab, t, z.zone)
+				a.touch()
+			}).
+			Children(func() {
+				ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.NoWrap(true), style.Padding(4, 10), style.Radius(12), style.Background(p.pane), style.BorderWidth(1), style.BorderColor(p.border),
+					style.TextColor(func() style.Color {
+						if hot.Get() {
+							return p.accentText
+						}
+						return p.muted
+					}))
+			})
 	}
 }
 
@@ -171,127 +229,116 @@ func (a *App) dropFrom(t, target string, z dropZone) {
 	a.dropTab(t, target, z)
 }
 
-// outsideMain tells whether a screen point is outside the main window:
-// letting go of a pane there gives it a window of its own; let go inside,
-// on no zone, it stays where it was.
-func (a *App) outsideMain(x, y int) bool {
-	if a.window == nil {
-		return false
-	}
-	b := a.window.Bounds()
-	return x < b.X || y < b.Y || x >= b.X+b.Width || y >= b.Y+b.Height
-}
-
-// afterFrame runs fn once the frame being built is done: drops change the
-// groups being drawn.
-func (a *App) afterFrame(fn func()) { a.pending = append(a.pending, fn) }
-
-// runPending runs what afterFrame kept. Returns: whether anything ran.
-func (a *App) runPending() bool {
-	fns := a.pending
-	a.pending = nil
-	for _, fn := range fns {
-		fn()
-	}
-	return len(fns) > 0
+// drags makes el drag t, showing the drop zones while it does.
+func (a *App) drags(el ui.Element, t string) ui.Element {
+	return el.Drag(tabDrag{t}).OnDragging(func(on bool) {
+		if on {
+			a.dragTab.Set(t)
+		} else {
+			a.dragTab.Set("")
+		}
+	})
 }
 
 // dragHandle makes el drag t: onto a pane or the sidebar's list in the
 // main window, or, for an app, out of it into a window of its own.
 func (a *App) dragHandle(el ui.Element, t string) {
-	el.Drag(tabDrag{t})
+	a.drags(el, t)
 	id := appOf(t)
 	if id == "" {
 		return
 	}
-	el.DragData(transfer.TextData(a.tabName(t)), transfer.DragOptions{
-		Done: func(r transfer.Result) {
-			if r.Operation == transfer.None && !r.Escaped && a.outsideMain(r.Point.X, r.Point.Y) {
-				if s := a.open[id]; s != nil && s.win == nil {
-					a.toWindow(id)
-				}
-			}
-		},
+	c := ui.Current()
+	el.OnDragMissed(func(at ui.Point) {
+		// Let go outside the main window, the pane gets a window of its
+		// own; inside, on no zone, it stays where it was.
+		win := c.Size().Peek()
+		if at.X >= 0 && at.Y >= 0 && at.X < win.Width && at.Y < win.Height {
+			return
+		}
+		if s := a.open[id]; s != nil && s.win == nil {
+			a.toWindow(id)
+			a.touch()
+		}
 	})
 }
 
 // paneHeader is a pane's 44-point header: the tab's icon, name and state,
 // then its buttons; the window's buttons at the end of the top-right
 // pane, Show the sidebar at the start of the top-left one while it is
-// hidden. An empty part moves the window.
-func (a *App) paneHeader(c *ui.Context, g *group, t string, top, right bool, width float32) {
-	p := pal(c)
+// hidden. An empty part moves the window. Narrower than paneFoldW (fold)
+// the window and split buttons go into ⋯; room tells whether a split right
+// and a split down fit.
+// Notes: made in a Dynamic that follows the model.
+func (a *App) paneHeader(g *group, t string, top, right, fold bool, room [2]bool) {
+	p := pal()
 	id := appOf(t)
 	s := a.open[id]
 	e := a.entry(id)
-	fold := width > 0 && width < paneFoldW
-	ui.Row(c.Key("head-"+t)).Height(headerH).Shrink(0).FillWidth().Padding(0, 6, 0, 12).Gap(4).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.border).Children(func() {
+	ui.Row().Key("head-"+t).Style(style.Height(headerH), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, 6, 0, 12), style.Gap(4), style.Align(style.Center), style.BorderColor(p.border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		if top && a.prefs.SidebarHidden && g.root != nil && a.firstLeaf(g) == t {
-			if iconButton(c, "show-sb-"+t, icSidebar, L.ShowSidebar()).Clicked() {
+			iconButton("show-sb-"+t, icSidebar, L.ShowSidebar()).OnClick(a.act(func() {
 				pr := a.prefs
 				pr.SidebarHidden = false
 				pr.SidebarCompact = false
 				a.sbClickAt = time.Time{}
 				a.setPrefs(pr)
-			}
+			}))
 		}
-		title := ui.Row(c.Key("title-" + t)).FillHeight().Gap(8).AlignItems(ui.Center).MinWidth(0).Shrink(1).Clip().Label(a.tabName(t)).Tooltip(L.DragHint())
+		title := ui.Row().Key("title-"+t).Style(style.Height(style.Fill), style.Gap(8), style.Align(style.Center), style.MinWidth(0), style.Shrink(1), style.Overflow(style.Clip)).Label(a.tabName(t)).Tooltip(L.DragHint())
 		a.dragHandle(title, t)
 		title.Children(func() {
-			a.tabIcon(c, t, 22)
-			ui.Text(c, a.tabName(t)).FontWeight(600).NoWrap()
+			a.tabIcon(t, 22)
+			ui.Text(a.tabName(t)).Style(style.FontWeight(600), style.NoWrap(true))
 			if s != nil {
-				muted(c, stateWords(s, true, e, a), 13).Ellipsis("…").MaxLines(1).Shrink(1).MinWidth(0)
+				muted(stateWords(s, true, e, a), 13).Style(style.Ellipsis("…"), style.MaxLines(1), style.Shrink(1), style.MinWidth(0))
 			}
 		})
-		ui.Box(c).Grow(1).FillHeight().DragWindow()
-		r := a.sizes[t]
-		splitR, splitD := canSplit(r, true), canSplit(r, false)
+		ui.Box().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
+		splitR, splitD := room[0], room[1]
 		full := len(g.tabs()) >= maxPanes
 		if !fold {
-			if id != "" && iconButton(c, "towin-"+t, icWindow, L.OpenInOwnWindow()).Clicked() {
-				a.toWindow(id)
-			} else if t == tabDiag && iconButton(c, "towin-diag", icWindow, L.OpenInOwnWindow()).Clicked() {
-				a.openDiagWindow()
+			if id != "" {
+				iconButton("towin-"+t, icWindow, L.OpenInOwnWindow()).OnClick(a.act(func() { a.toWindow(id) }))
+			} else if t == tabDiag {
+				iconButton("towin-diag", icWindow, L.OpenInOwnWindow()).OnClick(a.act(a.openDiagWindow))
 			}
-			a.splitButton(c, g, t, true, splitR && !full)
-			a.splitButton(c, g, t, false, splitD && !full)
+			a.splitButton(g, t, true, splitR && !full)
+			a.splitButton(g, t, false, splitD && !full)
 			if len(g.tabs()) > 1 {
 				if g.zoom == t {
-					if iconButton(c, "rest-"+t, icRestore, L.RestorePane()).Clicked() {
-						g.zoom = ""
-					}
-				} else if iconButton(c, "max-"+t, icMax, L.MaximizePane()).Tooltip(L.MaximizeHint()).Clicked() {
-					g.zoom, g.focus = t, t
+					iconButton("rest-"+t, icRestore, L.RestorePane()).OnClick(a.act(func() { g.zoom = "" }))
+				} else {
+					iconButton("max-"+t, icMax, L.MaximizePane()).Tooltip(L.MaximizeHint()).OnClick(a.act(func() { g.zoom, g.focus = t, t }))
 				}
 			}
 		}
-		if s != nil && s.live() && iconButton(c, "stop-"+t, icStop, L.Stop()).Clicked() {
-			a.stopApp(id, false)
-		} else if s != nil && s.state.Phase == winapk.Failed && e != nil && iconButton(c, "hdr-retry-"+t, icRotate, L.TryAgain()).Clicked() {
-			inWin := s.win != nil
-			delete(a.open, id)
-			a.removeTab(t)
-			a.launch(e, inWin, false)
+		switch {
+		case s != nil && s.live():
+			iconButton("stop-"+t, icStop, L.Stop()).OnClick(a.act(func() { a.stopApp(id, false) }))
+		case s != nil && s.state.Phase == winapk.Failed && e != nil:
+			iconButton("hdr-retry-"+t, icRotate, L.TryAgain()).OnClick(a.act(func() {
+				inWin := s.win != nil
+				delete(a.open, id)
+				a.removeTab(t)
+				a.launch(e, inWin, false)
+			}))
 		}
 		if t != tabHome {
-			more := iconButton(c, "more-"+t, icMore, L.More())
-			more.Menu(func(m *ui.Menu) {
+			iconButton("more-"+t, icMore, L.More()).Menu(func(m *ui.Menu) {
 				if fold {
-					if id != "" && m.Item(L.OpenInOwnWindow()).Icon(miWindow).Chosen() {
-						a.toWindow(id)
-					} else if t == tabDiag && m.Item(L.OpenInOwnWindow()).Icon(miWindow).Chosen() {
-						a.openDiagWindow()
+					if id != "" {
+						m.Item(L.OpenInOwnWindow()).Icon(miWindow).OnClick(a.act(func() { a.toWindow(id) }))
+					} else if t == tabDiag {
+						m.Item(L.OpenInOwnWindow()).Icon(miWindow).OnClick(a.act(a.openDiagWindow))
 					}
 					a.splitMenu(m, g, t, true, L.SplitRight(), splitR && !full)
 					a.splitMenu(m, g, t, false, L.SplitDown(), splitD && !full)
 					if len(g.tabs()) > 1 {
 						if g.zoom == t {
-							if m.Item(L.RestorePane()).Icon(miMax).Chosen() {
-								g.zoom = ""
-							}
-						} else if m.Item(L.MaximizePane()).Icon(miMax).Trailing(L.MaximizeHint()).Chosen() {
-							g.zoom, g.focus = t, t
+							m.Item(L.RestorePane()).Icon(miMax).OnClick(a.act(func() { g.zoom = "" }))
+						} else {
+							m.Item(L.MaximizePane()).Icon(miMax).Trailing(L.MaximizeHint()).OnClick(a.act(func() { g.zoom, g.focus = t, t }))
 						}
 					}
 					if e != nil {
@@ -302,22 +349,21 @@ func (a *App) paneHeader(c *ui.Context, g *group, t string, top, right bool, wid
 					a.appMenuItems(m, e)
 				}
 			})
-			if iconButton(c, "close-"+t, icClose, L.ClosePane()).Clicked() {
+			iconButton("close-"+t, icClose, L.ClosePane()).OnClick(a.act(func() {
 				if id != "" {
 					a.closeApp(id)
 				} else {
 					a.removeTab(t)
 				}
-			}
+			}))
 		} else if fold {
-			more := iconButton(c, "more-"+t, icMore, L.More())
-			more.Menu(func(m *ui.Menu) {
+			iconButton("more-"+t, icMore, L.More()).Menu(func(m *ui.Menu) {
 				a.splitMenu(m, g, t, true, L.SplitRight(), splitR && !full)
 				a.splitMenu(m, g, t, false, L.SplitDown(), splitD && !full)
 			})
 		}
 		if top && right {
-			windowButtons(c, "win-"+t, a.window)
+			windowButtons("win-"+t, a.window)
 		}
 	})
 }
@@ -339,7 +385,7 @@ func (a *App) firstLeaf(g *group) string {
 
 // splitButton is Split right or Split down: a menu of what may go there.
 // Without room it is greyed out and says why.
-func (a *App) splitButton(c *ui.Context, g *group, t string, across, room bool) {
+func (a *App) splitButton(g *group, t string, across, room bool) {
 	icon, label, why := icSplitD, L.SplitDown(), L.NoRoomBelow()
 	if across {
 		icon, label, why = icSplitR, L.SplitRight(), L.NoRoomBeside()
@@ -348,7 +394,7 @@ func (a *App) splitButton(c *ui.Context, g *group, t string, across, room bool) 
 	if across {
 		key = "split-r-" + t
 	}
-	b := iconButton(c, key, icon, label)
+	b := iconButton(key, icon, label)
 	if !room {
 		b.Disabled(true).Tooltip(why)
 		return
@@ -385,10 +431,10 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 	}
 	for _, id := range a.windowApps() {
 		if e := a.entry(id); e != nil {
-			if m.Item(e.APK.Label).Trailing(L.FromItsWindow()).Chosen() {
+			m.Item(e.APK.Label).Trailing(L.FromItsWindow()).OnClick(a.act(func() {
 				a.toPane(id)
 				a.splitWith(t, appTab(id), across)
-			}
+			}))
 		}
 	}
 	for _, og := range a.groups {
@@ -396,12 +442,9 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 			if in[x] {
 				continue
 			}
-			it := m.Item(a.tabName(x))
+			it := m.Item(a.tabName(x)).OnClick(a.act(func() { a.splitWith(t, x, across) }))
 			if x == tabHome {
 				it.Icon(miHome)
-			}
-			if it.Chosen() {
-				a.splitWith(t, x, across)
 			}
 		}
 	}
@@ -411,10 +454,10 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 			if s := a.open[e.ID]; (s != nil && s.live()) || !e.runnable() {
 				continue
 			}
-			if m.Item(e.APK.Label).Disabled(!a.report.Ready()).Chosen() {
+			m.Item(e.APK.Label).Disabled(!a.report.Ready()).OnClick(a.act(func() {
 				a.launch(e, false, false)
 				a.splitWith(t, appTab(e.ID), across)
-			}
+			}))
 		}
 	}).Icon(miPlus)
 }
@@ -423,23 +466,23 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 func (a *App) appMenuItems(m *ui.Menu, e *entry) {
 	s := a.open[e.ID]
 	if s != nil && s.live() {
-		if m.Item(L.Restart()).Icon(miRotate).Chosen() {
+		m.Item(L.Restart()).Icon(miRotate).OnClick(a.act(func() {
 			inWin := s.win != nil
 			a.closeApp(e.ID)
 			a.launch(e, inWin, false)
-		}
-		if m.Item(L.ForceStop()).Icon(miKill).Trailing(L.EndsAtOnce()).Chosen() {
+		}))
+		m.Item(L.ForceStop()).Icon(miKill).Trailing(L.EndsAtOnce()).OnClick(a.act(func() {
 			a.stopApp(e.ID, true)
-		}
+		}))
 		m.Separator()
 	}
-	if m.Item(L.DetailsAndSettings()).Icon(miGear).Chosen() {
+	m.Item(L.DetailsAndSettings()).Icon(miGear).OnClick(a.act(func() {
 		a.openDetails(e.ID)
-	}
-	if m.Item(L.ShowLog()).Icon(miDoc).Chosen() {
+	}))
+	m.Item(L.ShowLog()).Icon(miDoc).OnClick(a.act(func() {
 		a.diag.page, a.diag.app = 1, e.ID
 		a.showTab(tabDiag, false)
-	}
+	}))
 }
 
 // screenSize is the size an app is told its screen is, in DIPs: the
@@ -463,90 +506,145 @@ func screenSize(e *entry, rotated bool, room size) (w, h float32) {
 	return w, h
 }
 
+// bodyKey is what an app's pane is made anew on: its run, whether it
+// failed, and whether its surface fills the room (its own window, or Fit
+// the pane) rather than showing in a phone's frame.
+type bodyKey struct {
+	s      *session
+	e      *entry
+	failed bool
+	fill   bool
+}
+
 // appBody is an open app: on a soft ground, a phone-style frame around its
 // surface (in a window of its own, the surface alone), and below it Back,
-// Rotate and the screen size.
-func (a *App) appBody(c *ui.Context, id string, own bool) {
-	p := pal(c)
-	s, e := a.open[id], a.entry(id)
-	if s == nil || e == nil {
-		return
-	}
-	if s.state.Phase == winapk.Failed {
-		a.failedView(c, s, e, own)
-		return
-	}
-	ui.Column(c.Key("stage-" + id)).Fill().Background(p.stage).Children(func() {
-		area := ui.Row(c.Key("area-" + id)).Grow(1).FillWidth().MinHeight(0).Center().Gap(24)
-		r := area.LayoutBounds()
-		if !own && r.W > 0 && r.H > 0 {
-			a.lastStage = size{r.W, r.H}
-		} else if !own && !s.sizing {
-			// Its first build in the main window has no measured room, and
-			// its frame would show at a stand-in scale until something else
-			// redraws: build once more.
-			s.sizing = true
-			a.afterFrame(func() {})
+// Rotate and the screen size; or, when it couldn't start, why.
+func (a *App) appBody(id string, own bool) {
+	ui.DynamicOn(func() bodyKey {
+		a.rev.Get()
+		s, e := a.open[id], a.entry(id)
+		if s == nil || e == nil {
+			return bodyKey{}
 		}
-		if own || e.Screen == 2 {
-			if r.W > 0 && r.H > 0 {
-				a.tell(s, size{r.W, r.H})
+		return bodyKey{s: s, e: e, failed: s.state.Phase == winapk.Failed, fill: own || e.Screen == 2}
+	}, func(k bodyKey) {
+		switch {
+		case k.s == nil:
+		case k.failed:
+			ui.Dynamic(func() {
+				a.rev.Get()
+				a.failedView(k.s, k.e, own)
+			})
+		default:
+			a.stageView(k.s, k.e, own, k.fill)
+		}
+	})
+}
+
+// stageRoom is what an app's stage follows: the room laid out, the size the
+// app is to be told, and whether it runs (it is told again once it does).
+type stageRoom struct {
+	room, want size
+	running    bool
+}
+
+// frameGeom is the phone frame's screen as shown, and its scale.
+type frameGeom struct{ w, h, scale float32 }
+
+// stageView is appBody for an app that runs or starts: its surface, framed
+// unless fill, and, in a pane, the bar below it.
+// Side effects: the app is told the size of its screen as the room, the
+// screen chosen or the rotation change; the main window's room for apps is
+// kept in a.lastStage.
+func (a *App) stageView(s *session, e *entry, own, fill bool) {
+	p := pal()
+	id := e.ID
+	ui.Column().Key("stage-"+id).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.stage)).Children(func() {
+		area := ui.Row().Key("area-"+id).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(24))
+		room := area.Size()
+		ui.Watch(func() stageRoom {
+			a.rev.Get()
+			r := room.Get()
+			v := stageRoom{room: size{r.Width, r.Height}, running: s.state.Phase == winapk.Running}
+			if fill {
+				v.want = v.room
+			} else {
+				w, h := screenSize(e, s.rotated, size{})
+				v.want = size{w, h}
 			}
-		} else {
-			w, h := screenSize(e, s.rotated, size{})
-			a.tell(s, size{w, h})
-		}
-		showNotice := !own && e.Screen != 2 && r.W >= 760 && s.live() &&
-			e.Native == winapk.NativeRestricted && !a.prefs.HideNativeNotice && !s.hideNotice
+			return v
+		}, func(v, _ stageRoom) {
+			if !own && v.room.w > 0 && v.room.h > 0 {
+				a.lastStage = v.room
+			}
+			a.tell(s, v.want)
+		})
 		area.Children(func() {
-			if own || e.Screen == 2 {
-				ui.Column(c.Key("surface-" + id)).Fill().Background(ui.Hex("#FFFFFF")).Children(func() {
-					a.surface(c, s, e, r.W, r.H)
+			if fill {
+				ui.Column().Key("surface-"+id).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#FFFFFF"))).Children(func() {
+					a.surface(s, e)
 				})
 				return
 			}
-			w, h := screenSize(e, s.rotated, size{})
-			availW := r.W - 48
-			if showNotice {
-				availW -= 290
-			}
-			scale := min(1, availW/(w+20), (r.H-24)/(h+20))
-			if scale <= 0 {
-				scale = 0.5
-			}
-			dispW, dispH := w*scale, h*scale
-			ui.Box(c.Key("frame-"+id)).Size(dispW+20*scale, dispH+20*scale).Padding(10*scale).Radius(30*scale).Background(ui.Hex("#0E1014")).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
-				ui.Column(c.Key("surface-" + id)).Fill().Radius(22 * scale).Clip().Background(ui.Hex("#FFFFFF")).Children(func() {
-					a.surface(c, s, e, dispW, dispH)
+			notice := ui.NewMemo(func() bool {
+				a.rev.Get()
+				return !own && room.Get().Width >= 760 && s.live() &&
+					e.Native == winapk.NativeRestricted && !a.prefs.HideNativeNotice && !s.hideNotice
+			})
+			geom := ui.NewMemo(func() frameGeom {
+				a.rev.Get()
+				r := room.Get()
+				w, h := screenSize(e, s.rotated, size{})
+				availW := r.Width - 48
+				if notice.Get() {
+					availW -= 290
+				}
+				scale := min(1, availW/(w+20), (r.Height-24)/(h+20))
+				if scale <= 0 {
+					scale = 0.5
+				}
+				return frameGeom{w * scale, h * scale, scale}
+			})
+			// The room is known a frame after the area is first laid out;
+			// until then the frame stays unseen rather than at a stand-in
+			// scale.
+			ui.Box().Key("frame-"+id).Style(
+				style.Opacity(func() float32 { return float32(choice(room.Get().Width > 0)) }),
+				style.Width(func() float32 { f := geom.Get(); return f.w + 20*f.scale }),
+				style.Height(func() float32 { f := geom.Get(); return f.h + 20*f.scale }),
+				style.Padding(func() float32 { return 10 * geom.Get().scale }),
+				style.Radius(func() float32 { return 30 * geom.Get().scale }),
+				style.Background(style.Hex("#0E1014")), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: style.RGBA(0, 0, 0, 0.25)})).Children(func() {
+				ui.Column().Key("surface-"+id).Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(func() float32 { return 22 * geom.Get().scale }), style.Overflow(style.Clip), style.Background(style.Hex("#FFFFFF"))).Children(func() {
+					a.surface(s, e)
 				})
 			})
-			if showNotice {
-				a.nativeNoticeCard(c, s, e)
-			}
+			ui.Show(notice, func() { a.nativeNoticeCard(s, e) })
 		})
 		if own {
 			return
 		}
-		ui.Row(c.Key("bar-"+id)).FillWidth().Padding(0, 12, 10, 12).Shrink(0).Center().Children(func() {
-			ui.Row(c).Height(34).Padding(0, 8).Gap(4).AlignItems(ui.Center).Radius(17).Background(p.pane).Border(1, p.border).Children(func() {
-				if iconButton(c, "back-"+id, icBack, L.Back()).Disabled(!s.live()).Clicked() {
+		ui.Row().Key("bar-"+id).Style(style.Width(style.Fill), style.Padding(0, 12, 10, 12), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Row().Style(style.Height(34), style.Padding(0, 8), style.Gap(4), style.Align(style.Center), style.Radius(17), style.Background(p.pane), style.BorderWidth(1), style.BorderColor(p.border)).Children(func() {
+				iconButton("back-"+id, icBack, L.Back()).Disabled(func() bool { a.rev.Get(); return !s.live() }).OnClick(func() {
 					a.back(s)
-				}
-				if iconButton(c, "rot-"+id, icRotate, L.Rotate()).Disabled(e.Screen == 2).Clicked() {
+				})
+				iconButton("rot-"+id, icRotate, L.Rotate()).Disabled(func() bool { a.rev.Get(); return e.Screen == 2 }).OnClick(a.act(func() {
 					a.rotate(s, e)
-				}
-				ui.Box(c).Size(1, 18).Background(p.border).Margin(0, 2)
+				}))
+				ui.Box().Style(style.Width(1), style.Height(18), style.Background(p.border), style.Margin(0, 2))
 				opts := []string{L.ScreenPhone(), L.ScreenTablet(), L.ScreenFit()}
-				cur := opts[min(max(e.Screen, 0), 2)]
-				if ui.Select(c.Key("scr-"+id), &cur, opts).Label(L.ScreenSize()).MinWidth(180).Changed() {
+				screen := ui.NewSignal(opts[min(max(e.Screen, 0), 2)])
+				ui.Watch(func() int { a.rev.Get(); return min(max(e.Screen, 0), 2) }, func(v, _ int) { screen.Set(opts[v]) })
+				ui.Select(screen, opts).Key("scr-" + id).Label(L.ScreenSize()).Style(style.MinWidth(180)).OnChange(a.act(func() {
 					for i, o := range opts {
-						if o == cur {
+						if o == screen.Peek() {
 							e.Screen = i
 						}
 					}
 					s.told = size{}
 					a.saveLibrary()
-				}
+				}))
 			})
 		})
 	})
@@ -554,24 +652,24 @@ func (a *App) appBody(c *ui.Context, id string, own bool) {
 
 // nativeNoticeCard is the dismissible experimental native-code reminder shown
 // beside the phone in a wide pane (design/LibraryDark.html).
-func (a *App) nativeNoticeCard(c *ui.Context, s *session, e *entry) {
-	p := pal(c)
+func (a *App) nativeNoticeCard(s *session, e *entry) {
+	p := pal()
 	prof := string(a.profile(e))
-	ui.Column(c.Key("nat-note-"+e.ID)).Width(260).Padding(12, 14).Gap(8).Radius(radiusCard).Background(p.warnBg).Border(1, p.warnBorder).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icChip).FontSize(16).TextColor(p.warn)
-			ui.Text(c, L.NativeNoticeTitle(prof)).FontSize(13).FontWeight(600).TextColor(p.warn).Grow(1).Wrap()
+	ui.Column().Key("nat-note-"+e.ID).Style(style.Width(260), style.Padding(12, 14), style.Gap(8), style.Radius(radiusCard), style.Background(p.warnBg), style.BorderWidth(1), style.BorderColor(p.warnBorder)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Icon(icChip).Style(style.FontSize(16), style.TextColor(p.warn))
+			ui.Text(L.NativeNoticeTitle(prof)).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.warn), style.Grow(1))
 		})
-		ui.Text(c, L.NativeNoticeBody(prof)).FontSize(12).TextColor(p.text).Wrap()
-		ui.Row(c).Gap(8).Children(func() {
-			if button(c, "nat-hide-"+e.ID, L.Hide(), nil).Clicked() {
+		ui.Text(L.NativeNoticeBody(prof)).Style(style.FontSize(12), style.TextColor(p.text))
+		ui.Row().Style(style.Gap(8)).Children(func() {
+			button("nat-hide-"+e.ID, L.Hide(), nil).OnClick(a.act(func() {
 				s.hideNotice = true
-			}
-			if link(c, "nat-dont-"+e.ID, L.DontAskAgain()).Clicked() {
+			}))
+			link("nat-dont-"+e.ID, L.DontAskAgain()).OnClick(a.act(func() {
 				pr := a.prefs
 				pr.HideNativeNotice = true
 				a.setPrefs(pr)
-			}
+			}))
 		})
 	})
 }
@@ -623,130 +721,197 @@ func ownSize(e *entry, rotated bool) (w, h int) {
 	return int(sw), int(sh) + headerH
 }
 
-// surface draws the app's live RGBA8 bitmap (forwarding pointer, wheel, key
-// and IME events) or its non-running state.
-func (a *App) surface(c *ui.Context, s *session, e *entry, dispW, dispH float32) {
-	dark := ui.Hex("#1B1D21")
-	grey := ui.Hex("#4A5260")
+// surfaceMode is what an app's surface shows.
+type surfaceMode int
+
+const (
+	surfaceIdle surfaceMode = iota // the app's icon and name, before its first frame
+	surfaceLive                    // its frames, taking input
+	surfaceStarting
+	surfaceStopped
+	surfaceNotResponding
+)
+
+// mode is what s's surface shows now.
+func (s *session) mode() surfaceMode {
 	notResp := !s.stopAt.IsZero() && time.Since(s.stopAt) > stopWait
-	if s.state.Phase == winapk.Running && !notResp && s.frame != nil {
-		img := ui.Image(c.Key("bmp-"+e.ID), s.frame).Fill().Fit(ui.Contain).Focusable()
-		img.HandleInput(func(ev ui.InputEvent) bool {
-			return a.forwardInput(s, ev, dispW, dispH)
-		})
-		return
+	switch {
+	case s.state.Phase == winapk.Running && !notResp && s.frame != nil:
+		return surfaceLive
+	case s.state.Phase == winapk.Starting:
+		return surfaceStarting
+	case s.state.Phase == winapk.Stopped:
+		return surfaceStopped
+	case notResp:
+		return surfaceNotResponding
 	}
-	ui.Column(c).Fill().Center().Gap(10).Padding(24).Children(func() {
-		switch s.state.Phase {
-		case winapk.Starting:
-			ui.Spinner(c)
-			ui.Text(c, L.Starting(e.APK.Label)).TextColor(dark)
-		case winapk.Stopped:
-			ui.Text(c, L.AppStopped(e.APK.Label)).FontWeight(600).TextColor(dark)
-			if primary(c, "reopen-"+e.ID, L.OpenAgain(), nil).Clicked() {
-				inWin := s.win != nil
-				delete(a.open, e.ID)
-				if inWin {
-					w := s.win
-					s.win = nil
-					a.launch(e, true, false)
-					w.Close()
-				} else {
-					a.launch(e, false, false)
-				}
-			}
-		default:
-			if notResp {
-				ui.Text(c, L.NotRespondingBody(e.APK.Label)).TextColor(dark).Wrap().MaxWidth(280)
-				if button(c, "kill-"+e.ID, L.ForceStop(), nil).Clicked() {
-					a.stopApp(e.ID, true)
-				}
-				return
-			}
-			appIcon(c, e, 56)
-			ui.Text(c, e.APK.Label).FontSize(18).FontWeight(600).TextColor(dark)
-			if a.report.Demo {
-				ui.Text(c, L.SampleSurface()).FontSize(13).TextColor(grey).Wrap().MaxWidth(260).TextAlign(ui.Center)
-			}
+	return surfaceIdle
+}
+
+// surface draws the app's live RGBA8 bitmap (forwarding pointer, wheel, key
+// and IME events) or its non-running state. The bitmap's image repaints
+// with each frame (ui.Bitmap.Update) without making the surface anew.
+func (a *App) surface(s *session, e *entry) {
+	dark := style.Hex("#1B1D21")
+	grey := style.Hex("#4A5260")
+	ui.DynamicOn(func() surfaceMode { a.rev.Get(); return s.mode() }, func(m surfaceMode) {
+		if m == surfaceLive {
+			var img ui.Element
+			img = ui.Image(s.frame).Fit(ui.Contain).Key("bmp-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().
+				OnPointer(func(ev ui.PointerEvent) { a.forwardPointer(s, img, ev) }).
+				OnScroll(func(ev ui.ScrollEvent) bool { return a.forwardScroll(s, img, ev) }).
+				OnKey(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, true) }).
+				OnKeyUp(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, false) })
+			img.TextClient(&surfaceText{s: s, el: img})
+			return
 		}
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10), style.Padding(24)).Children(func() {
+			switch m {
+			case surfaceStarting:
+				ui.Spinner()
+				ui.Text(L.Starting(e.APK.Label)).Style(style.TextColor(dark))
+			case surfaceStopped:
+				ui.Text(L.AppStopped(e.APK.Label)).Style(style.FontWeight(600), style.TextColor(dark))
+				primary("reopen-"+e.ID, L.OpenAgain(), nil).OnClick(a.act(func() {
+					inWin := s.win != nil
+					delete(a.open, e.ID)
+					if inWin {
+						w := s.win
+						s.win = nil
+						a.launch(e, true, false)
+						w.Close()
+					} else {
+						a.launch(e, false, false)
+					}
+				}))
+			case surfaceNotResponding:
+				ui.Text(L.NotRespondingBody(e.APK.Label)).Style(style.TextColor(dark), style.MaxWidth(280))
+				button("kill-"+e.ID, L.ForceStop(), nil).OnClick(a.act(func() {
+					a.stopApp(e.ID, true)
+				}))
+			default:
+				appIcon(e, 56)
+				ui.Text(e.APK.Label).Style(style.FontSize(18), style.FontWeight(600), style.TextColor(dark))
+				if a.report.Demo {
+					ui.Text(L.SampleSurface()).Style(style.FontSize(13), style.TextColor(grey), style.MaxWidth(260), style.TextAlign(style.Center))
+				}
+			}
+		})
 	})
 }
 
-// forwardInput translates MyGo surface events into Android DIP coordinates,
-// virtual keys and IME text on the runtime's duplex control pipe.
-func (a *App) forwardInput(s *session, ev ui.InputEvent, dispW, dispH float32) bool {
+// toApp maps a point on the surface element el to the app's screen, in
+// DIPs: the surface shows the screen the app was told, scaled to el.
+func (s *session) toApp(el ui.Element, x, y float32) (float32, float32) {
+	tw, th := s.told.w, s.told.h
+	if tw <= 0 || th <= 0 {
+		tw, th = s.lastSize.w, s.lastSize.h
+	}
+	d := el.Size().Peek()
+	if tw <= 0 || th <= 0 || d.Width <= 0 || d.Height <= 0 {
+		return x, y
+	}
+	return x * tw / d.Width, y * th / d.Height
+}
+
+// forwardPointer sends the primary button's presses, moves and releases on
+// the surface el to the app, in its DIPs.
+func (a *App) forwardPointer(s *session, el ui.Element, ev ui.PointerEvent) {
+	proc := s.proc
+	if proc == nil || !s.live() {
+		return
+	}
+	x, y := s.toApp(el, ev.X, ev.Y)
+	switch ev.Kind {
+	case ui.PointerPress:
+		if ev.Button != 0 {
+			return
+		}
+		s.pressing = true
+		proc.SendPointer(winapk.PointerDown, x, y)
+	case ui.PointerMove:
+		if s.pressing {
+			proc.SendPointer(winapk.PointerMove, x, y)
+		}
+	case ui.PointerRelease, ui.PointerCancel:
+		if !s.pressing {
+			return
+		}
+		s.pressing = false
+		act := winapk.PointerUp
+		if ev.Kind == ui.PointerCancel {
+			act = winapk.PointerCancel
+		}
+		proc.SendPointer(act, x, y)
+	}
+}
+
+// forwardScroll sends the wheel over the surface el to the app, in notches.
+// Returns: whether it went to the app.
+func (a *App) forwardScroll(s *session, el ui.Element, ev ui.ScrollEvent) bool {
 	proc := s.proc
 	if proc == nil || !s.live() {
 		return false
 	}
-	mapPt := func(x, y float32) (float32, float32) {
-		tw, th := s.told.w, s.told.h
-		if tw <= 0 || th <= 0 {
-			tw, th = s.lastSize.w, s.lastSize.h
-		}
-		if tw <= 0 || th <= 0 || dispW <= 0 || dispH <= 0 {
-			return x, y
-		}
-		return x * tw / dispW, y * th / dispH
+	x, y := s.toApp(el, ev.X, ev.Y)
+	dx, dy := ev.Distance()
+	// MyGo's positive DY moves the content down; Android's positive wheel
+	// scrolls up.
+	proc.SendWheel(x, y, -dx/40, -dy/40)
+	return true
+}
+
+// forwardKey sends a navigation or editing key, or a key with Ctrl or Alt,
+// to the app as a Windows virtual key; printable keys come as text
+// (surfaceText) so that input methods work without typing twice.
+// Returns: whether it went to the app.
+func (a *App) forwardKey(s *session, ev ui.KeyEvent, down bool) bool {
+	proc := s.proc
+	if proc == nil || !s.live() {
+		return false
 	}
-	switch ev.Kind {
-	case ui.InputPointerDown:
-		if ev.Button != 0 {
-			return false
-		}
-		s.pressing = true
-		x, y := mapPt(ev.X, ev.Y)
-		proc.SendPointer(winapk.PointerDown, x, y)
-		return true
-	case ui.InputPointerMove:
-		if !s.pressing {
-			return false
-		}
-		x, y := mapPt(ev.X, ev.Y)
-		proc.SendPointer(winapk.PointerMove, x, y)
-		return true
-	case ui.InputPointerUp:
-		if !s.pressing {
-			return false
-		}
-		s.pressing = false
-		x, y := mapPt(ev.X, ev.Y)
-		act := winapk.PointerUp
-		if ev.Canceled {
-			act = winapk.PointerCancel
-		}
-		proc.SendPointer(act, x, y)
-		return true
-	case ui.InputScroll:
-		x, y := mapPt(ev.X, ev.Y)
-		// MyGo positive DY moves down content; Android wheel notch positive scrolls up.
-		proc.SendWheel(x, y, -ev.DX/40, -ev.DY/40)
-		return true
-	case ui.InputText:
-		if ev.Text != "" {
-			proc.SendText(ev.Text)
-			return true
-		}
-	case ui.InputKeyDown, ui.InputKeyUp:
-		vk, navOnly := winVK(ev.Key)
-		if vk == 0 {
-			return false
-		}
-		// Printable keys without Ctrl/Alt arrive as InputText so IME works without double insertion.
-		if !navOnly && ev.Mods&(ui.Ctrl|ui.Alt) == 0 {
-			return false
-		}
-		meta := 0
-		if ev.Mods&ui.Shift != 0 {
-			meta |= 0x1
-		}
-		if ev.Mods&ui.Ctrl != 0 {
-			meta |= 0x1000
-		}
-		proc.SendKey(ev.Kind == ui.InputKeyDown, vk, 0, meta)
-		return true
+	vk, navOnly := winVK(ev.Key)
+	if vk == 0 || (!navOnly && ev.Mods&(ui.Ctrl|ui.Alt) == 0) {
+		return false
 	}
-	return false
+	meta := 0
+	if ev.Mods&ui.Shift != 0 {
+		meta |= 0x1
+	}
+	if ev.Mods&ui.Ctrl != 0 {
+		meta |= 0x1000
+	}
+	proc.SendKey(down, vk, 0, meta)
+	return true
+}
+
+// surfaceText takes the text typed, or composed with an input method, on an
+// app's surface to the app. The app edits its own fields, so it keeps no
+// text: what is committed goes, what is still composed stays with the
+// input method.
+type surfaceText struct {
+	s  *session
+	el ui.Element
+}
+
+// InsertText sends committed text to the app.
+func (t *surfaceText) InsertText(text string, _ bool, _, _ int) {
+	if proc := t.s.proc; proc != nil && t.s.live() && text != "" {
+		proc.SendText(text)
+	}
+}
+
+// Compose leaves what an input method composes with it until committed.
+func (t *surfaceText) Compose(string, int, bool, int, int) {}
+
+// EndComposition has nothing to drop.
+func (t *surfaceText) EndComposition() {}
+
+// TextInputState puts input methods' windows at the surface's top-left
+// corner: where the app's field is, the app alone knows.
+func (t *surfaceText) TextInputState() ui.TextInputState {
+	r := t.el.Bounds()
+	return ui.TextInputState{Caret: ui.Rect{X: r.X + 8, Y: r.Y + 8, W: 1, H: 18}}
 }
 
 // winVK maps ui.Key to a Win32 virtual-key code and reports whether the key is
@@ -787,8 +952,9 @@ func winVK(k ui.Key) (vk int, navOnly bool) {
 
 // failedView is an app that couldn't start, in plain words; the category
 // shows only in Diagnostics (design/StartFailed.html).
-func (a *App) failedView(c *ui.Context, s *session, e *entry, own bool) {
-	p := pal(c)
+// Notes: made in a Dynamic that follows the model.
+func (a *App) failedView(s *session, e *entry, own bool) {
+	p := pal()
 	// reopen starts the app again where it failed: its window is replaced by
 	// a new one, its pane by a new pane.
 	reopen := func() {
@@ -803,100 +969,79 @@ func (a *App) failedView(c *ui.Context, s *session, e *entry, own bool) {
 			a.launch(e, false, false)
 		}
 	}
-	ui.Column(c.Key("failed-"+e.ID)).Fill().Background(p.stage).AlignItems(ui.Center).Padding(64, 24, 20, 24).Children(func() {
-		ui.Column(c).MaxWidth(420).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Box(c).Size(56, 56).Shrink(0).Radius(28).Background(p.dangerBg).Center().Children(func() {
-				ui.Icon(c, icCircleX).FontSize(22).TextColor(p.danger)
+	settings := a.act(func() {
+		a.openDetails(e.ID)
+		if own {
+			a.Focus()
+		}
+	})
+	card := func(icon *ui.SVG, iconColor style.Color, title, hint string, actions func()) {
+		ui.Row().Style(style.Width(420), style.MaxWidth(style.Percent(100)), style.Margin(28, 0, 0, 0), style.Padding(14, 16), style.Gap(12), style.Radius(radiusCard), style.Background(p.pane), style.BorderWidth(1), style.BorderColor(p.border)).Children(func() {
+			ui.Icon(icon).Style(style.FontSize(18), style.TextColor(iconColor))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+				ui.Text(title).Style(style.FontWeight(600))
+				muted(hint, 13).Style(style.Wrap(true))
+				ui.Row().Style(style.Gap(8)).Children(actions)
 			})
-			ui.Text(c, L.FailedTitle(e.APK.Label)).FontSize(20).FontWeight(600).TextAlign(ui.Center).Wrap()
+		})
+	}
+	ui.Column().Key("failed-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.stage), style.Align(style.Center), style.Padding(64, 24, 20, 24)).Children(func() {
+		ui.Column().Style(style.MaxWidth(420), style.Align(style.Center), style.Gap(12)).Children(func() {
+			ui.Box().Style(style.Width(56), style.Height(56), style.NoShrink(true), style.Radius(28), style.Background(p.dangerBg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(icCircleX).Style(style.FontSize(22), style.TextColor(p.danger))
+			})
+			ui.Text(L.FailedTitle(e.APK.Label)).Style(style.FontSize(20), style.FontWeight(600), style.TextAlign(style.Center))
 			words := failedWords(s.state.Category)
 			if s.vm == winapk.VMART {
 				words = L.FailedART()
 			}
-			muted(c, words+" "+L.FailedSafe(), fontBody).TextAlign(ui.Center).Wrap()
-			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-				if primary(c, "retry-"+e.ID, L.TryAgain(), nil).Clicked() {
-					reopen()
-				}
-				if button(c, "faillog-"+e.ID, L.ShowDetails(), nil).Clicked() {
+			muted(words+" "+L.FailedSafe(), fontBody).Style(style.TextAlign(style.Center), style.Wrap(true))
+			ui.Row().Style(style.Gap(8), style.Margin(6, 0, 0, 0)).Children(func() {
+				primary("retry-"+e.ID, L.TryAgain(), nil).OnClick(a.act(reopen))
+				button("faillog-"+e.ID, L.ShowDetails(), nil).OnClick(a.act(func() {
 					a.diag.page, a.diag.app = 1, e.ID
 					a.showTab(tabDiag, false)
 					if own {
 						a.Focus()
 					}
-				}
+				}))
 			})
 		})
-		if s.vm == winapk.VMART {
-			ui.Row(c).Width(420).MaxWidthPercent(100).Margin(28, 0, 0, 0).Padding(14, 16).Gap(12).Radius(radiusCard).Background(p.pane).Border(1, p.border).Children(func() {
-				ui.Icon(c, icCode).FontSize(18).TextColor(p.muted)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, L.TryJava()).FontWeight(600)
-					muted(c, L.TryJavaHint(), 13).Wrap()
-					ui.Row(c).Gap(8).Children(func() {
-						if primary(c, "failjvm-"+e.ID, L.UseJavaRetry(), nil).Clicked() {
-							e.VM = ""
-							a.saveLibrary()
-							reopen()
-						}
-						if button(c, "failset-"+e.ID, L.OpenItsSettings(), nil).Clicked() {
-							a.openDetails(e.ID)
-							if own {
-								a.Focus()
-							}
-						}
-					})
-				})
+		switch {
+		case s.vm == winapk.VMART:
+			card(icCode, p.muted, L.TryJava(), L.TryJavaHint(), func() {
+				primary("failjvm-"+e.ID, L.UseJavaRetry(), nil).OnClick(a.act(func() {
+					e.VM = ""
+					a.saveLibrary()
+					reopen()
+				}))
+				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
 			})
-		} else if e.Native == winapk.NativeRestricted {
-			ui.Row(c).Width(420).MaxWidthPercent(100).Margin(28, 0, 0, 0).Padding(14, 16).Gap(12).Radius(radiusCard).Background(p.pane).Border(1, p.border).Children(func() {
-				ui.Icon(c, icInfo).FontSize(18).TextColor(p.muted)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, L.TryNativeOff()).FontWeight(600)
-					muted(c, L.TryNativeOffHint(), 13).Wrap()
-					ui.Row(c).Gap(8).Children(func() {
-						if a.profile(e) != winapk.N2 {
-							if primary(c, "failn2-"+e.ID, L.SwitchProfileN2Retry(), nil).Clicked() {
-								e.Profile = winapk.N2
-								a.saveLibrary()
-								a.launch(e, own, false)
-							}
-						}
-						if button(c, "failset-"+e.ID, L.OpenItsSettings(), nil).Clicked() {
-							a.openDetails(e.ID)
-							if own {
-								a.Focus()
-							}
-						}
-					})
-				})
+		case e.Native == winapk.NativeRestricted:
+			card(icInfo, p.muted, L.TryNativeOff(), L.TryNativeOffHint(), func() {
+				if a.profile(e) != winapk.N2 {
+					primary("failn2-"+e.ID, L.SwitchProfileN2Retry(), nil).OnClick(a.act(func() {
+						e.Profile = winapk.N2
+						a.saveLibrary()
+						a.launch(e, own, false)
+					}))
+				}
+				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
 			})
-		} else if s.state.Category == "GUEST_NATIVE_DISABLED" && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
-			ui.Row(c).Width(420).MaxWidthPercent(100).Margin(28, 0, 0, 0).Padding(14, 16).Gap(12).Radius(radiusCard).Background(p.pane).Border(1, p.border).Children(func() {
-				ui.Icon(c, icChip).FontSize(18).TextColor(p.accentText)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, L.TryNativeRestricted()).FontWeight(600)
-					muted(c, L.TryNativeRestrictedHint(), 13).Wrap()
-					ui.Row(c).Gap(8).Children(func() {
-						if primary(c, "failn2-"+e.ID, L.SwitchProfileN2Retry(), nil).Clicked() {
-							e.Native = winapk.NativeRestricted
-							e.Profile = maxProfile(winapk.N2, e.APK.Profile)
-							a.saveLibrary()
-							a.launch(e, own, false)
-						}
-						if button(c, "failset-"+e.ID, L.OpenItsSettings(), nil).Clicked() {
-							a.openDetails(e.ID)
-							if own {
-								a.Focus()
-							}
-						}
-					})
-				})
+		case s.state.Category == "GUEST_NATIVE_DISABLED" && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported:
+			card(icChip, p.accentText, L.TryNativeRestricted(), L.TryNativeRestrictedHint(), func() {
+				primary("failn2-"+e.ID, L.SwitchProfileN2Retry(), nil).OnClick(a.act(func() {
+					e.Native = winapk.NativeRestricted
+					e.Profile = maxProfile(winapk.N2, e.APK.Profile)
+					a.saveLibrary()
+					a.launch(e, own, false)
+				}))
+				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
 			})
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if !own {
-			muted(c, L.OtherAppsRunning(), fontSmall)
+			muted(L.OtherAppsRunning(), fontSmall)
 		}
 	})
 }
@@ -930,13 +1075,14 @@ func (a *App) newAppWindow(s *session) {
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title: e.APK.Label, Width: cw, Height: ch, UseContentSize: true, MinWidth: paneMinW, MinHeight: paneMinH,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		Content: ui.View(func(c *ui.Context) { a.appWindowView(c, id) }),
+		Content: ui.View(func() { a.appWindowView(id) }),
 	})
 	w.OnClose(func(*mygo.CloseEvent) {
 		if cur := a.open[id]; cur != nil && cur.win == w {
 			cur.win = nil
 			a.stopApp(id, false)
 			delete(a.open, id)
+			a.touch()
 		}
 	})
 	if len(e.APK.Icon) == 0 || w.SetIcon(e.APK.Icon) != nil {
@@ -950,52 +1096,63 @@ func (a *App) newAppWindow(s *session) {
 
 // appWindowView is an app's window of its own: a header with its icon and
 // name, Back, Rotate, Back to the main window, ⋯ and the window's buttons;
-// its surface fills the rest.
-func (a *App) appWindowView(c *ui.Context, id string) {
-	applyTheme(c)
-	p := pal(c)
-	s, e := a.open[id], a.entry(id)
-	ui.Column(c.Key("own")).Fill().Background(p.pane).TextColor(p.text).FontSize(fontBody).Children(func() {
-		if s == nil || e == nil {
-			return
+// its surface fills the rest. Narrower than 460 points, Back to the main
+// window goes into ⋯.
+func (a *App) appWindowView(id string) {
+	applyTheme()
+	p := pal()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if s := a.open[id]; s != nil && s.live() {
+			a.back(s)
 		}
-		head := ui.Row(c.Key("own-head")).Height(headerH).Shrink(0).FillWidth().Padding(0, 6, 0, 10).Gap(4).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.border)
-		headW := head.LayoutBounds().W
-		if headW <= 0 {
-			cw, _ := ownSize(e, s.rotated)
-			headW = float32(cw)
-		}
-		fold := headW < 460
-		head.Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(48).FillHeight().Clip().DragWindow().Children(func() {
-				appIcon(c, e, 22)
-				ui.Text(c, e.APK.Label).FontWeight(600).Ellipsis("…").MaxLines(1).Shrink(1).MinWidth(0)
-			})
-			if iconButton(c, "own-back", icBack, L.Back()).Disabled(!s.live()).Clicked() {
-				a.back(s)
-			}
-			if iconButton(c, "own-rot", icRotate, L.Rotate()).Disabled(e.Screen == 2).Clicked() {
-				a.rotate(s, e)
-			}
-			if !fold {
-				if iconButton(c, "own-pane", icDockIn, L.BackToMain()).Tooltip(L.BackToMainHint()).Clicked() {
-					a.toPane(id)
-				}
-			}
-			iconButton(c, "own-more", icMore, L.More()).Menu(func(m *ui.Menu) {
-				if fold {
-					if m.Item(L.BackToMain()).Icon(miDockIn).Subtitle(L.BackToMainHint()).Chosen() {
-						a.toPane(id)
-					}
-					m.Separator()
-				}
-				a.appMenuItems(m, e)
-			})
-			windowButtons(c, "own-win", s.win)
-		})
-		a.appBody(c, id, true)
 	})
-	if c.Shortcut(0, ui.KeyEscape) && s != nil && s.live() {
-		a.back(s)
-	}
+	ui.Column().Key("own").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.pane), style.TextColor(p.text), style.FontSize(fontBody)).Children(func() {
+		ui.DynamicOn(func() *session { a.rev.Get(); return a.open[id] }, func(s *session) {
+			e := a.entry(id)
+			if s == nil || e == nil {
+				return
+			}
+			head := ui.Row().Key("own-head").Style(style.Height(headerH), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, 6, 0, 10), style.Gap(4), style.Align(style.Center), style.BorderColor(p.border), style.BorderWidth(0, 0, 1, 0))
+			fold := ui.NewMemo(func() bool {
+				w := head.Size().Get().Width
+				if w <= 0 {
+					cw, _ := ownSize(e, s.rotated)
+					w = float32(cw)
+				}
+				return w < 460
+			})
+			head.Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					fold := fold.Get()
+					ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Grow(1), style.Shrink(1), style.MinWidth(48), style.Height(style.Fill), style.Overflow(style.Clip)).DragWindow().Children(func() {
+						appIcon(e, 22)
+						ui.Text(e.APK.Label).Style(style.FontWeight(600), style.Ellipsis("…"), style.MaxLines(1), style.Shrink(1), style.MinWidth(0))
+					})
+					iconButton("own-back", icBack, L.Back()).Disabled(!s.live()).OnClick(func() {
+						a.back(s)
+					})
+					iconButton("own-rot", icRotate, L.Rotate()).Disabled(e.Screen == 2).OnClick(a.act(func() {
+						a.rotate(s, e)
+					}))
+					if !fold {
+						iconButton("own-pane", icDockIn, L.BackToMain()).Tooltip(L.BackToMainHint()).OnClick(a.act(func() {
+							a.toPane(id)
+						}))
+					}
+					iconButton("own-more", icMore, L.More()).Menu(func(m *ui.Menu) {
+						if fold {
+							m.Item(L.BackToMain()).Icon(miDockIn).Subtitle(L.BackToMainHint()).OnClick(a.act(func() {
+								a.toPane(id)
+							}))
+							m.Separator()
+						}
+						a.appMenuItems(m, e)
+					})
+					windowButtons("own-win", s.win)
+				})
+			})
+			a.appBody(id, true)
+		})
+	})
 }
