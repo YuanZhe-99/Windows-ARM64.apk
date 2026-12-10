@@ -4,6 +4,7 @@
 
 - 2026-12-10。Windows ARM64 ART 交接使用通过验收的 Mac.apk `93c0351`、Go `1.27.4` 和 MyGo `v0.10.0` 构建。上游检查得到 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo 稳定版 `v0.11.1`。本次交接暂缓更新依赖。 [ART 构建和验收](platform-notes.md#art-apk-framework-探针)
 - 2026-12-10。前端可以让应用在实验性 ART 运行时上运行，在应用详情中选择；Java 仍是默认。ART 启动传入 `LaunchSpec.VM = VMART`，图形关闭。帧复制到界面自有的缓冲区，通过显示该应用的窗口的 `Window.Update` 到达界面。ART 失败时提供“改用 Java 并重新打开”，窗格从应用的独立窗口回来时会立即按尺寸显示画面。已在 Windows ARM64 上用 `hello-art-view.apk` 验收。再次检查 Go、MyGo 和 Mac.apk：可用版本为 Go `1.27.5`、MyGo `v0.11.1` 和 Mac.apk `86d4005`，本次更改仍使用上面的交接版本。 [前端验收](platform-notes.md#前端中的-art)
+- 2026-12-10。Go 升级到 `1.27.5`。Go vet、测试（这台机器上 cgo 关闭）、MyGo vet、i18n 检查和文档检查通过。
 
 ## 0.1.7（2026-11-27）
 
