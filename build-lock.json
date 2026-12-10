@@ -5,7 +5,7 @@
   "followed": {
     "macapk": { "commit": "93c035128d812309873d42a18ece81af4a267810", "source": "https://github.com/kksimp/Mac.apk main", "license": "AGPL-3.0-or-later (dual-licensed upstream)" },
     "go": { "version": "1.27.5" },
-    "mygo": { "version": "v0.10.0" }
+    "mygo": { "version": "v0.11.1" }
   },
   "host": {
     "angle": {
