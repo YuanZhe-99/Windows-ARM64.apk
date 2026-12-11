@@ -76,6 +76,7 @@ struct ArtStage {
     std::filesystem::path path;
     std::filesystem::path previous;
     std::wstring relative;
+    std::wstring inputsRelative;
     ArtStage() = default;
     ArtStage(const ArtStage&) = delete;
     ArtStage& operator=(const ArtStage&) = delete;
@@ -86,8 +87,79 @@ struct ArtStage {
     }
 };
 
+/// Resolves ART's runtime inputs (ICU and tzdata) to a colon-free path relative to `appDir`.
+/// Inputs: `bundle` is `bin\art`, `root` is the app data root, and `appDir` is `root\code\<pkg>`.
+/// Side effects: when `bundle\inputs` is on a different drive from `appDir`, caches the 6 non-JAR
+/// ICU/tzdata files once under `root\.art-inputs-<hash>` so Android's colon-delimited
+/// `AndroidDataFiles.generateIcuDataPath()` never splits a Windows drive letter (`D:`).
+bool StageArtInputs(const std::wstring& bundle, const std::wstring& root, const std::wstring& appDir, std::wstring& inputsRelative) {
+    const std::filesystem::path srcInputs = std::filesystem::path(bundle) / L"inputs";
+    std::error_code error;
+    const auto srcCanon = std::filesystem::weakly_canonical(srcInputs, error);
+    std::error_code appError;
+    const auto appCanon = std::filesystem::weakly_canonical(appDir, appError);
+    if (!error && !appError) {
+        std::error_code relError;
+        const auto rel = std::filesystem::relative(srcCanon, appCanon, relError);
+        if (!relError && !rel.empty()) {
+            const std::wstring generic = rel.generic_wstring();
+            if (generic.find(L':') == std::wstring::npos) {
+                inputsRelative = generic;
+                return true;
+            }
+        }
+    }
+    static constexpr const wchar_t* kDataFiles[] = {
+        L"apex\\com.android.i18n\\etc\\icu\\icudt70l.dat",
+        L"apex\\com.android.tzdata\\etc\\icu\\icu_tzdata.dat",
+        L"apex\\com.android.tzdata\\etc\\tz\\telephonylookup.xml",
+        L"apex\\com.android.tzdata\\etc\\tz\\tz_version",
+        L"apex\\com.android.tzdata\\etc\\tz\\tzdata",
+        L"apex\\com.android.tzdata\\etc\\tz\\tzlookup.xml",
+    };
+    const auto icuHash = Sha256File((srcInputs / kDataFiles[0]).wstring());
+    const auto tzHash = Sha256File((srcInputs / kDataFiles[4]).wstring());
+    if (icuHash.empty() || tzHash.empty()) return false;
+    const std::wstring dirName = L".art-inputs-" + Wide(icuHash.substr(0, 16) + tzHash.substr(0, 16));
+    const std::filesystem::path target = std::filesystem::path(root) / dirName;
+    const auto matches = [&] {
+        for (const wchar_t* rel : kDataFiles) {
+            if (!Exists((target / rel).wstring())) return false;
+        }
+        return Exists((target / L"apex\\com.android.art").wstring()) &&
+               Sha256File((target / kDataFiles[0]).wstring()) == icuHash &&
+               Sha256File((target / kDataFiles[4]).wstring()) == tzHash;
+    };
+    if (!matches()) {
+        GUID id{};
+        wchar_t guid[40]{};
+        if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, guid, ARRAYSIZE(guid))) return false;
+        const std::filesystem::path temp = std::filesystem::path(root) / (std::wstring(L".art-inputs-stage-") + guid);
+        bool copied = SHCreateDirectoryExW(nullptr, (temp / L"apex\\com.android.art").c_str(), nullptr) == ERROR_SUCCESS;
+        for (const wchar_t* rel : kDataFiles) {
+            if (!copied) break;
+            const auto dst = temp / rel;
+            const int rc = SHCreateDirectoryExW(nullptr, dst.parent_path().c_str(), nullptr);
+            copied = (rc == ERROR_SUCCESS || rc == ERROR_ALREADY_EXISTS) &&
+                     CopyFileW((srcInputs / rel).c_str(), dst.c_str(), TRUE);
+        }
+        if (copied) {
+            copied = Sha256File((temp / kDataFiles[0]).wstring()) == icuHash &&
+                     Sha256File((temp / kDataFiles[4]).wstring()) == tzHash;
+        }
+        const bool installed = copied && MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH);
+        if (!installed) {
+            std::error_code rmErr;
+            std::filesystem::remove_all(temp, rmErr);
+            if (!matches()) return false;
+        }
+    }
+    inputsRelative = L"../../" + dirName;
+    return true;
+}
+
 /// Caches an immutable DEX class path for Android's colon-delimited class loaders.
-bool StageArt(const std::wstring& bundle, const std::wstring& apkPath, const std::wstring& appDir, ArtStage& stage) {
+bool StageArt(const std::wstring& bundle, const std::wstring& apkPath, const std::wstring& root, const std::wstring& appDir, ArtStage& stage) {
     const std::wstring framework = bundle + L"\\framework.jar";
     const auto apkHash = Sha256File(apkPath), frameworkHash = Sha256File(framework);
     if (apkHash.empty() || frameworkHash.empty()) return false;
@@ -115,6 +187,7 @@ bool StageArt(const std::wstring& bundle, const std::wstring& apkPath, const std
             if (!matches()) return false;
         }
     }
+    if (!StageArtInputs(bundle, root, appDir, stage.inputsRelative)) return false;
     std::error_code error;
     stage.previous = std::filesystem::current_path(error);
     return !error && SetCurrentDirectoryW(appDir.c_str());
@@ -128,7 +201,7 @@ void SetProcessEnv(const wchar_t* name, const std::wstring& value) {
 }
 
 /// Opens the native ARM64 ART runtime and creates the one interpreter VM for this process.
-JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const ArtStage& stage,
+JNIEnv* CreateArt(const std::wstring& bundle, const ArtStage& stage,
                   const std::wstring& native, const std::wstring& graphics, const std::wstring& guestLibraries, int densityDpi,
                   HMODULE bridge, JavaVM** vm) {
     const std::wstring dll = bundle + L"\\libart-link-probe.dll";
@@ -156,11 +229,11 @@ JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const
         if (boot.back() != ':') boot += ';';
         boot += Utf8(path);
     }
-    SetProcessEnv(L"ANDROID_ROOT", bundle + L"\\inputs");
-    SetProcessEnv(L"ANDROID_DATA", android);
-    SetProcessEnv(L"ANDROID_ART_ROOT", apex + L"art");
-    SetProcessEnv(L"ANDROID_I18N_ROOT", apex + L"i18n");
-    SetProcessEnv(L"ANDROID_TZDATA_ROOT", apex + L"tzdata");
+    SetProcessEnv(L"ANDROID_ROOT", stage.inputsRelative);
+    SetProcessEnv(L"ANDROID_DATA", L"../../android");
+    SetProcessEnv(L"ANDROID_ART_ROOT", stage.inputsRelative + L"/apex/com.android.art");
+    SetProcessEnv(L"ANDROID_I18N_ROOT", stage.inputsRelative + L"/apex/com.android.i18n");
+    SetProcessEnv(L"ANDROID_TZDATA_ROOT", stage.inputsRelative + L"/apex/com.android.tzdata");
     std::vector<std::string> values{
         boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms128m", "-Xmx512m",
         "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=32m",
@@ -637,7 +710,7 @@ int Run(const RunArgs& a) {
     std::wstring guestLibraries;
     std::string admitted;
     if (art) {
-        if (!StageArt(artBundle, a.apk, appDir, artStage)) {
+        if (!StageArt(artBundle, a.apk, root, appDir, artStage)) {
             Log("IO_ERROR: could not stage ART's relative DEX paths");
             return 74;
         }
@@ -734,7 +807,7 @@ int Run(const RunArgs& a) {
     };
     std::string err;
     JavaVM* vm = nullptr;
-    JNIEnv* env = art ? CreateArt(artBundle, android, artStage, a.native, a.graphics, guestLibraries, densityDpi, bridge, &vm)
+    JNIEnv* env = art ? CreateArt(artBundle, artStage, a.native, a.graphics, guestLibraries, densityDpi, bridge, &vm)
                        : CreateJvm(Wide(jvm.home), opts, &vm, err);
     if (!env) { Log("DEPENDENCY_MISSING: " + (art ? std::string("could not create Windows ARM64 ART") : err)); return 69; }
     if (art) Log("stage art-created (Android 13 r84, arm64)");
