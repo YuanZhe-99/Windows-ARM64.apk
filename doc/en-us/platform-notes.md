@@ -508,3 +508,15 @@ The first `T14.package.art` run caught a Release-only UCRT defect: Release `wina
 | Front-end Diagnostics, Settings, VC++ check and ART recovery | PASS | `go test ./...` and `CGO_ENABLED=0 go test ./...`, `TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery` (plus screenshot inspection of the 6-card Diagnostics grid, Settings › Runtime ART section, ART refusal recovery card and VC++ ARM64 banner), `mygo vet`, `mygo i18n check -generated` (469 messages) and `checkdocs` |
 
 Visual inspection of the rendered ART Vulkan refusal card caught button overflow at 420 pt width; widening the recovery card to 480 pt with row wrapping resolved it (re-verified by screenshot). Guest Vulkan / G4 stays `BLOCKED` on this GPU's translated Dozen driver; G5 second-device replication and macOS regression remain `NOT_RUN`.
+
+## ART startup, raster canvas and live resize optimization
+
+2026-12-11, Windows 11 ARM64 build 26300.9974, Snapdragon Compute Platform, Qualcomm Adreno 8cx Gen 3 (D3D11 driver `30.0.4122.4000`, Dozen Vulkan 1.2.359), Go `1.27.5`, MyGo `v1.0.0-beta.11`, Mac.apk `86d4005`.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Framework reference index disk cache (`fw-*.idx`), `ArscReader` hot-path & ART GC tuning | PASS | Warm ART boot dropped from `9.89 s` to `2.82 s` (`hello-guest-gles.apk`, `T11: PASS`) and `2.88 s` (`hello-art-view.apk`), with `framework resource table` replayed from disk cache in `355 ms` (was `~7.5 s`); cold boot dropped from `21.54 s` to `15.13 s`; uncached bucket-crossing `fwview` rebuild dropped from `11.7–12.6 s` to `5.05 s` (and `0.87–0.90 s` cached); `test.ps1 -Suite Host` (37/37 PASS) and `-Suite ArtGuest` (12/12 PASS, including `T03.art.framework-cache`) |
+| Native ARM64 `ArtRasterCanvas` clipped-rect sync & font cache | PASS | `hello-art-view.apk` first 400×800 frame dropped from `3.06 s` to `~230 ms` (`< 5 ms` steady-state); `TestRealARTRuntimeEmbed` (cold boot + draw + pointer + burst resize `(440,660)→(460,640)→(480,620)` + IME + Back + Stop) dropped from `40.76 s` to `22.77 s` |
+| Debounced live resize, `embed.cpp` coalescing, `WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` & Resizing overlay | PASS | `TestLiveResizeDebounceAndOverlay` (plus visual inspection of `resizing-overlay.png` confirming translucent scrim and centered spinner card without unmounting `ui.Image`), `TestRealARTGuestGLESEmbed` (`17.19 s`), `TestRealRuntimeEmbed` (`24.00 s`), `go test ./...`, `CGO_ENABLED=0 go test ./...`, `mygo vet`, `mygo i18n check -generated` (471 messages) and `checkdocs` |
+
+ART continues to run AOSP's C++ switch interpreter (`-Xint -Xusejit:false`); porting ARM64 `nterp` / JIT remains a separate future runtime milestone because it requires the quick-code ABI, Windows SEH unwind metadata and W^X/CFG code-cache integration while keeping `x18` and `TPIDR_EL0` untouched. Guest Vulkan / G4 stays `BLOCKED` on this GPU's translated Dozen driver; G5 second-device replication and macOS regression remain `NOT_RUN`.

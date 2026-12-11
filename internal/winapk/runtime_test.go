@@ -266,10 +266,16 @@ func TestRealARTRuntimeEmbed(t *testing.T) {
 	proc.SendPointer(PointerUp, 80, 80)
 	green := color.RGBA{0x11, 0x99, 0x33, 0xff}
 	before := waitPixel(green, sample{})
-	if err := proc.Resize(480, 620); err != nil {
-		t.Fatal(err)
+	// Burst-resize to exercise embed.cpp Resize coalescing on a live ART session.
+	for _, sz := range [][2]int{{440, 660}, {460, 640}, {480, 620}} {
+		if err := proc.Resize(sz[0], sz[1]); err != nil {
+			t.Fatal(err)
+		}
 	}
-	waitPixel(green, before)
+	resized := waitPixel(green, before)
+	for resized.width != 480 || resized.height != 620 {
+		resized = waitPixel(green, resized)
+	}
 	proc.SendText("界")
 	waitPixel(color.RGBA{0xcc, 0x77, 0x11, 0xff}, sample{})
 	if err := proc.Back(); err != nil {

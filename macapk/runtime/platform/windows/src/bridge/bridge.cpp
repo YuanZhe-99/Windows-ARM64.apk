@@ -94,6 +94,12 @@ extern "C" __declspec(dllexport) jboolean winapk_bridge_register(JNIEnv* env) {
     } else {
         env->ExceptionClear();
     }
+    if (jclass artRasterCls = env->FindClass("android/graphics/ArtRasterCanvas")) {
+        env->DeleteLocalRef(artRasterCls);
+        RegisterArtRaster(env);
+    } else {
+        env->ExceptionClear();
+    }
     macapk::sqlite::RegisterNativeSqliteMethods(env);  // logs its own result, as upstream
     return ok ? JNI_TRUE : JNI_FALSE;
 }

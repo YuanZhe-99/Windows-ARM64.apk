@@ -235,8 +235,8 @@ JNIEnv* CreateArt(const std::wstring& bundle, const ArtStage& stage,
     SetProcessEnv(L"ANDROID_I18N_ROOT", stage.inputsRelative + L"/apex/com.android.i18n");
     SetProcessEnv(L"ANDROID_TZDATA_ROOT", stage.inputsRelative + L"/apex/com.android.tzdata");
     std::vector<std::string> values{
-        boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms128m", "-Xmx512m",
-        "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=32m",
+        boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms192m", "-Xmx768m",
+        "-XX:HeapMinFree=32m", "-XX:HeapMaxFree=128m",
         "-Djava.class.path=" + Utf8(stage.relative) + "/framework.jar", "-Djava.library.path=.",
         "-Dwinapk.art.bootstrap=true", "-Dwinapk.art.raster=true", "-Dwinapk.guestNative=" + Utf8(native),
         "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries), "-Dwinapk.graphics=" + Utf8(graphics),
@@ -777,6 +777,8 @@ int Run(const RunArgs& a) {
 
     // This process only. MACAPK_BUILD_JAVA_ID keys the app's own dynamic-DEX cache
     // (dalvik.system.MacApkDexConverter), as upstream's main.cpp exports it from build-id.txt.
+    // macOS `defaults` does not exist on Windows; disable the macOS appearance subprocess probe.
+    SetProcessEnv(L"MACAPK_FOLLOW_SYSTEM_APPEARANCE", L"0");
     SetProcessEnv(L"MACAPK_FW_RES_APK", fwres);
     SetProcessEnv(L"WINAPK_FWVIEW_CACHE_DIR", root + L"\\fwview");
     SetProcessEnv(L"WINAPK_BOOT_START_MS", std::to_wstring(started));

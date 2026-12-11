@@ -48,8 +48,12 @@ package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_D
   runtime to re-attach the surface (`Process.Reattach`) and restarts the app where it can't;
   runtime-owned Win32 windows do not re-attach into panes.
 - **Its screen.** The app is told its screen's size when it opens and whenever it changes:
-  rotating, a new screen size, or the room of Fit the pane and of its window. A window of its own
-  opens at the app's screen size and turns with it when rotated.
+  rotating, a new screen size, or the room of Fit the pane and of its window. Continuous drags of a
+  window edge or split divider are debounced (150 ms) and coalesced in the runtime bridge so the
+  app never builds up a backlog of intermediate resizes; while a live resize is pending or waiting
+  for the resized frame, a translucent "Resizing…" loading overlay sits over the scaled last frame
+  without unmounting the surface or blocking window chrome. A window of its own opens at the app's
+  screen size and turns with it when rotated.
 - **Adding and removing APKs.** Add APK… (Ctrl+O), dropping an `.apk` anywhere on the main window,
   or naming one on the command line or to a second launch opens Add an app; nothing registers
   Windows-ARM64.apk for `.apk` files. Adding an app copies its APK into

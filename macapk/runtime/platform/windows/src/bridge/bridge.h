@@ -43,6 +43,9 @@ bool RegisterAudio(JNIEnv* env);
 /// Registers the Direct3D 12 Skia Ganesh bridge NativeSkiaD3D12 (skia_d3d12.cpp).
 bool RegisterSkia(JNIEnv* env);
 
+/// Registers native ARM64 pixel upload/readback helpers for android.graphics.ArtRasterCanvas (window.cpp).
+bool RegisterArtRaster(JNIEnv* env);
+
 }  // namespace winapk::bridge
 
 /// Registers every Windows host native on the JVM `env` belongs to: NativeLog, NativeCocoa

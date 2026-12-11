@@ -170,6 +170,9 @@ public final class ArscReader {
     private int frameworkStringOffsets;
     private int frameworkStringData;
     private boolean frameworkStringsUtf8;
+    private int frameworkKeyOffsets;
+    private int frameworkKeyData;
+    private boolean frameworkKeysUtf8;
     private final List<RawRow> raw = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
     // resId -> "type/name" (config-independent == public.xml)
@@ -243,15 +246,80 @@ public final class ArscReader {
     /** Builds rows for matching framework configurations using the complete reference index. */
     static ArscReader parseFrameworkSlice(byte[] arsc, ArscReader index,
                                           java.util.function.Predicate<String> acceptsConfig) throws Exception {
+        return parseFrameworkSlice(arsc, index, acceptsConfig, true);
+    }
+
+    /** Builds rows for matching framework configurations, optionally skipping rejected-config discovery when thresholds are cached. */
+    static ArscReader parseFrameworkSlice(byte[] arsc, ArscReader index,
+                                          java.util.function.Predicate<String> acceptsConfig,
+                                          boolean collectRejectedConfigs) throws Exception {
         ArscReader r = new ArscReader(arsc);
         r.frameworkConfigFilter = acceptsConfig;
-        r.frameworkConfigs = new java.util.LinkedHashSet<>();
+        r.frameworkConfigs = collectRejectedConfigs ? new java.util.LinkedHashSet<>() : null;
         r.publicMap.putAll(index.publicMap);
         r.pkgNames.putAll(index.pkgNames);
         r.attrDefs.putAll(index.attrDefs);
         r.run();
         r.finish();
         r.releaseBytes();
+        return r;
+    }
+
+    /** Writes the reference index (publicMap, pkgNames and attrDefs) for disk replay. */
+    void writeFrameworkIndex(java.io.DataOutputStream out) throws java.io.IOException {
+        out.writeInt(publicMap.size());
+        for (Map.Entry<Integer, String> en : publicMap.entrySet()) {
+            out.writeInt(en.getKey());
+            out.writeUTF(en.getValue());
+        }
+        out.writeInt(pkgNames.size());
+        for (Map.Entry<Integer, String> en : pkgNames.entrySet()) {
+            out.writeInt(en.getKey());
+            out.writeUTF(en.getValue());
+        }
+        out.writeInt(attrDefs.size());
+        for (Map.Entry<Integer, AttrDef> en : attrDefs.entrySet()) {
+            AttrDef a = en.getValue();
+            out.writeInt(en.getKey());
+            out.writeBoolean(a.flags);
+            out.writeInt(a.vals.length);
+            for (int i = 0; i < a.vals.length; ++i) {
+                out.writeInt(a.vals[i]);
+                out.writeUTF(a.names[i]);
+            }
+        }
+    }
+
+    /** Replays a reference index written by writeFrameworkIndex. */
+    static ArscReader readFrameworkIndex(java.io.DataInputStream in) throws java.io.IOException {
+        ArscReader r = new ArscReader(RELEASED);
+        r.indexOnly = true;
+        int nPub = in.readInt();
+        if (nPub < 0 || nPub > 1_000_000) throw new java.io.IOException("bad publicMap size");
+        for (int i = 0; i < nPub; ++i) {
+            r.publicMap.put(in.readInt(), in.readUTF());
+        }
+        int nPkg = in.readInt();
+        if (nPkg < 0 || nPkg > 10_000) throw new java.io.IOException("bad pkgNames size");
+        for (int i = 0; i < nPkg; ++i) {
+            r.pkgNames.put(in.readInt(), in.readUTF());
+        }
+        int nAttr = in.readInt();
+        if (nAttr < 0 || nAttr > 500_000) throw new java.io.IOException("bad attrDefs size");
+        for (int i = 0; i < nAttr; ++i) {
+            int id = in.readInt();
+            AttrDef a = new AttrDef();
+            a.flags = in.readBoolean();
+            int nSym = in.readInt();
+            if (nSym < 0 || nSym > 100_000) throw new java.io.IOException("bad attr symbol count");
+            a.vals = new int[nSym];
+            a.names = new String[nSym];
+            for (int j = 0; j < nSym; ++j) {
+                a.vals[j] = in.readInt();
+                a.names[j] = in.readUTF();
+            }
+            r.attrDefs.put(id, a);
+        }
         return r;
     }
 
@@ -326,8 +394,21 @@ public final class ArscReader {
         int keyStrings  = i32(pkgOff + 276);               // +276
         String[] typeNames = typeStrings != 0
             ? readStringPool(pkgOff + typeStrings) : new String[0];
-        String[] keyNames = keyStrings != 0
-            ? readStringPool(pkgOff + keyStrings) : new String[0];
+        int prevKeyOffsets = frameworkKeyOffsets;
+        int prevKeyData = frameworkKeyData;
+        boolean prevKeysUtf8 = frameworkKeysUtf8;
+        String[] keyNames;
+        if (keyStrings != 0 && frameworkConfigFilter != null) {
+            int kOff = pkgOff + keyStrings;
+            keyNames = new String[Math.max(0, i32(kOff + 8))];
+            frameworkKeyOffsets = kOff + u16(kOff + 2);
+            frameworkKeyData = kOff + i32(kOff + 20);
+            frameworkKeysUtf8 = (i32(kOff + 16) & 0x100) != 0;
+        } else {
+            keyNames = keyStrings != 0
+                ? readStringPool(pkgOff + keyStrings) : new String[0];
+            frameworkKeyOffsets = 0;
+        }
         if (!pkgName.isEmpty()) pkgNames.putIfAbsent(pkgId, pkgName);
 
         // Walk the package's child chunks (typeSpec + type). The two string
@@ -335,18 +416,24 @@ public final class ArscReader {
         // pkgOff + pkgHeaderSize.
         int off = pkgOff + pkgHeaderSize;
         int end = pkgOff + pkgSize;
-        while (off + 8 <= end) {
-            int type = u16(off);
-            int chHeader = u16(off + 2);
-            long size = u32(off + 4);
-            if (size < 8 || off + size > end) break;
-            if (type == RES_TABLE_TYPE_TYPE) {
-                parseType(off, chHeader, (int) size, pkgId, pkgName,
-                          typeNames, keyNames);
+        try {
+            while (off + 8 <= end) {
+                int type = u16(off);
+                int chHeader = u16(off + 2);
+                long size = u32(off + 4);
+                if (size < 8 || off + size > end) break;
+                if (type == RES_TABLE_TYPE_TYPE) {
+                    parseType(off, chHeader, (int) size, pkgId, pkgName,
+                              typeNames, keyNames);
+                }
+                // RES_TABLE_TYPE_SPEC carries only per-entry spec-flag masks;
+                // not needed to extract values, so it is skipped.
+                off += size;
             }
-            // RES_TABLE_TYPE_SPEC carries only per-entry spec-flag masks;
-            // not needed to extract values, so it is skipped.
-            off += size;
+        } finally {
+            frameworkKeyOffsets = prevKeyOffsets;
+            frameworkKeyData = prevKeyData;
+            frameworkKeysUtf8 = prevKeysUtf8;
         }
     }
 
@@ -380,26 +467,37 @@ public final class ArscReader {
 
         int offArray = tOff + tHeaderSize;   // start of the entry-offset array
         int entriesBase = tOff + entriesStart;
+        final byte[] bytes = d;
+        final boolean sparse = (flags & FLAG_SPARSE) != 0;
+        final boolean off16Flag = !sparse && (flags & FLAG_OFFSET16) != 0;
 
         for (int i = 0; i < entryCount; ++i) {
             int entryIndex;
             long entryOffRel;
-            if ((flags & FLAG_SPARSE) != 0) {
+            if (sparse) {
                 // sparse: (u16 idx, u16 offset/4) packed in a u32
-                int packed = i32(offArray + i * 4);
+                int p = offArray + (i << 2);
+                int packed = (bytes[p] & 0xff) | ((bytes[p + 1] & 0xff) << 8)
+                    | ((bytes[p + 2] & 0xff) << 16) | ((bytes[p + 3] & 0xff) << 24);
                 entryIndex = packed & 0xffff;
-                entryOffRel = ((long) ((packed >>> 16) & 0xffff)) * 4L;
-            } else if ((flags & FLAG_OFFSET16) != 0) {
-                int off16 = u16(offArray + i * 2);
+                entryOffRel = ((long) ((packed >>> 16) & 0xffff)) << 2;
+            } else if (off16Flag) {
+                int p = offArray + (i << 1);
+                if ((bytes[p] & bytes[p + 1]) == -1) continue;
+                int off16 = (bytes[p] & 0xff) | ((bytes[p + 1] & 0xff) << 8);
                 entryIndex = i;
-                entryOffRel = (off16 == 0xffff) ? NO_ENTRY : ((long) off16) * 4L;
+                entryOffRel = ((long) off16) << 2;
             } else {
-                entryOffRel = u32(offArray + i * 4);
+                int p = offArray + (i << 2);
+                if ((bytes[p] & bytes[p + 1] & bytes[p + 2] & bytes[p + 3]) == -1) continue;
+                int rawOff = (bytes[p] & 0xff) | ((bytes[p + 1] & 0xff) << 8)
+                    | ((bytes[p + 2] & 0xff) << 16) | ((bytes[p + 3] & 0xff) << 24);
+                entryOffRel = rawOff & 0xffffffffL;
                 entryIndex = i;
             }
             if (entryOffRel == NO_ENTRY) continue;
             int entryOff = entriesBase + (int) entryOffRel;
-            if (entryOff + 4 > d.length) continue;
+            if (entryOff + 4 > bytes.length) continue;
             if (recordConfig) {
                 frameworkConfigs.add(config);
                 if (!keepConfig) return;
@@ -423,7 +521,7 @@ public final class ArscReader {
         if (!keepRow && publicMap.containsKey(resId)) return;
         String name = keyName(keyNames, compact ? u16(entryOff) : i32(entryOff + 4));
         // Keep collapsed resource names consistent with apktool on both passes.
-        if ("(name removed)".equals(name)) name = String.format("APKTOOL_RENAMED_0x%08x", resId);
+        if ("(name removed)".equals(name)) name = "APKTOOL_RENAMED_0x" + hex(resId, 8);
         if (frameworkConfigFilter == null) publicMap.putIfAbsent(resId, typeName + "/" + name);
         if (!keepRow) return;
 
@@ -519,8 +617,14 @@ public final class ArscReader {
     }
 
     private String keyName(String[] keyNames, int key) {
-        return (key >= 0 && key < keyNames.length && keyNames[key] != null)
-            ? keyNames[key] : "";
+        if (key < 0 || key >= keyNames.length) return "";
+        String s = keyNames[key];
+        if (s == null && frameworkKeyOffsets != 0) {
+            int rel = i32(frameworkKeyOffsets + key * 4);
+            s = decodePoolString(frameworkKeyData + rel, frameworkKeysUtf8);
+            keyNames[key] = s;
+        }
+        return s != null ? s : "";
     }
 
     // ---- enum / flag symbols ----------------------------------------
@@ -769,11 +873,23 @@ public final class ArscReader {
         if (resId == 0) return "@null";
         String tn = lookupName(resId);
         char sigil = asAttr ? '?' : '@';
-        if (tn == null) return sigil + String.format("0x%08x", resId);
+        if (tn == null) return sigil + "0x" + hex(resId, 8);
         int tp = (resId >>> 24) & 0xff;
         String prefix = (tp != fromPkgId) ? (pkgName(tp) + ":") : "";
         if (asAttr && tn.startsWith("attr/")) tn = tn.substring(5);
         return sigil + prefix + tn;
+    }
+
+    private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
+
+    /** Lowercase zero-padded hex without Formatter/regex overhead on ART's interpreter. */
+    private static String hex(int v, int digits) {
+        char[] c = new char[digits];
+        for (int i = digits - 1; i >= 0; --i) {
+            c[i] = HEX_DIGITS[v & 0xf];
+            v >>>= 4;
+        }
+        return new String(c);
     }
 
     /** Format a simple Res_value the way a text decoder would. */
@@ -791,7 +907,7 @@ public final class ArscReader {
             case TYPE_INT_DEC:
                 return Integer.toString(data);
             case TYPE_INT_HEX:
-                return String.format("0x%x", data);
+                return "0x" + Integer.toHexString(data);
             case TYPE_FLOAT:
                 return formatFloat(Float.intBitsToFloat(data));
             case TYPE_REFERENCE:
@@ -804,15 +920,19 @@ public final class ArscReader {
             // 8-bit slot, so the text form takes one nibble per channel --
             // masking the low 16/12 bits would print the wrong colour.
             case TYPE_COLOR_ARGB8:
-                return String.format("#%08x", data);
+                return "#" + hex(data, 8);
             case TYPE_COLOR_RGB8:
-                return String.format("#%06x", data & 0xffffff);
+                return "#" + hex(data, 6);
             case TYPE_COLOR_ARGB4:
-                return String.format("#%x%x%x%x", (data >>> 28) & 0xf,
-                    (data >>> 20) & 0xf, (data >>> 12) & 0xf, (data >>> 4) & 0xf);
+                return new String(new char[] {
+                    '#', HEX_DIGITS[(data >>> 28) & 0xf], HEX_DIGITS[(data >>> 20) & 0xf],
+                    HEX_DIGITS[(data >>> 12) & 0xf], HEX_DIGITS[(data >>> 4) & 0xf]
+                });
             case TYPE_COLOR_RGB4:
-                return String.format("#%x%x%x", (data >>> 20) & 0xf,
-                    (data >>> 12) & 0xf, (data >>> 4) & 0xf);
+                return new String(new char[] {
+                    '#', HEX_DIGITS[(data >>> 20) & 0xf],
+                    HEX_DIGITS[(data >>> 12) & 0xf], HEX_DIGITS[(data >>> 4) & 0xf]
+                });
             case TYPE_DIMENSION:
                 return formatFloat(complexToFloat(data))
                      + DIM_UNITS[data & COMPLEX_UNIT_MASK];
@@ -865,6 +985,9 @@ public final class ArscReader {
      *  apktool's ResPrimitive.floatToString, which is what ResourceIndex's
      *  existing dimension/fraction parsers already consume. */
     private static String formatFloat(float f) {
+        if (f == 0.0f) return Float.floatToRawIntBits(f) < 0 ? "-0.0" : "0.0";
+        long l = (long) f;
+        if (f == l && l > -1000000000000L && l < 1000000000000L) return Long.toString(l) + ".0";
         if (f == (long) f) return String.format(Locale.ROOT, "%.1f", f);
         return Float.toString(f);
     }
@@ -1118,9 +1241,18 @@ public final class ArscReader {
             }
         }
 
-        if (mcc != 0) sb.append("-mcc").append(String.format(Locale.ROOT, "%03d", mcc));
-        if (mnc != 0) sb.append("-mnc").append(String.format(
-            Locale.ROOT, "%02d", mnc == MNC_ZERO ? 0 : mnc));
+        if (mcc != 0) {
+            sb.append("-mcc");
+            if (mcc < 100) sb.append('0');
+            if (mcc < 10) sb.append('0');
+            sb.append(mcc);
+        }
+        if (mnc != 0) {
+            int mv = mnc == MNC_ZERO ? 0 : mnc;
+            sb.append("-mnc");
+            if (mv < 10) sb.append('0');
+            sb.append(mv);
+        }
         if (!language.isEmpty()) {
             if (localeScript.isEmpty() && (region.isEmpty() || region.length() == 2)
                     && localeVariant.isEmpty()) {

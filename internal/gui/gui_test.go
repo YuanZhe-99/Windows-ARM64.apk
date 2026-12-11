@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1504,4 +1505,175 @@ func TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery(t *testing.T) {
 	if s := aj.open[artEntry.ID]; s == nil || s.state.Phase != winapk.Running {
 		t.Fatalf("ART app did not launch without Java: %+v", s)
 	}
+}
+
+type resizeRecordProc struct {
+	noopProc
+	mu      sync.Mutex
+	resizes [][2]int
+	onFrame func(*image.RGBA)
+}
+
+func (p *resizeRecordProc) Resize(w, h int) error {
+	p.mu.Lock()
+	p.resizes = append(p.resizes, [2]int{w, h})
+	p.mu.Unlock()
+	return nil
+}
+
+func (p *resizeRecordProc) SetFrameHandler(fn func(*image.RGBA)) {
+	p.mu.Lock()
+	p.onFrame = fn
+	p.mu.Unlock()
+}
+
+func (p *resizeRecordProc) calls() [][2]int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([][2]int(nil), p.resizes...)
+}
+
+type resizeRecordClient struct {
+	*winapk.Mock
+	proc *resizeRecordProc
+}
+
+func (c *resizeRecordClient) Launch(_ winapk.LaunchSpec, report func(winapk.State)) (winapk.Process, error) {
+	p := &resizeRecordProc{}
+	c.proc = p
+	report(winapk.State{Phase: winapk.Running, PID: 4242, Graphics: "gles-d3d11"})
+	return p, nil
+}
+
+// TestLiveResizeDebounceAndOverlay verifies that rapid live window/pane drags
+// coalesce into a single Resize after the debounce window, show a translucent
+// Resizing overlay until the new-size frame arrives, cancel cleanly on revert,
+// and flush immediately on discrete Rotate.
+func TestLiveResizeDebounceAndOverlay(t *testing.T) {
+	rc := &resizeRecordClient{Mock: winapk.NewMock(true, 0)}
+	h := &harness{q: make(chan func(), 256)}
+	h.a = New(rc, "", true)
+	h.a.later = func(fn func()) { h.q <- fn }
+	h.a.async = func(fn func()) { fn() }
+	h.a.resizeDebounce = 35 * time.Millisecond
+	h.a.resizeSafetyWait = 2 * time.Second
+	h.a.AddSamples(rc.Samples())
+	h.a.Start()
+	h.settle()
+
+	tt := ui.NewTester(h.a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+
+	e := h.a.entry("com.example.noteslite")
+	e.Screen = 2 // Fit the pane
+	h.a.launch(e, false, false)
+	h.settle()
+	tt.Frame()
+	tt.Frame()
+
+	s := h.a.open[e.ID]
+	if s == nil || rc.proc == nil {
+		t.Fatal("session or recording process missing")
+	}
+	initW, initH := int(s.told.w), int(s.told.h)
+	if initW <= 0 || initH <= 0 {
+		t.Fatalf("initial told size missing: %v", s.told)
+	}
+	// Deliver an initial frame so the surface enters surfaceLive.
+	makeFrame := func(w, h int, r, g, b uint8) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = r, g, b, 255
+		}
+		return img
+	}
+	rc.proc.onFrame(makeFrame(initW, initH, 42, 88, 168))
+	h.settle()
+	tt.Frame()
+	if s.frame == nil || s.resizing {
+		t.Fatalf("expected live frame without resize overlay: frame=%v resizing=%v", s.frame != nil, s.resizing)
+	}
+	initialCalls := len(rc.proc.calls())
+
+	// 1. Rapid drag burst: 5 intermediate sizes must coalesce into 0 immediate calls
+	// and show the Resizing loading overlay right away.
+	for _, sz := range []size{{620, 520}, {660, 540}, {710, 560}, {760, 590}, {820, 620}} {
+		h.a.tell(s, sz)
+	}
+	tt.Frame()
+	if !s.resizing {
+		t.Fatal("expected resizing overlay active during live drag")
+	}
+	if _, ok := tt.Find(L.ResizingApp()); !ok {
+		t.Fatal("resizing overlay title not rendered in UI tree")
+	}
+	if got := len(rc.proc.calls()); got != initialCalls {
+		t.Fatalf("drag sent %d premature Resize calls during debounce", got-initialCalls)
+	}
+	shoot(t, tt, "resizing-overlay")
+
+	// Wait past debounce and drain main-thread queue: exactly ONE coalesced Resize(820, 620) must fire.
+	time.Sleep(60 * time.Millisecond)
+	h.settle()
+	calls := rc.proc.calls()
+	if len(calls) != initialCalls+1 {
+		t.Fatalf("expected exactly 1 coalesced Resize after debounce, got %d (%v)", len(calls)-initialCalls, calls)
+	}
+	if last := calls[len(calls)-1]; last != [2]int{820, 620} {
+		t.Fatalf("coalesced Resize = %v, want [820 620]", last)
+	}
+	if !s.resizing {
+		t.Fatal("overlay must remain visible while waiting for the new-size frame")
+	}
+
+	// An old-size frame arriving while waiting must NOT clear the overlay.
+	rc.proc.onFrame(makeFrame(initW, initH, 42, 88, 168))
+	h.settle()
+	tt.Frame()
+	if !s.resizing {
+		t.Fatal("stale old-size frame cleared the resizing overlay prematurely")
+	}
+
+	// A post-resize frame at the new dimensions clears the overlay immediately.
+	rc.proc.onFrame(makeFrame(820, 620, 32, 130, 96))
+	h.settle()
+	tt.Frame()
+	if _, ok := tt.Find(L.ResizingApp()); s.resizing || ok {
+		t.Fatal("resizing overlay did not clear after new-size frame arrived")
+	}
+
+	// 2. Dragging away and back to s.told before debounce cancels without sending Resize.
+	beforeCancel := len(rc.proc.calls())
+	h.a.tell(s, size{860, 640})
+	if !s.resizing {
+		t.Fatal("expected overlay when dragging away")
+	}
+	h.a.tell(s, size{820, 620})
+	if s.resizing {
+		t.Fatal("overlay should clear when returning to last confirmed size before debounce")
+	}
+	time.Sleep(60 * time.Millisecond)
+	h.settle()
+	if len(rc.proc.calls()) != beforeCancel {
+		t.Fatalf("cancelled resize still sent Resize: %v", rc.proc.calls())
+	}
+
+	// 3. Discrete Screen switch / Rotate sets resizeImmediate and flushes without debounce wait.
+	beforeImm := len(rc.proc.calls())
+	s.resizeImmediate = true
+	h.a.tell(s, size{400, 800})
+	if !s.resizing {
+		t.Fatal("expected overlay during immediate resize")
+	}
+	if got := rc.proc.calls(); len(got) != beforeImm+1 || got[len(got)-1] != [2]int{400, 800} {
+		t.Fatalf("immediate resize did not dispatch right away: %v", got)
+	}
+	rc.proc.onFrame(makeFrame(400, 800, 96, 64, 150))
+	h.settle()
+	tt.Frame()
+	if s.resizing {
+		t.Fatal("immediate resize overlay did not clear on rotated frame")
+	}
+	reactiveClean(t, tt)
 }

@@ -44,9 +44,11 @@ type App struct {
 	// later runs a function on the main thread and redraws; async runs
 	// work off it; relaunch restarts the app after an update. Tests
 	// override them.
-	later    func(func())
-	async    func(func())
-	relaunch func()
+	later            func(func())
+	async            func(func())
+	relaunch         func()
+	resizeDebounce   time.Duration
+	resizeSafetyWait time.Duration
 
 	prefs   Prefs
 	library []*entry
@@ -253,6 +255,39 @@ type session struct {
 	// told is the screen size confirmed sent while Running; lastSize is the
 	// latest quantized DIP size requested for pointer mapping before Running.
 	told, lastSize size
+	// Live resize debounce and loading-overlay state (main thread only).
+	resizing        bool
+	resizeSig       *ui.Signal[bool]
+	resizeWant      size
+	resizeFrom      image.Point
+	resizeSent      bool
+	resizeImmediate bool
+	resizeTimer     *time.Timer
+	resizeSafety    *time.Timer
+}
+
+// setResizing updates the session's resize overlay state and its fine-grained signal.
+func (s *session) setResizing(on bool) {
+	s.resizing = on
+	if s.resizeSig != nil {
+		s.resizeSig.Set(on)
+	}
+}
+
+// clearResize cancels any pending resize timers and hides the resize overlay.
+func (s *session) clearResize() {
+	if s.resizeTimer != nil {
+		s.resizeTimer.Stop()
+		s.resizeTimer = nil
+	}
+	if s.resizeSafety != nil {
+		s.resizeSafety.Stop()
+		s.resizeSafety = nil
+	}
+	s.resizeSent = false
+	s.resizeWant = size{}
+	s.resizeImmediate = false
+	s.setResizing(false)
 }
 
 // frameSlot hands the newest RGBA8 frame from the runtime's reader goroutine
@@ -313,6 +348,10 @@ func (s *session) showFrame() bool {
 		f.mu.Unlock()
 	}
 	s.shown = img
+	if s.resizing && s.resizeSent && img.Rect.Size() != s.resizeFrom {
+		s.clearResize()
+		fresh = true
+	}
 	return fresh
 }
 
@@ -351,6 +390,8 @@ func New(rt winapk.Client, dir string, demo bool) *App {
 	a.later = a.onMain
 	a.async = func(fn func()) { go fn() }
 	a.relaunch = func() { mygo.App.Relaunch() }
+	a.resizeDebounce = 150 * time.Millisecond
+	a.resizeSafetyWait = 20 * time.Second
 	a.prefs = loadJSON(dir, "gui.json", defaultPrefs())
 	if !demo {
 		a.library = loadJSON[[]*entry](dir, "library.json", nil)
@@ -817,6 +858,7 @@ func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 		id: e.ID, state: winapk.State{Phase: winapk.Starting}, started: time.Now(),
 		runtimeWin: mode == modeRuntimeWindow,
 		vm:         e.VM, native: e.Native, profile: prof, reqGfx: gfx,
+		resizeSig: ui.NewSignal(false),
 	}
 	a.open[e.ID] = s
 	a.runs[e.ID] = append([]*session{s}, a.runs[e.ID]...)
@@ -952,6 +994,9 @@ func (a *App) startRuntime(e *entry, s *session) {
 // and recovery actions are visible.
 func (a *App) setState(id string, s *session, st winapk.State) {
 	s.state = st // an older run's log still shows in Diagnostics
+	if st.Phase == winapk.Stopped || st.Phase == winapk.Failed {
+		s.clearResize()
+	}
 	if a.open[id] != s {
 		return // an older process of an app opened again
 	}
@@ -996,6 +1041,9 @@ func (a *App) stopApp(id string, force bool) {
 // closeApp stops an app and takes its pane or window away.
 func (a *App) closeApp(id string) {
 	s := a.open[id]
+	if s != nil {
+		s.clearResize()
+	}
 	a.stopApp(id, false)
 	a.removeTab(appTab(id))
 	delete(a.open, id)

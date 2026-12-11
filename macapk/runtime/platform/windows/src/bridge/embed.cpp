@@ -57,16 +57,30 @@ std::wstring DecodeHexUtf8(const std::string& hex) {
 }
 
 /// Enqueues one parsed command and wakes the UI thread without blocking if the UI thread is hung.
+/// Notes: consecutive queued Resize commands are coalesced in place so live window drags never
+/// build up stale intermediate resizes when the runtime is busy rendering or reconfiguring.
 void Enqueue(EmbedCmd cmd) {
     HWND target = nullptr;
     const bool isStop = cmd.kind == EmbedCmdKind::Stop;
-    if (cmd.kind == EmbedCmdKind::Resize && cmd.w > 0 && cmd.h > 0) {
+    const bool isResize = cmd.kind == EmbedCmdKind::Resize;
+    if (isResize && cmd.w > 0 && cmd.h > 0) {
         winapk_bridge_set_phone_size(cmd.w, cmd.h);
     }
     {
         std::lock_guard<std::mutex> lock(g_cmdMu);
         target = g_hwnd;
-        g_cmds.push_back(std::move(cmd));
+        bool coalesced = false;
+        if (isResize) {
+            for (auto it = g_cmds.rbegin(); it != g_cmds.rend(); ++it) {
+                if (it->kind == EmbedCmdKind::Resize) {
+                    it->w = cmd.w;
+                    it->h = cmd.h;
+                    coalesced = true;
+                    break;
+                }
+            }
+        }
+        if (!coalesced) g_cmds.push_back(std::move(cmd));
     }
     if (target) {
         if (isStop) PostMessageW(target, WM_CLOSE, 0, 0);

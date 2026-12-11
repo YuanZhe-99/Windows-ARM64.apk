@@ -5661,3 +5661,27 @@ func UseN2ARTRetry() string {
 func (msgs Messages) UseN2ARTRetry() string {
 	return Catalog.Format(msgs.locale, "UseN2ARTRetry", nil)
 }
+
+// ResizingApp says "Resizing…"
+// in the language the app shows.
+func ResizingApp() string {
+	return i18n.Say(func(l string) string { return In(l).ResizingApp() })
+}
+
+// ResizingApp says "Resizing…"
+// in the language of msgs.
+func (msgs Messages) ResizingApp() string {
+	return Catalog.Format(msgs.locale, "ResizingApp", nil)
+}
+
+// ResizingHint says "Updating layout for the new size"
+// in the language the app shows.
+func ResizingHint() string {
+	return i18n.Say(func(l string) string { return In(l).ResizingHint() })
+}
+
+// ResizingHint says "Updating layout for the new size"
+// in the language of msgs.
+func (msgs Messages) ResizingHint() string {
+	return Catalog.Format(msgs.locale, "ResizingHint", nil)
+}

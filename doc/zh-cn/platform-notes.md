@@ -478,3 +478,15 @@ JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动�
 | 前端诊断、设置、VC++ 检测与 ART 一键恢复 | PASS | `go test ./...` 与 `CGO_ENABLED=0 go test ./...`、`TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery`（并经 6 卡诊断网格、设置 › 运行时 ART 区块、ART 拒绝恢复卡片与 VC++ ARM64 引导横幅截图目视核验）、`mygo vet`、`mygo i18n check -generated`（469 条消息）与 `checkdocs` |
 
 目视检查 ART Vulkan 拒绝恢复卡片截图时捕获到 420 点卡片宽度下按钮右溢；将恢复卡片加宽至 480 点并启用行换行后修复（已重新截图确认）。本机 GPU 的 Dozen 转译驱动上客体 Vulkan / G4 仍为 `BLOCKED`；G5 第二台设备复现与 macOS 回归仍为 `NOT_RUN`。
+
+## ART 启动、光栅画布与实时窗口缩放优化
+
+2026-12-11，Windows 11 ARM64 build 26300.9974、Snapdragon Compute Platform、Qualcomm Adreno 8cx Gen 3（D3D11 驱动 `30.0.4122.4000`，Dozen Vulkan 1.2.359）、Go `1.27.5`、MyGo `v1.0.0-beta.11`、Mac.apk `86d4005`。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| Framework 引用索引磁盘缓存（`fw-*.idx`）、`ArscReader` 热路径与 ART GC 调优 | PASS | 热启动 ART 从 `9.89 秒` 降至 `2.82 秒`（`hello-guest-gles.apk`，`T11: PASS`）与 `2.88 秒`（`hello-art-view.apk`），`framework resource table` 磁盘缓存读回仅 `355 ms`（原约 `7.5 秒`）；冷启动从 `21.54 秒` 降至 `15.13 秒`；跨配置桶首次重建 `fwview` 从 `11.7–12.6 秒` 降至 `5.05 秒`（命中缓存后 `0.87–0.90 秒`）；`test.ps1 -Suite Host`（37/37 PASS）与 `-Suite ArtGuest`（12/12 PASS，含 `T03.art.framework-cache`） |
+| 原生 ARM64 `ArtRasterCanvas` 裁剪区像素同步与字体缓存 | PASS | `hello-art-view.apk` 首个 400×800 帧渲染耗时从 `3.06 秒` 降至约 `230 ms`（稳态 `< 5 ms`）；`TestRealARTRuntimeEmbed`（冷启 + 绘图 + 点击 + 突发缩放 `(440,660)→(460,640)→(480,620)` + 输入法 + 返回 + 退出）从 `40.76 秒` 降至 `22.77 秒` |
+| 前端实时缩放防抖、`embed.cpp` 合并、`WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` 与缩放加载遮罩 | PASS | `TestLiveResizeDebounceAndOverlay`（并经 `resizing-overlay.png` 截图目视确认半透明遮罩与居中加载卡片，不卸载 `ui.Image`）、`TestRealARTGuestGLESEmbed`（`17.19 秒`）、`TestRealRuntimeEmbed`（`24.00 秒`）、`go test ./...`、`CGO_ENABLED=0 go test ./...`、`mygo vet`、`mygo i18n check -generated`（471 条消息）与 `checkdocs` |
+
+ART 当前仍运行 AOSP C++ switch 解释器（`-Xint -Xusejit:false`）；移植 ARM64 `nterp` / JIT 属于单独的后续运行时里程碑，需在严格不触碰 `x18` 与 `TPIDR_EL0` 的前提下补齐 quick-code ABI、Windows SEH 展开元数据与 W^X/CFG 代码缓存集成。本机 GPU 的 Dozen 转译驱动上客体 Vulkan / G4 仍为 `BLOCKED`；G5 第二台设备复现与 macOS 回归仍为 `NOT_RUN`。

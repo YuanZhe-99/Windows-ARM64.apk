@@ -655,7 +655,7 @@ func (a *App) stageView(s *session, e *entry, own, fill bool) {
 							e.Screen = i
 						}
 					}
-					s.told = size{}
+					s.resizeImmediate = true
 					a.saveLibrary()
 				}))
 			})
@@ -697,6 +697,7 @@ func (a *App) back(s *session) {
 // rotate turns the app's screen; a window of its own turns with it.
 func (a *App) rotate(s *session, e *entry) {
 	s.rotated = !s.rotated
+	s.resizeImmediate = true
 	if s.win != nil && e.Screen != 2 {
 		w, h := ownSize(e, s.rotated)
 		s.win.SetContentSize(w, h)
@@ -706,6 +707,9 @@ func (a *App) rotate(s *session, e *entry) {
 // tell tells a running app its screen's size when it differs from what it
 // was told last, confirming s.told once the process reaches Running so resizes
 // during startup are never dropped before the embed pipe is accepted.
+// Notes: live resizes on an already-rendered app are debounced and show a
+// translucent loading overlay until the runtime delivers a frame at the new
+// size, preventing drag-induced resize storms under ART and JVM alike.
 func (a *App) tell(s *session, sz size) {
 	if s.proc == nil || !s.live() || sz.w <= 0 || sz.h <= 0 {
 		return
@@ -716,14 +720,94 @@ func (a *App) tell(s *session, sz size) {
 	}
 	q := size{float32(w), float32(h)}
 	running := s.state.Phase == winapk.Running
-	if q == s.lastSize && (!running || q == s.told) {
+	if !running {
+		if q == s.lastSize {
+			return
+		}
+		s.lastSize = q
+		proc := s.proc
+		a.async(func() { _ = proc.Resize(w, h) })
+		return
+	}
+	if s.told == (size{}) || s.frame == nil {
+		if q == s.told && q == s.lastSize {
+			return
+		}
+		s.clearResize()
+		s.lastSize = q
+		s.told = q
+		proc := s.proc
+		a.async(func() { _ = proc.Resize(w, h) })
+		return
+	}
+	if q == s.told {
+		if s.resizing && !s.resizeSent {
+			s.clearResize()
+		}
+		s.lastSize = q
+		return
+	}
+	if s.resizing && s.resizeWant == q {
 		return
 	}
 	s.lastSize = q
-	if running {
-		s.told = q
+	s.resizeWant = q
+	s.resizeSent = false
+	if !s.resizing {
+		if s.shown != nil {
+			s.resizeFrom = s.shown.Rect.Size()
+		}
+		s.setResizing(true)
+	}
+	if s.resizeTimer != nil {
+		s.resizeTimer.Stop()
+		s.resizeTimer = nil
+	}
+	if s.resizeSafety != nil {
+		s.resizeSafety.Stop()
+		s.resizeSafety = nil
+	}
+	delay := a.resizeDebounce
+	if s.resizeImmediate {
+		delay = 0
+		s.resizeImmediate = false
+	}
+	if delay <= 0 {
+		a.flushResize(s, q)
+		return
+	}
+	s.resizeTimer = time.AfterFunc(delay, func() {
+		a.later(func() { a.flushResize(s, q) })
+	})
+}
+
+// flushResize sends one coalesced Resize command for target and arms a safety
+// timer so an app that keeps its previous buffer size never strands the overlay.
+func (a *App) flushResize(s *session, target size) {
+	if a.open[s.id] != s || !s.live() || s.state.Phase != winapk.Running || !s.resizing || s.resizeWant != target {
+		return
+	}
+	s.resizeTimer = nil
+	s.told = target
+	s.resizeSent = true
+	if s.shown != nil {
+		s.resizeFrom = s.shown.Rect.Size()
+	}
+	if s.resizeSafety != nil {
+		s.resizeSafety.Stop()
+		s.resizeSafety = nil
+	}
+	if a.resizeSafetyWait > 0 {
+		s.resizeSafety = time.AfterFunc(a.resizeSafetyWait, func() {
+			a.later(func() {
+				if a.open[s.id] == s && s.resizing && s.resizeSent && s.resizeWant == target {
+					s.clearResize()
+				}
+			})
+		})
 	}
 	proc := s.proc
+	w, h := int(target.w), int(target.h)
 	a.async(func() { _ = proc.Resize(w, h) })
 }
 
@@ -769,13 +853,43 @@ func (a *App) surface(s *session, e *entry) {
 	grey := style.Hex("#4A5260")
 	ui.DynamicOn(func() surfaceMode { a.rev.Get(); return s.mode() }, func(m surfaceMode) {
 		if m == surfaceLive {
-			var img ui.Element
-			img = ui.Image(s.frame).Fit(ui.Contain).Key("bmp-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().
-				OnPointer(func(ev ui.PointerEvent) { a.forwardPointer(s, img, ev) }).
-				OnScroll(func(ev ui.ScrollEvent) bool { return a.forwardScroll(s, img, ev) }).
-				OnKey(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, true) }).
-				OnKeyUp(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, false) })
-			img.TextClient(&surfaceText{s: s, el: img})
+			ui.Box().Key("live-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				var img ui.Element
+				img = ui.Image(s.frame).Fit(ui.Contain).Key("bmp-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill)).Focusable().
+					OnPointer(func(ev ui.PointerEvent) { a.forwardPointer(s, img, ev) }).
+					OnScroll(func(ev ui.ScrollEvent) bool { return a.forwardScroll(s, img, ev) }).
+					OnKey(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, true) }).
+					OnKeyUp(func(ev ui.KeyEvent) bool { return a.forwardKey(s, ev, false) })
+				img.TextClient(&surfaceText{s: s, el: img})
+				ui.Show(func() bool {
+					if s.resizeSig != nil {
+						return s.resizeSig.Get()
+					}
+					a.rev.Get()
+					return s.resizing
+				}, func() {
+					p := pal()
+					ui.Column().Key("resizing-"+e.ID).Style(
+						style.Position(style.Absolute), style.Left(0), style.Top(0),
+						style.Width(style.Percent(100)), style.Height(style.Percent(100)),
+						style.Background(style.RGBA(14, 16, 20, 0.42)),
+						style.Align(style.Center), style.Justify(style.Center), style.Padding(20),
+					).Children(func() {
+						ui.Row().Style(
+							style.Padding(12, 18), style.Gap(12), style.Align(style.Center), style.MaxWidth(280),
+							style.Radius(radiusCard), style.Background(p.pane),
+							style.BorderWidth(1), style.BorderColor(p.border),
+							style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)}),
+						).Children(func() {
+							ui.Spinner()
+							ui.Column().Style(style.Gap(2), style.Shrink(1), style.MinWidth(0)).Children(func() {
+								ui.Text(L.ResizingApp()).Style(style.FontWeight(600), style.TextColor(p.text), style.NoWrap(true))
+								ui.Text(L.ResizingHint()).Style(style.FontSize(fontSmall), style.TextColor(p.muted))
+							})
+						})
+					})
+				})
+			})
 			return
 		}
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10), style.Padding(24)).Children(func() {

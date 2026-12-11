@@ -19,6 +19,10 @@ final class ArtRasterCanvas implements AutoCloseable {
     private static final Unsafe MEMORY = memory();
     private static final Method REGISTER_CLEANUP;
     private static final Method RUN_CLEANUP;
+    private static volatile boolean nativeSyncAvailable = true;
+
+    private static native void nativeUploadRect(int[] target, long dstPtr, int stride, int x0, int y0, int x1, int y1);
+    private static native void nativeReadBackRect(int[] target, long srcPtr, int stride, int x0, int y0, int x1, int y1);
 
     static {
         try {
@@ -61,12 +65,15 @@ final class ArtRasterCanvas implements AutoCloseable {
         long paint;
         long fontManager;
         long typeface;
+        long cachedFont;
+        float cachedFontSize = Float.NaN;
 
         /** Reserves a pixel buffer for the raster surface. */
         Allocation(int count) { pixels = MEMORY.allocateMemory(count * 4L); }
 
         /** Releases the native resources exactly once through the Cleaner. */
         @Override public void run() {
+            if (cachedFont != 0) FontKt.delete(cachedFont);
             PaintKt.delete(paint);
             RefCnt.unref(surface);
             RefCnt.unref(typeface);
@@ -163,17 +170,31 @@ final class ArtRasterCanvas implements AutoCloseable {
                 return;
             }
         }
-        upload(target);
+        int x0 = clampInt((int) Math.floor(state.left), 0, width);
+        int y0 = clampInt((int) Math.floor(state.top), 0, height);
+        int x1 = clampInt((int) Math.ceil(state.right), x0, width);
+        int y1 = clampInt((int) Math.ceil(state.bottom), y0, height);
+        if (x0 >= x1 || y0 >= y1) return;
+        uploadRect(target, x0, y0, x1, y1);
         CanvasKt._nClear(canvas, color);
-        readBack(target);
+        readBackRect(target, x0, y0, x1, y1);
     }
 
     /** Draws a filled rectangle through the current Skia translation and clip. */
     void drawRect(int[] target, float left, float top, float right, float bottom, Paint paint) {
         preparePaint(paint);
-        upload(target);
+        float dl = Math.min(left, right) + state.dx;
+        float dt = Math.min(top, bottom) + state.dy;
+        float dr = Math.max(left, right) + state.dx;
+        float db = Math.max(top, bottom) + state.dy;
+        int x0 = clampInt((int) Math.floor(Math.max(dl - 1.0f, state.left)), 0, width);
+        int y0 = clampInt((int) Math.floor(Math.max(dt - 1.0f, state.top)), 0, height);
+        int x1 = clampInt((int) Math.ceil(Math.min(dr + 1.0f, state.right)), x0, width);
+        int y1 = clampInt((int) Math.ceil(Math.min(db + 1.0f, state.bottom)), y0, height);
+        if (x0 >= x1 || y0 >= y1) return;
+        uploadRect(target, x0, y0, x1, y1);
         CanvasKt._nDrawRect(canvas, left, top, right, bottom, allocation.paint);
-        readBack(target);
+        readBackRect(target, x0, y0, x1, y1);
     }
 
     /** Draws unshaped text with the default Windows typeface. */
@@ -183,21 +204,32 @@ final class ArtRasterCanvas implements AutoCloseable {
                 paint.getTextScaleX() != 1 || paint.getTextSkewX() != 0 || paint.isUnderlineText() || paint.isStrikeThruText()) {
             throw new UnsupportedOperationException("ART Canvas supports default-font left-aligned text");
         }
+        int x0 = clampInt((int) Math.floor(state.left), 0, width);
+        int y0 = clampInt((int) Math.floor(state.top), 0, height);
+        int x1 = clampInt((int) Math.ceil(state.right), x0, width);
+        int y1 = clampInt((int) Math.ceil(state.bottom), y0, height);
+        if (x0 >= x1 || y0 >= y1) return;
         if (allocation.fontManager == 0) allocation.fontManager = FontMgrKt._nDefault();
         if (allocation.fontManager == 0) throw new IllegalStateException("No Windows font manager");
         if (allocation.typeface == 0) {
             allocation.typeface = FontMgrKt._nMatchFamilyStyle(allocation.fontManager, "Segoe UI", 400 | (5 << 16));
         }
         if (allocation.typeface == 0) throw new IllegalStateException("Segoe UI unavailable");
-        long font = FontKt._nMakeTypefaceSize(allocation.typeface, paint.getTextSize());
-        if (font == 0) throw new IllegalStateException("Skia font allocation failed");
-        try {
-            upload(target);
-            CanvasKt._nDrawString(canvas, text, x, baseline, font, allocation.paint);
-            readBack(target);
-        } finally {
-            FontKt.delete(font);
+        final float textSize = paint.getTextSize();
+        if (allocation.cachedFont == 0 || allocation.cachedFontSize != textSize) {
+            long nextFont = FontKt._nMakeTypefaceSize(allocation.typeface, textSize);
+            if (nextFont == 0) throw new IllegalStateException("Skia font allocation failed");
+            if (allocation.cachedFont != 0) FontKt.delete(allocation.cachedFont);
+            allocation.cachedFont = nextFont;
+            allocation.cachedFontSize = textSize;
         }
+        uploadRect(target, x0, y0, x1, y1);
+        CanvasKt._nDrawString(canvas, text, x, baseline, allocation.cachedFont, allocation.paint);
+        readBackRect(target, x0, y0, x1, y1);
+    }
+
+    private static int clampInt(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
     }
 
     /** Binds the supported solid fill attributes to the Skia paint. */
@@ -216,22 +248,51 @@ final class ArtRasterCanvas implements AutoCloseable {
                 | ((((pixel >>> 8 & 255) * a + 127) / 255) << 8) | ((pixel & 255) * a + 127) / 255;
     }
 
-    /** Seeds Skia from the current bitmap pixels, including edits made outside this Canvas. */
-    private void upload(int[] target) {
-        for (int i = 0; i < pixelCount; i++) MEMORY.putInt(allocation.pixels + i * 4L, premultiply(target[i]));
+    /** Seeds Skia from the bitmap pixels in `[x0, x1) x [y0, y1)`. */
+    private void uploadRect(int[] target, int x0, int y0, int x1, int y1) {
+        if (nativeSyncAvailable) {
+            try {
+                nativeUploadRect(target, allocation.pixels, width, x0, y0, x1, y1);
+                java.lang.ref.Reference.reachabilityFence(this);
+                return;
+            } catch (UnsatisfiedLinkError ignored) {
+                nativeSyncAvailable = false;
+            }
+        }
+        for (int y = y0; y < y1; y++) {
+            int row = y * width;
+            for (int x = x0; x < x1; x++) {
+                int i = row + x;
+                MEMORY.putInt(allocation.pixels + i * 4L, premultiply(target[i]));
+            }
+        }
+        java.lang.ref.Reference.reachabilityFence(this);
     }
 
-    /** Copies changed raster pixels into the straight-ARGB bitmap without rounding untouched pixels. */
-    private void readBack(int[] target) {
-        for (int i = 0; i < pixelCount; i++) {
-            final int pixel = MEMORY.getInt(allocation.pixels + i * 4L);
-            if (pixel == premultiply(target[i])) continue;
-            final int a = pixel >>> 24;
-            if (a == 255) target[i] = pixel;
-            else if (a != 0) {
-                target[i] = (a << 24) | ((((pixel >>> 16 & 255) * 255 + a / 2) / a) << 16)
-                        | ((((pixel >>> 8 & 255) * 255 + a / 2) / a) << 8) | ((pixel & 255) * 255 + a / 2) / a;
-            } else target[i] = 0;
+    /** Copies changed raster pixels in `[x0, x1) x [y0, y1)` into the straight-ARGB bitmap. */
+    private void readBackRect(int[] target, int x0, int y0, int x1, int y1) {
+        if (nativeSyncAvailable) {
+            try {
+                nativeReadBackRect(target, allocation.pixels, width, x0, y0, x1, y1);
+                java.lang.ref.Reference.reachabilityFence(this);
+                return;
+            } catch (UnsatisfiedLinkError ignored) {
+                nativeSyncAvailable = false;
+            }
+        }
+        for (int y = y0; y < y1; y++) {
+            int row = y * width;
+            for (int x = x0; x < x1; x++) {
+                int i = row + x;
+                final int pixel = MEMORY.getInt(allocation.pixels + i * 4L);
+                if (pixel == premultiply(target[i])) continue;
+                final int a = pixel >>> 24;
+                if (a == 255) target[i] = pixel;
+                else if (a != 0) {
+                    target[i] = (a << 24) | ((((pixel >>> 16 & 255) * 255 + a / 2) / a) << 16)
+                            | ((((pixel >>> 8 & 255) * 255 + a / 2) / a) << 8) | ((pixel & 255) * 255 + a / 2) / a;
+                } else target[i] = 0;
+            }
         }
         java.lang.ref.Reference.reachabilityFence(this);
     }

@@ -88,6 +88,7 @@ struct Window {
     bool closeRequested = false;
     bool closeReady = false;
     bool graphicsExposed = false;
+    bool inSizeMove = false;
 };
 
 /// A function posted to the UI thread by RunOnUi, shared by the waiting caller and the loop.
@@ -414,7 +415,7 @@ void TickGraphics(Window* w, View* v, JNIEnv* env, jclass cls) {
         FailGraphics(w, "GRAPHICS_CAPABILITY_MISSING", detail);
         return;
     }
-    if (rc.right != v->sizedW || rc.bottom != v->sizedH) {
+    if (!w->inSizeMove && (rc.right != v->sizedW || rc.bottom != v->sizedH)) {
         const bool committed = NoteDisplaySize(env, rc.right, rc.bottom);
         if (v->sizedW > 0 && !committed && v->waitConfigTicks < 5) {
             ++v->waitConfigTicks;
@@ -572,7 +573,7 @@ void Tick(Window* w) {
     }
     RECT rc;
     GetClientRect(w->hwnd, &rc);
-    if (!w->minimized && rc.right > 0 && rc.bottom > 0 && (rc.right != v->sizedW || rc.bottom != v->sizedH)) {
+    if (!w->inSizeMove && !w->minimized && rc.right > 0 && rc.bottom > 0 && (rc.right != v->sizedW || rc.bottom != v->sizedH)) {
         const bool committed = NoteDisplaySize(env, rc.right, rc.bottom);
         if (v->sizedW > 0 && !committed && v->waitConfigTicks < 5) {
             ++v->waitConfigTicks;
@@ -704,9 +705,23 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             FocusLog(LOWORD(wp) == WA_INACTIVE ? "lost" : "gained");
             if (LOWORD(wp) == WA_INACTIVE) CancelPointer(w);
             break;
+        case WM_ENTERSIZEMOVE:
+            w->inSizeMove = true;
+            return 0;
+        case WM_EXITSIZEMOVE:
+            if (w->inSizeMove) {
+                w->inSizeMove = false;
+                RECT client{};
+                if (!w->minimized && GetClientRect(hwnd, &client)) {
+                    ResizeSurface(hwnd, client.right, client.bottom);
+                }
+                Tick(w);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
         case WM_SIZE:
             if (wp == SIZE_MINIMIZED) ResizeSurface(hwnd, 0, 0);
-            else {
+            else if (!w->inSizeMove) {
                 RECT client{};
                 if (GetClientRect(hwnd, &client)) ResizeSurface(hwnd, client.right, client.bottom);
             }
@@ -922,8 +937,10 @@ jlong JNICALL CreateWindowNative(JNIEnv* env, jclass, jstring title) {
                         g_userLandscape = cmd.w > cmd.h;
                         const int pw = std::max(1, static_cast<int>(std::lround(cmd.w * sc)));
                         const int ph = std::max(1, static_cast<int>(std::lround(cmd.h * sc)));
-                        SetWindowPos(hwnd, nullptr, -32000, -32000, pw, ph, SWP_NOZORDER | SWP_NOACTIVATE);
-                        Tick(w);
+                        if (rc.right != pw || rc.bottom != ph) {
+                            SetWindowPos(hwnd, nullptr, -32000, -32000, pw, ph, SWP_NOZORDER | SWP_NOACTIVATE);
+                            Tick(w);
+                        }
                         break;
                     }
                     case EmbedCmdKind::Pointer:
@@ -1418,12 +1435,84 @@ const JNINativeMethod kMethods[] = {
     M("remapProcPath", "(Ljava/lang/String;)Ljava/lang/String;", RemapProcPath),
     M("openHostUrl", "(Ljava/lang/String;)Z", OpenHostUrl),
 };
+
+/// Premultiplies one straight-ARGB pixel using the exact rounding of ArtRasterCanvas.premultiply.
+inline uint32_t PremultiplyArgb(uint32_t pixel) {
+    const uint32_t a = pixel >> 24;
+    if (a == 255u) return pixel;
+    if (a == 0u) return 0u;
+    const uint32_t r = (((pixel >> 16) & 0xffu) * a + 127u) / 255u;
+    const uint32_t g = (((pixel >> 8) & 0xffu) * a + 127u) / 255u;
+    const uint32_t b = ((pixel & 0xffu) * a + 127u) / 255u;
+    return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+/// Uploads straight-ARGB pixels from `target` in `[x0, x1) x [y0, y1)` into premultiplied Skia memory.
+void JNICALL ArtRasterUploadRect(JNIEnv* env, jclass, jintArray target, jlong dstPtr,
+                                 jint stride, jint x0, jint y0, jint x1, jint y1) {
+    if (!target || dstPtr == 0 || stride <= 0 || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 || x1 > stride) return;
+    const jsize len = env->GetArrayLength(target);
+    if (static_cast<int64_t>(y1) * static_cast<int64_t>(stride) > static_cast<int64_t>(len)) return;
+    const auto* src = static_cast<const uint32_t*>(env->GetPrimitiveArrayCritical(target, nullptr));
+    if (!src) return;
+    auto* dst = reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(dstPtr));
+    for (int y = y0; y < y1; ++y) {
+        const size_t row = static_cast<size_t>(y) * static_cast<size_t>(stride);
+        const uint32_t* s = src + row;
+        uint32_t* d = dst + row;
+        for (int x = x0; x < x1; ++x) d[x] = PremultiplyArgb(s[x]);
+    }
+    env->ReleasePrimitiveArrayCritical(target, const_cast<uint32_t*>(src), JNI_ABORT);
+}
+
+/// Copies changed premultiplied Skia pixels in `[x0, x1) x [y0, y1)` back to straight-ARGB `target`.
+void JNICALL ArtRasterReadBackRect(JNIEnv* env, jclass, jintArray target, jlong srcPtr,
+                                   jint stride, jint x0, jint y0, jint x1, jint y1) {
+    if (!target || srcPtr == 0 || stride <= 0 || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 || x1 > stride) return;
+    const jsize len = env->GetArrayLength(target);
+    if (static_cast<int64_t>(y1) * static_cast<int64_t>(stride) > static_cast<int64_t>(len)) return;
+    auto* dst = static_cast<uint32_t*>(env->GetPrimitiveArrayCritical(target, nullptr));
+    if (!dst) return;
+    const auto* src = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(srcPtr));
+    for (int y = y0; y < y1; ++y) {
+        const size_t row = static_cast<size_t>(y) * static_cast<size_t>(stride);
+        const uint32_t* s = src + row;
+        uint32_t* d = dst + row;
+        for (int x = x0; x < x1; ++x) {
+            const uint32_t pixel = s[x];
+            if (pixel == PremultiplyArgb(d[x])) continue;
+            const uint32_t a = pixel >> 24;
+            if (a == 255u) {
+                d[x] = pixel;
+            } else if (a != 0u) {
+                const uint32_t half = a >> 1;
+                const uint32_t r = (((pixel >> 16) & 0xffu) * 255u + half) / a;
+                const uint32_t g = (((pixel >> 8) & 0xffu) * 255u + half) / a;
+                const uint32_t b = ((pixel & 0xffu) * 255u + half) / a;
+                d[x] = (a << 24) | (r << 16) | (g << 8) | b;
+            } else {
+                d[x] = 0u;
+            }
+        }
+    }
+    env->ReleasePrimitiveArrayCritical(target, dst, 0);
+}
+
+const JNINativeMethod kArtRasterMethods[] = {
+    M("nativeUploadRect", "([IJIIIII)V", ArtRasterUploadRect),
+    M("nativeReadBackRect", "([IJIIIII)V", ArtRasterReadBackRect),
+};
 #undef M
 
 }  // namespace
 
 bool RegisterWindow(JNIEnv* env) {
     return Bind(env, "com/macapk/loader/NativeCocoa", kMethods, static_cast<int>(std::size(kMethods)));
+}
+
+bool RegisterArtRaster(JNIEnv* env) {
+    return Bind(env, "android/graphics/ArtRasterCanvas", kArtRasterMethods,
+                static_cast<int>(std::size(kArtRasterMethods)));
 }
 
 void* EnsureJavaSurfaceViewWindow(int* widthOut, int* heightOut) {

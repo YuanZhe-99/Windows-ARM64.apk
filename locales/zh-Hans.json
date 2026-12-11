@@ -468,5 +468,7 @@
   "TryARTD3D11Hint": "将此应用的图形后端切换为 Direct3D 11（硬件 OpenGL ES 3.0），并继续使用 ART 打开。",
   "UseD3D11ARTRetry": "改用 Direct3D 11 并用 ART 打开",
   "TryARTProfileHint": "将此应用切换到 profile N2 与 Direct3D 11，并继续使用 ART 打开。",
-  "UseN2ARTRetry": "切换为 N2 并用 ART 打开"
+  "UseN2ARTRetry": "切换为 N2 并用 ART 打开",
+  "ResizingApp": "正在调整窗口大小…",
+  "ResizingHint": "正在适配新的窗口尺寸"
 }

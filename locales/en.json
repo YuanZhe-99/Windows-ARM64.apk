@@ -468,5 +468,7 @@
   "TryARTD3D11Hint": "Switches this app's graphics backend to Direct3D 11 so ART can run it with hardware OpenGL ES 3.0.",
   "UseD3D11ARTRetry": "Use Direct3D 11 & reopen on ART",
   "TryARTProfileHint": "Switches this app to profile N2 with Direct3D 11 graphics on ART.",
-  "UseN2ARTRetry": "Use Profile N2 & reopen on ART"
+  "UseN2ARTRetry": "Use Profile N2 & reopen on ART",
+  "ResizingApp": "Resizing…",
+  "ResizingHint": "Updating layout for the new size"
 }

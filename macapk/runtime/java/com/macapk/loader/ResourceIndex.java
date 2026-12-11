@@ -613,6 +613,22 @@ public final class ResourceIndex {
             if (macapkFwTableCache != null) return macapkFwTableCache;
             File f = macapkFrameworkApkFile();
             if (f == null) return null;
+            File cacheDir = macapkFwViewCacheDir();
+            String idHash = macapkFwIdHash(f);
+            boolean diskOk = cacheDir != null && idHash != null && macapkFwViewDiskCacheEnabled();
+            if (diskOk) {
+                try {
+                    long t0 = System.nanoTime();
+                    ArscReader disk = macapkLoadFwIndexFromDisk(f, cacheDir, idHash);
+                    if (disk != null) {
+                        macapkFwTableCache = disk;
+                        NativeLog.i(TAG, "framework resource table replayed: "
+                            + disk.publicMap().size() + " ids from disk cache in "
+                            + ((System.nanoTime() - t0) / 1_000_000) + "ms");
+                        return disk;
+                    }
+                } catch (Throwable ignore) { /* fall through to live parse */ }
+            }
             try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(f)) {
                 java.util.zip.ZipEntry e = zf.getEntry("resources.arsc");
                 if (e == null) return null;
@@ -620,15 +636,59 @@ public final class ResourceIndex {
                 try (InputStream in = zf.getInputStream(e)) {
                     bytes = in.readAllBytes();
                 }
-                macapkFwTableCache = ArscReader.parseFrameworkIndex(bytes);
+                ArscReader parsed = ArscReader.parseFrameworkIndex(bytes);
+                macapkFwTableCache = parsed;
                 NativeLog.i(TAG, "framework resource table indexed: "
-                    + macapkFwTableCache.publicMap().size() + " ids from " + f);
-                return macapkFwTableCache;
+                    + parsed.publicMap().size() + " ids from " + f);
+                if (diskOk) {
+                    try { macapkWriteFwIndexToDisk(parsed, f, cacheDir, idHash); }
+                    catch (Throwable ignore) { /* best-effort */ }
+                }
+                return parsed;
             } catch (Throwable t) {
                 NativeLog.w(TAG, "framework table parse failed: " + t);
                 return null;
             }
         }
+    }
+
+    private static final int MACAPK_FWIDX_CACHE_FORMAT_VER = 1;
+
+    private static File macapkFwIndexDiskFile(File dir, String idHash) {
+        return new File(dir, "fw-" + idHash + ".idx");
+    }
+
+    /** Replays the config-independent framework reference index (publicMap + pkgNames + attrDefs). */
+    private static ArscReader macapkLoadFwIndexFromDisk(File fwApk, File dir, String idHash) throws Exception {
+        File f = macapkFwIndexDiskFile(dir, idHash);
+        if (!f.isFile()) return null;
+        String wantHeader = macapkFwBuildKey(fwApk) + "|idx" + MACAPK_FWIDX_CACHE_FORMAT_VER;
+        try (java.io.DataInputStream in = new java.io.DataInputStream(
+                new java.io.BufferedInputStream(new java.io.FileInputStream(f), 1 << 16))) {
+            if (in.readInt() != MACAPK_FWVIEW_CACHE_MAGIC) return null;
+            if (in.readInt() != MACAPK_FWIDX_CACHE_FORMAT_VER) return null;
+            if (!wantHeader.equals(in.readUTF())) return null;
+            return ArscReader.readFrameworkIndex(in);
+        }
+    }
+
+    /** Serializes the config-independent framework reference index atomically alongside fwview. */
+    private static void macapkWriteFwIndexToDisk(ArscReader index, File fwApk, File dir, String idHash) throws Exception {
+        File f = macapkFwIndexDiskFile(dir, idHash);
+        if (!dir.isDirectory()) dir.mkdirs();
+        String header = macapkFwBuildKey(fwApk) + "|idx" + MACAPK_FWIDX_CACHE_FORMAT_VER;
+        File tmp = new File(dir, f.getName() + ".tmp." + macapkFwPid());
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(
+                new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp), 1 << 16))) {
+            out.writeInt(MACAPK_FWVIEW_CACHE_MAGIC);
+            out.writeInt(MACAPK_FWIDX_CACHE_FORMAT_VER);
+            out.writeUTF(header);
+            index.writeFrameworkIndex(out);
+        } catch (Throwable t) {
+            tmp.delete();
+            throw t;
+        }
+        if (!tmp.renameTo(f)) tmp.delete();
     }
 
     // ================================================================
@@ -1322,10 +1382,10 @@ public final class ResourceIndex {
 
         macapkLastBuildThresholds = null;
         boolean useSlice = Boolean.getBoolean("winapk.art.bootstrap");
-        MacapkFwView built = macapkBuildFwViewUncached(indexReader, useSlice);
+        MacapkFwView built = macapkBuildFwViewUncached(indexReader, useSlice, verify ? null : thr);
         if (verify && useSlice && built != null) {
             int[][] sliceThresholds = macapkLastBuildThresholds;
-            MacapkFwView reference = macapkBuildFwViewUncached(indexReader, false);
+            MacapkFwView reference = macapkBuildFwViewUncached(indexReader, false, null);
             String difference = reference == null ? "full parse failed" : macapkFwViewDiff(built, reference);
             if (difference == null && !java.util.Arrays.deepEquals(sliceThresholds, macapkLastBuildThresholds)) {
                 difference = "configuration thresholds differ";
@@ -1590,7 +1650,7 @@ public final class ResourceIndex {
     /** Build the resolution view: full-parse the framework table, keep the
      *  config-selected slice. Returns null on ANY failure; the caller keeps
      *  the hand tables, never the text fallback (this view is additive). */
-    private MacapkFwView macapkBuildFwViewUncached(ArscReader indexReader, boolean sliced) {
+    private MacapkFwView macapkBuildFwViewUncached(ArscReader indexReader, boolean sliced, int[][] knownThresholds) {
         try {
             File apk = macapkFrameworkApkFile();
             if (apk == null) return null;
@@ -1604,15 +1664,16 @@ public final class ResourceIndex {
                 }
             }
             final Map<String, Integer> score = new HashMap<>();
+            final boolean collectRejected = knownThresholds == null;
             ArscReader full = sliced ? ArscReader.parseFrameworkSlice(arsc, indexReader,
-                    cfg -> score.computeIfAbsent(cfg, this::macapkFwCfgScore) >= 0) : ArscReader.parse(arsc);
+                    cfg -> score.computeIfAbsent(cfg, this::macapkFwCfgScore) >= 0, collectRejected) : ArscReader.parse(arsc);
             MacapkFwView v = new MacapkFwView(apk, indexReader.publicMap());
             for (Map.Entry<Integer, String> en : v.publicMap.entrySet()) {
                 v.nameToId.put(en.getValue(), en.getKey());
             }
             java.util.LinkedHashMap<String, List<ArscReader.Row>> byCfg =
                 new java.util.LinkedHashMap<>();
-            if (sliced) {
+            if (sliced && full.frameworkConfigs() != null) {
                 for (String cfg : full.frameworkConfigs()) {
                     if (score.get(cfg) >= 0) byCfg.put(cfg, new ArrayList<>());
                 }
@@ -1625,8 +1686,8 @@ public final class ResourceIndex {
             // MACAPK_RES_SIZECLASS the size classes / aspect it ships
             // (macapkFwBucketsFromConfigs). Stashed for the wrapper to name the
             // write file and the sidecar.
-            java.util.Set<String> configs = sliced ? full.frameworkConfigs() : byCfg.keySet();
-            macapkLastBuildThresholds = macapkFwBucketsFromConfigs(configs);
+            java.util.Set<String> configs = (sliced && full.frameworkConfigs() != null) ? full.frameworkConfigs() : byCfg.keySet();
+            macapkLastBuildThresholds = knownThresholds != null ? knownThresholds : macapkFwBucketsFromConfigs(configs);
             List<String> selected = new ArrayList<>();
             for (String cfg : byCfg.keySet()) {
                 int s = score.computeIfAbsent(cfg, this::macapkFwCfgScore);
