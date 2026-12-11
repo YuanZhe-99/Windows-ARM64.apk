@@ -26,12 +26,16 @@
 
 #include <cmath>
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 namespace winapk {
@@ -41,6 +45,26 @@ namespace {
 void Log(const std::string& s) {
     std::fprintf(stderr, "[winapk] %s\n", s.c_str());
     std::fflush(stderr);
+}
+
+/// Gives HotSpot time to shut down before ending the APK process if a live thread blocks it.
+void DestroyProductJvm(JavaVM* vm) {
+    std::mutex mutex;
+    std::condition_variable done;
+    bool destroyed = false;
+    std::thread watchdog([&] {
+        std::unique_lock lock(mutex);
+        if (done.wait_for(lock, std::chrono::seconds(10), [&] { return destroyed; })) return;
+        Log("APP_CRASHED: JVM shutdown timed out");
+        TerminateProcess(GetCurrentProcess(), 1);
+    });
+    vm->DestroyJavaVM();
+    {
+        const std::lock_guard lock(mutex);
+        destroyed = true;
+    }
+    done.notify_one();
+    watchdog.join();
 }
 
 bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -586,6 +610,13 @@ int Run(const RunArgs& a) {
         const int rc = SHCreateDirectoryExW(nullptr, d.c_str(), nullptr);
         if (rc != ERROR_SUCCESS && rc != ERROR_ALREADY_EXISTS) { Log("IO_ERROR: cannot create " + Utf8(d)); return 74; }
     }
+    if (art) {
+        // The Android boot library splits parent paths on '/'. Create the base
+        // directory in the host so Framework can create its immediate children.
+        const std::wstring data = android + L"\\data\\data\\" + Wide(apk.packageName);
+        const int rc = SHCreateDirectoryExW(nullptr, data.c_str(), nullptr);
+        if (rc != ERROR_SUCCESS && rc != ERROR_ALREADY_EXISTS) { Log("IO_ERROR: cannot create " + Utf8(data)); return 74; }
+    }
 
     bool hasCode = false;
     BuildId id;
@@ -659,8 +690,8 @@ int Run(const RunArgs& a) {
     // (dalvik.system.MacApkDexConverter), as upstream's main.cpp exports it from build-id.txt.
     SetEnvironmentVariableW(L"MACAPK_FW_RES_APK", fwres.c_str());
     SetEnvironmentVariableW(L"WINAPK_APK_PATH", apkPath.c_str());
-    if (art) SetEnvironmentVariableW(L"MACAPK_APK_PATH", apkPath.c_str());
-    else SetEnvironmentVariableW(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()).c_str());
+    SetEnvironmentVariableW(L"MACAPK_APK_PATH", apkPath.c_str());
+    if (!art) SetEnvironmentVariableW(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()).c_str());
     SetEnvironmentVariableW(L"WINAPK_GRAPHICS_MODE", a.graphics.c_str());
     SetEnvironmentVariableW(L"WINAPK_APK_REQUIRES_VULKAN", apk.vulkanRequired ? L"1" : L"0");
     const std::string L = Utf8(lib);
@@ -721,7 +752,8 @@ int Run(const RunArgs& a) {
         code = 1;
     }
     Log("stage exit");
-    vm->DestroyJavaVM();
+    if (art) vm->DestroyJavaVM();
+    else DestroyProductJvm(vm);
     return code;
 }
 

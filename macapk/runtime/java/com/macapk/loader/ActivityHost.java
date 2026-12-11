@@ -4973,6 +4973,7 @@ public final class ActivityHost {
     private static final boolean TRACE_LIFECYCLE =
         "1".equals(System.getenv("MACAPK_TRACE_LIFECYCLE"));
 
+    /** Invokes a lifecycle method and reports fatal Windows Activity startup failures. */
     private static void runTolerant(Object target, String name,
                                     Class<?>[] sig, Object[] args) {
         if (TRACE_LIFECYCLE) {
@@ -4982,18 +4983,24 @@ public final class ActivityHost {
         try { invokeLifecycle(target, name, sig, args); }
         catch (java.lang.reflect.InvocationTargetException e) {
             Throwable cause = e.getTargetException();
-            NativeLog.w(TAG, name + " threw " + cause + " -- continuing");
-            cause.printStackTrace();
             if ("onCreate".equals(name) && target instanceof Activity && System.getProperty("winapk.guestNative") != null) {
-                for (Throwable cur = cause; cur != null; cur = cur.getCause()) {
+                java.util.IdentityHashMap<Throwable, Boolean> visited = new java.util.IdentityHashMap<>();
+                for (Throwable cur = cause; cur != null && visited.put(cur, true) == null; cur = cur.getCause()) {
                     if (cur instanceof UnsatisfiedLinkError && cur.getMessage() != null &&
                             (cur.getMessage().startsWith("GUEST_") || cur.getMessage().startsWith("ELF_"))) {
                         System.err.println(cur.getMessage());
-                        System.err.flush();
+                        cause.printStackTrace();
                         NativeCocoa.exitProcess(1, null);
                     }
                 }
+                if (Boolean.getBoolean("winapk.art.bootstrap")) {
+                    System.err.println("APP_CRASHED: Activity.onCreate threw");
+                    cause.printStackTrace();
+                    NativeCocoa.exitProcess(1, null);
+                }
             }
+            NativeLog.w(TAG, name + " threw " + cause + " -- continuing");
+            cause.printStackTrace();
         } catch (Throwable t) {
             NativeLog.w(TAG, name + " failed: " + t + " -- continuing");
         } finally {

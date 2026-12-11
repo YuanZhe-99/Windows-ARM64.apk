@@ -457,8 +457,10 @@ Next blocking issue:
 - [ ] G4：在具备厂商 ARM64 Vulkan ICD 的设备上跑独立图形路径，记录驱动和验证层结果（§13）。
 - [ ] G5：在第二台 Windows ARM64 设备复现实验包、A/B/C 测试及失败诊断，保存版本、日志和夹具哈希（§14）。
 - [ ] macOS：在 Apple Silicon 上构建并运行 smoke（§14.3）。
-- [ ] JVM：附着到 JVM 的客体线程退出时要分离，或以守护线程附着，使 N2 应用关闭后进程能退出；补自有夹具回归（§20 交接第 5 项）。
-- [ ] ART：补齐 `libcore.io.Linux` 的 `remove`、`lseek`、`setenv` 等原生方法；`onCreate` 失败要报告稳定错误类别，不再停在空白窗口（§20 交接第 1–2 项）。
+- [x] JVM：`Boot.run` 返回后最多等待 HotSpot 关闭 10 秒，超时报 `APP_CRASHED` 并结束进程。T03 非守护线程夹具和公开 MyAnime APK 已验证退出。
+- [ ] JVM：定位 MyAnime 关闭后仍存活的客体线程，验证其能正常结束并分离 JVM（§20 交接第 5 项）。
+- [x] ART：补齐 `libcore.io.Linux` 的 `remove`、64 位 `lseek`、`setenv`，由宿主创建应用数据目录。`onCreate` 失败时报告稳定错误类别。T03 正向和错误路径已通过（§20 交接第 1–2 项）。
+- [ ] ART：公开 MyAnime v1.9.9 已走过 `onCreate` 并创建 Impeller GLES 表面，定位首帧黑屏阻塞（§20 试跑记录）。
 - [ ] 前端：修复“Change how … opens…”后主窗口空白、添加首个应用后文字和图标显示为黑块，以及以 APK 路径再次启动时未打开添加界面（§20 交接第 6 项）。
 
 ## 20. 独立 ART 移植实验
@@ -516,6 +518,8 @@ ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心
 6. 前端：选择 “Change how … opens…” 后主窗口全部或局部空白，控件仍有悬停提示，最小化再还原只重绘一部分。platform-notes 记为偶发，本次复现。添加首个应用后，部分文字和图标显示为黑块，重启前端后恢复。以 APK 路径第二次启动时进程以 0 退出，但没有打开添加应用界面。
 
 未覆盖：libllama、WebView 页面、视频播放，以及嵌入窗格中的 ART GLES。
+
+后端复测使用从 GitHub 下载并核对哈希的公开 MyAnime v1.9.9。两个后端均呈现 API 36。JVM 在 ANGLE D3D11 下显示日历首页，点击进入设置，关闭后在 10.2 秒报超时并退出 1。ART 越过原先的 `onCreate` 失败，成功读取 APK 签名并创建 Impeller OpenGLES 表面；300 秒内未读回应用画面，关闭后 0.9 秒退出 0。首帧阻塞仍待定位。 [验收记录](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
 
 ## 21. 双后端 GPU 扩展
 

@@ -22,7 +22,7 @@
 | `tests/windows-arm64/guest-elf` | 客体 ELF 源码：`n0`（T05）、`negative`（T06）、`modules`（T07）、`threads`（T08）、`jni`（T09 基础）；构建参数、依赖及期望结果/拒绝 | `fixtures.psd1`、`root_value`、`t08_case`、`t09_case` |
 | `internal/version` | 产品版本 | `Version`、`Older` |
 | `tools/checkdocs` | 文档镜像检查 | `main` |
-| `tests/windows-arm64/art` | 独立 Android 13 r84 ARM64 ART 构建、E0 移动 GC、双后端 DEX 夹具、APK Framework、Win32 呈现、Skia 光栅与客体 JNI 探针（[development.md](../development.md)） | `build_release.ps1`、`test_backends.ps1`、`test_apk_framework.ps1`、`test_win32_frames.ps1`、`test_skia_raster.ps1`、`test_guest_jni_art.ps1`、`stage_winapk_art.ps1` |
+| `tests/windows-arm64/art` | 独立 Android 13 r84 ARM64 ART 构建、Windows libcore 文件与环境操作、E0 移动 GC、双后端 DEX 夹具、APK Framework、Win32 呈现、Skia 光栅与客体 JNI 探针（[development.md](../development.md)） | `build_release.ps1`、`register_libcore_io_Linux`、`test_backends.ps1`、`test_apk_framework.ps1`、`test_win32_frames.ps1`、`test_skia_raster.ps1`、`test_guest_jni_art.ps1`、`stage_winapk_art.ps1` |
 | `macapk/runtime/java/android/graphics/ArtRasterCanvas.java` | 用于可写 ARGB_8888 位图的 Windows ART 实验性 Skia 光栅后备 | `Canvas.setBitmap`、`ArtRasterCanvas.drawRect`、`Bitmap.artRasterPixels` |
 | `build-lock.json` | 跟随的上游记录及锁定的后端依赖；ANGLE P5a 宿主路径分别验证 | `followed`、`host.angle.hostVerification`、`deferred` |
 | `go.mod` | 前端/工具依赖；从 Go 通配符包发现中排除生成的后端下载目录 | `ignore ./build`、`tool`、`require` |
@@ -33,7 +33,7 @@
 | `macapk/runtime/platform/windows/src/bridge/guest_graphics.cpp` | T11 固定 Android EGL/GLES 入口、客体句柄归属、最小化/恢复及消息线程驱动分发 | `AddGuestGraphicsLibraries`、`MakeCurrent`、`EnsureSurface`、`Swap`、`GetProc`、`Test-GraphicsGuest` |
 | `macapk/runtime/platform/windows/src/bridge/guest_vulkan.cpp` | T13 WSI、受限呈现、一致内存传输缓冲区回读、离屏 `VkImage` + SPIR-V 图形管线回读、客体分配器/调试回调及桥入口 PFN 类型检查 | `CreateSwapchain`、`CreateGraphicsPipelines`、`CreateShaderModule`、`CreateDebugReportCallback`、`CopyImageToBuffer`、`MapMemory`、`Present`、`CheckedEntry`、`Test-VulkanWsi` |
 | `scripts/windows/package.ps1` | 从已有 ARM64 Release 产物离线打包，生成运行时与源码 ZIP 及本地依赖清单 | `Copy-Payload`、`Test-Package` |
-| `macapk/runtime/platform/windows/src/run.cpp` | APK 启动、按内容寻址的 DEX 缓存及用于回收转换器的 Job Object | `Spawn`、`StageCode`、`ConvertDex`、`Test-DexJob` |
+| `macapk/runtime/platform/windows/src/run.cpp` | APK 启动、JVM 关闭超时、按内容寻址的 DEX 缓存及用于回收转换器的 Job Object | `Spawn`、`StageCode`、`ConvertDex`、`DestroyProductJvm`、`Test-DexJob`、`Test-ArtLifecycle` |
 | `macapk/runtime/platform/windows/src/bridge/host_services.cpp` | Windows ARM64 `NativeOs`（fd/memfd/flock/sysconf/statvfs/环境变量/liblzma `.xz`）、Win32/测试隔离剪贴板 `MacApkHostPasteboard`、DirectWrite 中日韩字体解析、`/proc` 合成及受控 URL 打开 | `RegisterHostServices`、`HostFontFile`、`RemapProcPath`、`OpenHostUrl`、`GuestEnvGet`、`Test-HostServices` |
 | `macapk/runtime/platform/windows/src/bridge/audio.cpp` | Windows ARM64 原生 WASAPI 共享模式混音器、默认设备切换重绑、Media Foundation / WAV / Ogg Vorbis 片段解码与 43 个 `NativeAudio` JNI 方法桥 | `RegisterAudio`、`WasapiRenderLoop`、`MixOutput`、`DecodeClip`、`Test-Audio` |
 | `macapk/runtime/platform/windows/src/bridge/skia_d3d12.cpp`、`com/macapk/graphics/MacApkSkia.java` | P8/GPU-P6 基于硬件 Direct3D 12 的 Skia Ganesh 桥（`NativeSkiaD3D12` + `skiko-windows-arm64.dll`），承载 AGSL `RuntimeShader`、`RenderEffect` 与 DXGI NT 共享句柄 `WinApkCompositor` 合成（`T15`） | `RegisterSkia`、`CreateAdapterDeviceQueue`、`PresentSharedLayer`、`_nMakeDirect3D`、`AgslSmokeWindows`、`Test-Agsl` |

@@ -10,7 +10,6 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -18,6 +17,7 @@
 namespace {
 std::mutex descriptor_owner_mutex;
 std::unordered_map<int, jlong> descriptor_owners;
+std::mutex environment_mutex;
 
 /// Translates CRT errors used by the supported descriptor operations into Android errno values.
 int AndroidErrno(int value) {
@@ -31,6 +31,7 @@ int AndroidErrno(int value) {
         case ENOENT: return 2;
         case ENOMEM: return 12;
         case ENOSPC: return 28;
+        case ENOTEMPTY: return 39;
         case EPIPE: return 32;
         default: return 5;
     }
@@ -49,19 +50,72 @@ void ThrowErrno(JNIEnv* env, const char* operation, int error) {
     if (object) env->Throw(object);
 }
 
-/// Reads the current process's environment with Java UTF-16 semantics.
+/// Copies a Java string to a Windows string and rejects embedded terminators.
+bool ReadWide(JNIEnv* env, jstring text, std::wstring& result) {
+    if (!text) return false;
+    const jchar* chars = env->GetStringChars(text, nullptr);
+    if (!chars) return false;
+    result.assign(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(text));
+    env->ReleaseStringChars(text, chars);
+    return result.find(L'\0') == result.npos;
+}
+
+/// Reads the live process environment, including values set by the native launcher.
 jstring Getenv(JNIEnv* env, jobject, jstring name) {
-    if (!name) return nullptr;
-    const jchar* chars = env->GetStringChars(name, nullptr);
-    if (!chars) return nullptr;
-    std::wstring key(reinterpret_cast<const wchar_t*>(chars), env->GetStringLength(name));
-    env->ReleaseStringChars(name, chars);
-    if (key.find(L'\0') != key.npos) return nullptr;
-    wchar_t* data = nullptr;
-    size_t length = 0;
-    if (_wdupenv_s(&data, &length, key.c_str()) != 0 || !data) return nullptr;
-    std::unique_ptr<wchar_t, decltype(&free)> owner(data, free);
-    return env->NewString(reinterpret_cast<const jchar*>(data), static_cast<jsize>(length - 1));
+    std::wstring key;
+    if (!ReadWide(env, name, key) || key.empty() || key.find(L'=') != key.npos) return nullptr;
+    const std::lock_guard lock(environment_mutex);
+    SetLastError(ERROR_SUCCESS);
+    const DWORD size = GetEnvironmentVariableW(key.c_str(), nullptr, 0);
+    if (size == 0) return GetLastError() == ERROR_SUCCESS ? env->NewStringUTF("") : nullptr;
+    std::wstring value(size, L'\0');
+    SetLastError(ERROR_SUCCESS);
+    const DWORD length = GetEnvironmentVariableW(key.c_str(), value.data(), size);
+    if (length >= size || (length == 0 && GetLastError() != ERROR_SUCCESS)) return nullptr;
+    return env->NewString(reinterpret_cast<const jchar*>(value.data()), static_cast<jsize>(length));
+}
+
+/// Sets a variable in this Windows process while respecting Android's overwrite flag.
+void Setenv(JNIEnv* env, jobject, jstring name, jstring text, jboolean overwrite) {
+    std::wstring key, value;
+    if (!ReadWide(env, name, key) || key.empty() || key.find(L'=') != key.npos || !ReadWide(env, text, value)) {
+        ThrowErrno(env, "setenv", 22);
+        return;
+    }
+    const std::lock_guard lock(environment_mutex);
+    if (!overwrite && (GetEnvironmentVariableW(key.c_str(), nullptr, 0) != 0 ||
+                       GetLastError() != ERROR_ENVVAR_NOT_FOUND)) return;
+    if (!SetEnvironmentVariableW(key.c_str(), value.c_str()))
+        ThrowErrno(env, "setenv", GetLastError() == ERROR_NOT_ENOUGH_MEMORY ? 12 : 22);
+}
+
+/// Removes a file or an empty directory using a UTF-16 Windows path.
+void Remove(JNIEnv* env, jobject, jstring path) {
+    std::wstring filename;
+    if (!ReadWide(env, path, filename)) { ThrowErrno(env, "remove", 22); return; }
+    const DWORD attributes = GetFileAttributesW(filename.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES &&
+        ((attributes & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(filename.c_str()) : DeleteFileW(filename.c_str()))) return;
+    int error = 5;
+    switch (GetLastError()) {
+        case ERROR_PATH_NOT_FOUND: case ERROR_FILE_NOT_FOUND: error = 2; break;
+        case ERROR_ACCESS_DENIED: case ERROR_SHARING_VIOLATION: error = 13; break;
+        case ERROR_INVALID_NAME: error = 22; break;
+        case ERROR_DIR_NOT_EMPTY: error = 39; break;
+    }
+    ThrowErrno(env, "remove", error);
+}
+
+/// Seeks a CRT descriptor by a signed 64-bit offset using Android SEEK_* values.
+jlong Lseek(JNIEnv* env, jobject, jobject descriptor, jlong offset, jint whence) {
+    const int fd = jniGetFDFromFileDescriptor(env, descriptor);
+    if (env->ExceptionCheck()) return -1;
+    if (fd < 0) { ThrowErrno(env, "lseek", 9); return -1; }
+    constexpr int origins[]{SEEK_SET, SEEK_CUR, SEEK_END};
+    if (whence < 0 || whence > 2) { ThrowErrno(env, "lseek", 22); return -1; }
+    const jlong position = _lseeki64(fd, offset, origins[whence]);
+    if (position < 0) ThrowErrno(env, "lseek", AndroidErrno(errno));
+    return position;
 }
 
 /// Returns the runtime's Windows process identifier.
@@ -222,7 +276,7 @@ jboolean Access(JNIEnv* env, jobject, jstring path, jint mode) {
 
 /// Formats a supported Android errno with the corresponding Windows CRT message.
 jstring Strerror(JNIEnv* env, jobject, jint error) {
-    for (const int code : {EINTR, EIO, EBADF, ENOMEM, EACCES, EEXIST, EINVAL, EMFILE, ENOSPC, EPIPE, ENOENT}) {
+    for (const int code : {EINTR, EIO, EBADF, ENOMEM, EACCES, EEXIST, EINVAL, EMFILE, ENOSPC, EPIPE, ENOENT, ENOTEMPTY}) {
         if (AndroidErrno(code) != error) continue;
         char text[160]{};
         if (strerror_s(text, ARRAYSIZE(text), code) == 0) return env->NewStringUTF(text);
@@ -349,6 +403,9 @@ void SignalBlockedThreads(JNIEnv* env, jclass, jobject descriptor) {
 void register_libcore_io_Linux(JNIEnv* env) {
     static const JNINativeMethod methods[]{
         {"getenv", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(Getenv)},
+        {"setenv", "(Ljava/lang/String;Ljava/lang/String;Z)V", reinterpret_cast<void*>(Setenv)},
+        {"remove", "(Ljava/lang/String;)V", reinterpret_cast<void*>(Remove)},
+        {"lseek", "(Ljava/io/FileDescriptor;JI)J", reinterpret_cast<void*>(Lseek)},
         {"getpid", "()I", reinterpret_cast<void*>(Getpid)},
         {"gettid", "()I", reinterpret_cast<void*>(Gettid)},
         {"sysconf", "(I)J", reinterpret_cast<void*>(Sysconf)},

@@ -341,6 +341,12 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 
 ## ART APK Framework 探针
 
+Windows ART 为 Android libcore 提供 `remove`、64 位 `lseek` 和进程内 `setenv`。宿主在 ART 启动前创建应用包的数据目录，使 Framework 能创建 `files` 和 `cache` 目录。ART Activity 的 `onCreate` 抛出未捕获异常时，APK 进程报告 `APP_CRASHED`，退出码为 1。现有 ELF 与客体准入失败沿用原有类别。启动器在两个后端都将 APK 路径提供给 Framework 的呈现 SDK 选择逻辑。JVM 路径在 `Boot.run` 返回后最多等待 10 秒关闭虚拟机。若 JVM 挂起，进程报告 `APP_CRASHED`，退出码为 1。
+
+从 GitHub 下载公开的 MyAnime v1.9.9 Flutter APK，核对发布方 SHA-256 `aef366db96cc893a4628ce0aef7abc0696d0696ad1d15c4abf22d8365b0b8f7e` 一致。更新后的构建使用 `--vm=jvm --native=restricted --profile=N2 --graphics=d3d11`，在 Adreno 8cx Gen 3、D3D11 驱动 `30.0.4122.4000` 上呈现 API 36，并在 13.4 秒后显示日历首页。点击进入设置页面，已通过 Win32 客户区截图确认。旧构建关闭窗口后 25 秒仍在运行。新构建记录 JVM 关闭超时，在 10.2 秒后以退出码 1 结束。 [MyAnime v1.9.9](https://github.com/YuanZhe-99/MyAnime/releases/tag/v1.9.9)
+
+同一设备使用 `--vm=art --native=restricted --profile=N2 --graphics=d3d11` 时，MyAnime 呈现 API 36，初始化 Impeller OpenGLES，加载 `libmpv.so`，读取了 APK 签名块，Activity 启动推进到 `SurfaceView.surfaceCreated`。300 秒内 400×750 客户区一直为黑屏，关闭后 0.9 秒以退出码 0 结束。首帧阻塞仍待定位。日志仍记录 Framework 持久化设置时无法使用 `java.nio.file` 默认提供者。T03 libcore 与失败报告、T09 受限 JNI、T11 独立窗口 GLES 和 `TestRealARTRuntimeEmbed` 已在同一构建通过。
+
 2026-12-03，同一台 Windows ARM64 主机。`test_apk_framework.ps1` 使用转为 DEX 的产品 Framework 与 loader JAR，以及自有 `hello-java.apk`，验证通过。ART 注册 `winapk-bridge.dll`，复用 Mac.apk 的二进制 Manifest 和 ARSC 读取器，并通过以 Framework 为父加载器的 ART `PathClassLoader` 构造入口 Activity。资源读取覆盖含空格和中文的路径，缺失 APK 返回 `FileNotFoundException`。接入新的 r84 核心库注册后，E0 与 23 项 ART 宿主测试通过。
 
 原有 `Boot.run` 读到清单后，在 JVM 专用的 `PathClassLoader(URL[], ClassLoader)` 构造器处停止。ART 启动分支直接使用 APK 路径并已进入 Framework 资源初始化。Windows 只读 NIO 映射探针关闭通道后，仍可在非对齐偏移读出 APK 签名。Framework 和应用中依赖 `java.nio.file` 的路径仍需受支持的文件系统提供者。Android 启动类库缺少 `java.awt.GraphicsEnvironment`，当前 Canvas 使用 Java2D。APK 生命周期、帧与嵌入仍待验证。探针与启动诊断见 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。

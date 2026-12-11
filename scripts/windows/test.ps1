@@ -1092,11 +1092,55 @@ function Test-Surface {
     }
 }
 
-<# Runs T09 against ART's ordinary APK loader and checks the launcher's opt-in boundary. #>
+<# Checks Android libcore, startup failure reporting and a bounded JVM shutdown through the APK entry. #>
+function Test-ArtLifecycle {
+    $apk = Join-Path $repo 'tests\fixtures\hello-art-lifecycle.apk'
+    $record = Get-Content (Join-Path $repo 'tests\fixtures\hello-art-lifecycle.json') -Raw | ConvertFrom-Json
+    Check 'T03.art.lifecycle.hash' ($record.apkSha256 -eq (Get-FileHash $apk).Hash.ToLower()) 'APK source/build record'
+    $logs = Join-Path $out 'test-data\logs'
+    $data = Join-Path $out 'test-data\art-lifecycle'
+    $saved = $env:WINAPK_TEST_LIFECYCLE
+    try {
+        foreach ($mode in 'libcore', 'crash', 'hold-jvm') {
+            $log = Join-Path $logs "T03-$mode.log"
+            $env:WINAPK_TEST_LIFECYCLE = $mode
+            $vm = if ($mode -eq 'hold-jvm') { 'jvm' } else { 'art' }
+            $p = Start-App $apk $data $log 'off' 'off' '' $vm
+            try {
+                if ($mode -eq 'crash') {
+                    $exited = $p.WaitForExit(180000)
+                    $text = Read-Log $log
+                    Check 'T03.art.onCreate-failure' ($exited -and $p.ExitCode -eq 1 -and
+                        $text -match 'APP_CRASHED: Activity\.onCreate threw' -and
+                        $text -match 'T03 missing native binding' -and $text -notmatch 'lifecycle=onResume') 'uncaught native binding error exits before resume'
+                } else {
+                    $ready = Wait-Log $log 'ARTLifecycle: lifecycle=onResume' 180 $p
+                    $h = if ($ready) { Find-AppWindow $p.Id 'ART lifecycle' 5 $p } else { $null }
+                    $code = if ($h) { Close-App $h $p } else { $null }
+                    $text = Read-Log $log
+                    if ($mode -eq 'libcore') {
+                        Check 'T03.art.libcore' ($ready -and $code -eq 0 -and $text -match 'T03 libcore PASS') 'Unicode removal, 64-bit seek and environment checks, then normal close'
+                    } else {
+                        Check 'T03.jvm.shutdown-timeout' ($ready -and $code -eq 1 -and
+                            $text -match 'APP_CRASHED: JVM shutdown timed out') 'non-daemon worker cannot leave APK process running after close'
+                    }
+                }
+            } finally {
+                if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+                $p.Dispose()
+            }
+        }
+    } finally {
+        $env:WINAPK_TEST_LIFECYCLE = $saved
+    }
+}
+
+<# Runs ART lifecycle, T09 and T11 checks through the product entry. #>
 function Test-ArtGuest {
     $script:appSize = '200x280'
     $logs = Join-Path $out 'test-data\logs'
     New-Item -ItemType Directory -Force $logs | Out-Null
+    Test-ArtLifecycle
     $data = Join-Path $out 'test-data\art-guest'
     $apk = Join-Path $repo 'tests\fixtures\hello-jni.apk'
     $record = Get-Content (Join-Path $repo 'tests\fixtures\hello-jni.json') -Raw | ConvertFrom-Json
