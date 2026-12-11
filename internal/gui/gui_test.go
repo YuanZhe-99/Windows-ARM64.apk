@@ -1180,3 +1180,121 @@ func TestAppUpdateStopsAppsAndRelaunches(t *testing.T) {
 		t.Fatal("expected non-empty error toast after failed update")
 	}
 }
+
+// TestRuntimeWindowLaunchStateStopAndDiag verifies the explicit runtime-owned
+// standalone Win32 window launch path for ART (N2 + D3D11) and JVM: user
+// native/graphics choices are respected without silent fallback, live status
+// appears in windowApps without creating a pane, Stop and Diagnostics stay
+// connected, and startup refusal surfaces a failure pane with recovery actions.
+func TestRuntimeWindowLaunchStateStopAndDiag(t *testing.T) {
+	h, lc := newLaunchHarness(t)
+	a := h.a
+	e := a.entry("com.example.gltriangle") // arm64 native lib, GLES 3.0, Restricted N2
+	e.VM = winapk.VMART
+	e.Native = winapk.NativeRestricted
+	e.Profile = winapk.N2
+	e.Graphics = "" // Automatic -> resolves to d3d11 for ART + N2 runtime window
+
+	a.launchAs(e, modeRuntimeWindow, false)
+	h.settle()
+	if len(lc.specs) != 1 {
+		t.Fatalf("expected 1 launch, got %d", len(lc.specs))
+	}
+	got := lc.specs[0]
+	if !got.RuntimeWindow || got.Window || got.VM != winapk.VMART || got.Native != winapk.NativeRestricted || got.Profile != winapk.N2 || got.Graphics != "d3d11" {
+		t.Fatalf("ART N2 runtime window spec = %+v", got)
+	}
+	s := a.open[e.ID]
+	if s == nil || !s.runtimeWin || s.win != nil || s.state.Phase != winapk.Running {
+		t.Fatalf("runtime window session = %+v", s)
+	}
+	if s.proc.Reattach(false) {
+		t.Fatal("runtime window process must report Reattach=false")
+	}
+	if a.groupOf(appTab(e.ID)) != nil {
+		t.Fatal("runtime window launch must not open a pane tab")
+	}
+	if ws := a.windowApps(); len(ws) != 1 || ws[0] != e.ID {
+		t.Fatalf("windowApps = %v, want [%s]", ws, e.ID)
+	}
+
+	// Render main window while runtime window runs: sidebar lists it, reactive-clean.
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.InOwnWindows()) || !tt.HasText(L.Show()) {
+		t.Fatal("main window does not reflect running runtime-window app")
+	}
+	reactiveClean(t, tt)
+
+	// Stopping removes it from windowApps while Diagnostics retains the run log.
+	a.stopApp(e.ID, false)
+	h.settle()
+	if ws := a.windowApps(); len(ws) != 0 {
+		t.Fatalf("windowApps after stop = %v, want empty", ws)
+	}
+	if len(a.runs[e.ID]) != 1 || a.runs[e.ID][0].state.Phase != winapk.Stopped {
+		t.Fatalf("Diagnostics run missing after stop: %+v", a.runs[e.ID])
+	}
+
+	// Explicit Vulkan choice under ART + N2 must pass through verbatim (no silent switch to D3D11).
+	e.Graphics = "vulkan"
+	a.launchAs(e, modeRuntimeWindow, false)
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; !got.RuntimeWindow || got.Graphics != "vulkan" {
+		t.Fatalf("explicit Vulkan spec = %+v, want Graphics=vulkan", got)
+	}
+	a.stopApp(e.ID, false)
+	h.settle()
+
+	// User-chosen NativeOff must stay NativeOff (N2 is never enabled behind the user's back).
+	e.Native = winapk.NativeOff
+	e.Graphics = ""
+	a.launchAs(e, modeRuntimeWindow, false)
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; !got.RuntimeWindow || got.Native != winapk.NativeOff || got.Profile != "" || got.Graphics != "off" {
+		t.Fatalf("NativeOff ART runtime window spec = %+v", got)
+	}
+	a.stopApp(e.ID, false)
+	h.settle()
+
+	// JVM regression in runtime window preserves Restricted N2 + D3D11.
+	e.VM = ""
+	e.Native = winapk.NativeRestricted
+	e.Profile = winapk.N2
+	e.Graphics = "d3d11"
+	a.launchAs(e, modeRuntimeWindow, false)
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; !got.RuntimeWindow || got.VM != "" || got.Native != winapk.NativeRestricted || got.Profile != winapk.N2 || got.Graphics != "d3d11" {
+		t.Fatalf("JVM runtime window spec = %+v", got)
+	}
+	a.stopApp(e.ID, false)
+	h.settle()
+
+	// ART refusal in runtime window surfaces a failure pane and Diagnostics records runtime window.
+	lc.noART = true
+	e.VM = winapk.VMART
+	a.launchAs(e, modeRuntimeWindow, false)
+	h.settle()
+	if a.groupOf(appTab(e.ID)) == nil {
+		t.Fatal("failed runtime window launch did not surface failure pane")
+	}
+	a.diag.page, a.diag.app = 1, e.ID
+	a.showTab(tabDiag, false)
+	a.touch()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("runtime window") {
+		t.Fatal("Diagnostics failure card missing runtime window tag")
+	}
+
+	// Details under ART + N2 shows the standalone D3D11 note and keeps reactive checks clean.
+	a.openDetails(e.ID)
+	a.touch()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.ARTStandaloneGraphicsNote()) {
+		t.Fatal("Details missing ART standalone D3D11 note for N2 app")
+	}
+	reactiveClean(t, tt)
+}

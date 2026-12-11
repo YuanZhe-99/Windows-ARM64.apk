@@ -578,6 +578,91 @@ func TestARTRefusalKeepsItsCategory(t *testing.T) {
 	}
 }
 
+// TestBuildRunArgsAndStandaloneParsing verifies runtime-window launches omit
+// `--embed`, preserve explicit ART/N2/D3D11 and JVM arguments, and parse
+// standalone stderr backend and running cues accurately.
+func TestBuildRunArgsAndStandaloneParsing(t *testing.T) {
+	hasArg := func(args []string, want string) bool {
+		for _, a := range args {
+			if a == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	artStandalone := buildRunArgs(LaunchSpec{
+		Path:          "MyAnime.apk",
+		VM:            VMART,
+		DataDir:       `C:\TestData`,
+		Native:        NativeRestricted,
+		Profile:       N2,
+		Graphics:      "d3d11",
+		Width:         400,
+		Height:        750,
+		RuntimeWindow: true,
+	}, "ignored-token")
+	if hasArg(artStandalone, "--embed") || hasArg(artStandalone, "ignored-token") {
+		t.Fatalf("RuntimeWindow launch passed --embed: %v", artStandalone)
+	}
+	for _, want := range []string{"run", "MyAnime.apk", "--native=restricted", "--graphics=d3d11", "--size", "400x750", "--vm=art", "--profile=N2", "--data-dir", `C:\TestData`} {
+		if !hasArg(artStandalone, want) {
+			t.Fatalf("ART standalone args missing %q: %v", want, artStandalone)
+		}
+	}
+
+	jvmStandalone := buildRunArgs(LaunchSpec{
+		Path:          "MyAnime.apk",
+		DataDir:       `C:\TestData`,
+		Native:        NativeRestricted,
+		Profile:       N2,
+		Graphics:      "d3d11",
+		Width:         412,
+		Height:        915,
+		RuntimeWindow: true,
+	}, "ignored-token")
+	if hasArg(jvmStandalone, "--embed") || hasArg(jvmStandalone, "--vm=art") {
+		t.Fatalf("JVM standalone args unexpected flag: %v", jvmStandalone)
+	}
+	for _, want := range []string{"--native=restricted", "--graphics=d3d11", "--profile=N2", "412x915"} {
+		if !hasArg(jvmStandalone, want) {
+			t.Fatalf("JVM standalone args missing %q: %v", want, jvmStandalone)
+		}
+	}
+
+	artEmbed := buildRunArgs(LaunchSpec{
+		Path:    "hello-art-view.apk",
+		VM:      VMART,
+		DataDir: `C:\TestData`,
+		Width:   412,
+		Height:  915,
+	}, "tok123")
+	for _, want := range []string{"--embed", "tok123", "--native=off", "--graphics=off", "--vm=art"} {
+		if !hasArg(artEmbed, want) {
+			t.Fatalf("ART embed args missing %q: %v", want, artEmbed)
+		}
+	}
+
+	if got := parseStandaloneGraphics("[winapk] guest GLES renderer backend=d3d11 name=ANGLE (Qualcomm)"); got != "gles-d3d11" {
+		t.Fatalf("parseStandaloneGraphics d3d11 = %q", got)
+	}
+	if got := parseStandaloneGraphics("[winapk] guest GLES renderer backend=vulkan name=ANGLE (Dozen)"); got != "gles-vulkan" {
+		t.Fatalf("parseStandaloneGraphics vulkan = %q", got)
+	}
+	if got := parseStandaloneGraphics("[winapk] Java GLES request=auto backend=d3d11 renderer=ANGLE"); got != "gles-d3d11" {
+		t.Fatalf("parseStandaloneGraphics Java GLES = %q", got)
+	}
+	if got := parseStandaloneGraphics("[winapk] stage boot"); got != "" {
+		t.Fatalf("parseStandaloneGraphics non-graphics = %q", got)
+	}
+	if !isStandaloneRunningLine("[winapk] window: focus gained") || !isStandaloneRunningLine("[I] Mac.apk.BootClock: [boot-clock] +1000 ms Activity onResume completed MainActivity (main)") {
+		t.Fatal("expected running lines to match")
+	}
+	if isStandaloneRunningLine("[winapk] stage inspect app.apk") {
+		t.Fatal("inspect line must not mark process running")
+	}
+}
+
 func TestBoundedLogFileAndPrune(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "app.log")

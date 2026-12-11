@@ -30,10 +30,10 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
   单独成组）；在同一个组内只能交换位置（交换位置）。放到侧边栏的列表上会离开所在的组，单独成组。应用的
   窗格在主窗口外松开时，会在独立窗口中打开；在窗口内没有区域的地方松开或按 Escape，则留在原处。从侧边栏
   把独立窗口中的应用拖到窗格上，它会回到主窗口成为那个窗格。
-- **打开。** 每个应用默认作为窗格或在独立窗口中打开（在它的详情中设定；新应用跟随“设置 › 常规”）。
-  “打开”使用默认方式；▾ 临时提供作为窗格打开、在当前窗格旁打开和在独立窗口中打开。已经打开的应用
-  会在原处显示到前面。在窗格和窗口之间移动时，请运行时重新挂接画面（`Process.Reattach`），做不到时
-  重新启动应用。
+- **打开。** 每个应用默认作为窗格、在 MyGo 独立窗口中或在运行时独立窗口中打开（在它的详情中设定；新应用跟随“设置 › 常规”）。
+  “打开”使用默认方式；▾ 临时提供作为窗格打开、在当前窗格旁打开、在独立窗口中打开和在运行时独立窗口中打开。已经打开的应用
+  会在原处显示到前面（运行时独立窗口模式会把运行时自建 Win32 窗口前置）。在窗格和 MyGo 独立窗口之间移动时，请运行时重新挂接画面（`Process.Reattach`），做不到时
+  重新启动应用；运行时自建 Win32 窗口不会重新挂接回窗格。
 - **它的屏幕。** 应用打开时以及屏幕变化时（旋转、新的屏幕尺寸、适应窗格和它的窗口的空间变化），都会
   被告知屏幕尺寸。独立窗口按应用的屏幕尺寸打开，旋转时随之转向。
 - **添加与移除 APK。** 添加 APK…（Ctrl+O）、把 `.apk` 拖到主窗口的任何位置，或在命令行或第二次启动时给出一个
@@ -51,7 +51,7 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
 | 面板 | 内容 |
 |---|---|
 | 添加应用 | `Inspect` 的结果：名称、版本、包名、大小、用平常话说的结论、包含的内容、打开方式；添加到应用库或添加并打开。说明文件中的任何内容都没有运行 |
-| 应用详情 | 在这里能用的、上次的失败、打开方式、屏幕尺寸、移除应用…；高级：Android 运行时（Java，默认；或 ART（实验性））、原生代码关闭或受限及 profile（使用默认、N0、N1、N2）、图形（使用 ART 时变灰，应用用处理器绘图） |
+| 应用详情 | 在这里能用的、上次的失败、打开方式（窗格、独立窗口或运行时独立窗口）、屏幕尺寸、移除应用…；高级：Android 运行时（Java，默认；或 ART（实验性））、原生代码关闭或受限及 profile（使用默认、N0、N1、N2）、图形（使用 ART 时默认变灰，仅当选择了受限 profile N2 以在运行时独立窗口使用 Direct3D 11 时启用） |
 | 设置 | 常规（新应用的打开方式、关闭主窗口、先询问、应用数据的打开文件夹和移动…、语言、外观）；运行时（使用哪个 Java 运行时、更新 / 重新安装、保持最新、默认图形、默认原生执行 profile）；关于（更新：检查更新；安装 X 并重启会先停止所有正在运行的应用以解除 `bin\` 占用、显示 MB 下载进度与“正在安装…”，随后安装经 Ed25519 签名的更新并跳过“先询问”确认直接重启；失败时保留当前版本并记录日志） |
 | 获取 Java 运行时 | 未找到时窗格上方的卡片，以及逐步的对话框（下载、检查、安装、测试），可隐藏和取消 |
 | 确认 | 有窗格应用时关闭主窗口；移除应用（选择暂时保留应用数据只删 APK，或同时删除） |
@@ -74,18 +74,18 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
 | 文件 | 内容 |
 |---|---|
 | `%APPDATA%\Windows-ARM64.apk\gui.json`（`WINAPK_DEMO=1` 下为 `demo\gui.json`） | 界面的设置（`Prefs`）：主题、语言、新应用的打开方式、关闭、应用数据文件夹、Java 文件夹、保持最新、默认图形和 profile、侧边栏紧凑/隐藏状态 |
-| `library.json`（同一文件夹） | 应用库（`entry`）：每个 APK 的 `Inspect` 结果和用户为它做的选择，其中包括 `vm`（`art`，Java 时省略）；显示示例应用库时不写入 |
+| `library.json`（同一文件夹） | 应用库（`entry`）：每个 APK 的 `Inspect` 结果和用户为它做的选择，其中包括 `vm`（`art`，Java 时省略）和 `runtimeWindow`（默认使用运行时独立窗口时为 `true`）；显示示例应用库时不写入 |
 
 两者都以原子方式写入（临时文件改名覆盖旧文件）；文件缺失或损坏时使用默认值。`demo` 文件夹把示例
 运行与真实运行分开。
 
 ## 运行时 ↔ 前端契约
 
-`internal/winapk`（`Runtime`）基于 `winapk.exe` 与每个 APK 一个的运行时进程（`winapk run --embed <token>`）实现运行时 ↔ 前端契约。
+`internal/winapk`（`Runtime`）基于 `winapk.exe` 与每个 APK 一个的运行时进程实现运行时 ↔ 前端契约（窗格与 MyGo 独立窗口使用 `winapk run --embed <token>`；设置 `LaunchSpec.RuntimeWindow` 时启动不带 `--embed` 的 `winapk run`）。
 
-`LaunchSpec.VM` 选择托管后端，空值使用默认 JVM。`VMART` 传递 `--vm=art`，图形模式默认 `off`。ART 实验入口要求配套的 `bin/art` 和含 DEX 的 APK。采用软件绘制的 APK 在两个后端共用帧与控制通道。客体库要求选择 `NativeRestricted` 和对应规格。实验性独立窗口客体 GLES 路径选择 `Graphics: "d3d11"` 和 `N2` 规格。前端交接涵盖采用软件绘制的嵌入帧。 [ART 夹具指南](../../tests/windows-arm64/art/README.md)
+`LaunchSpec.VM` 选择托管后端，空值使用默认 JVM。`VMART` 传递 `--vm=art`，图形模式默认 `off`。ART 实验入口要求配套的 `bin/art` 和含 DEX 的 APK。采用软件绘制的 APK 在两个后端共用帧与控制通道。客体库要求选择 `NativeRestricted` 和对应规格。实验性独立窗口客体 GLES 路径选择 `RuntimeWindow: true`、`Graphics: "d3d11"` 和 `N2` 规格。 [ART 夹具指南](../../tests/windows-arm64/art/README.md)
 
-只有用户在应用详情中选择了 ART（实验性）（`entry.VM`）时，前端才用 `LaunchSpec{Path: path, VM: VMART}` 启动应用，同时传入 `Graphics: "off"` 和该应用自己的原生代码选择，并订阅 `State`；ART 拒绝启动时以带 `APK_UNSUPPORTED` 的 `failed` 到达。`Process.SetFrameHandler` 把每个 RGBA8 帧复制到界面自有的缓冲区，因为运行时会复用它的两块共享内存缓冲区，而 `ui.Bitmap.Update` 会保留传给它的图像。较新的帧替换尚未显示的帧，副本通过显示该应用的窗口的 `Window.Update` 送到视图；`Reattach` 在主窗口和应用的独立窗口之间切换这个窗口。指针、按键、文本、Back 和屏幕尺寸在两个后端都走同样的 `Process` 调用。可执行文件与其 `bin/art` 目录来自同一构建。
+只有用户在应用详情中选择了 ART（实验性）（`entry.VM`）时，前端才用 `LaunchSpec{Path: path, VM: VMART}` 启动应用，并始终尊重该应用自己的原生代码选择（绝不静默开启 N2）。窗格和 MyGo 独立窗口中的嵌入式 ART 启动传入 `Graphics: "off"` 并订阅 `State`；ART 拒绝启动时以带 `APK_UNSUPPORTED` 的 `failed` 到达。显式的运行时独立窗口启动（`LaunchSpec.RuntimeWindow: true`）省略 `--embed`，由 `winapk.exe` 自建并绘制 Win32 `WinApkAppWindow`（以 `CREATE_NO_WINDOW` 启动，避免 Windows 隐藏其首次 `ShowWindow`）。在运行时独立窗口下，当用户为 ART 选择了 `NativeRestricted` 和 profile `N2` 时，“自动”解析为 `Graphics: "d3d11"`，显式选择的后端（如 `vulkan`）按原样透传、不回退。运行期间，前端根据可见的 `WinApkAppWindow` 与 `stderr` 的后端/生命周期日志跟踪状态，在侧边栏“在独立窗口中”列出该应用，衔接显示（`Process.Focus`）、停止（`Process.Stop` 投递 `WM_CLOSE`）、强制停止与诊断日志，启动被拒绝时自动打开失败窗格。对于嵌入会话，`Process.SetFrameHandler` 把每个 RGBA8 帧复制到界面自有的缓冲区，因为运行时会复用它的两块共享内存缓冲区，而 `ui.Bitmap.Update` 会保留传给它的图像。较新的帧替换尚未显示的帧，副本通过显示该应用的窗口的 `Window.Update` 送到视图；`Reattach` 在主窗口和应用的独立窗口之间切换这个窗口。指针、按键、文本、Back 和屏幕尺寸在两个后端都走同样的 `Process` 调用。可执行文件与其 `bin/art` 目录来自同一构建。
 [Windows ARM64 验收记录](platform-notes.md#art-apk-framework-探针)
 [前端验收](platform-notes.md#前端中的-art)
 
@@ -93,9 +93,9 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
 |---|---|
 | `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report`，包括找到的 Java 运行时（自带或选定、是否原生 ARM64）、机器信息、GPU/Vulkan/ANGLE 清单、Mac.apk 提交，以及每项功能的级别（`works`、`experimental`、`unavailable`） |
 | `Inspect(ctx, path)` | `winapk inspect --json`：`APK`，包括包名、标签（`resources.arsc`）、版本、大小、SDK 级别、权限、ABI、原生库、GLES/Vulkan 使用、所需的最低 profile（`N0`–`N2`）、结论（`can-run`、`needs-native`、`not-yet`、`unsupported`）和启动器 PNG 图标；不运行任何东西 |
-| `Launch(spec, report)` | 启动 `winapk run --embed <token>`，使用当前用户的重叠双工命名管道（`\\.\pipe\winapk-<token>`）与双缓冲自上而下 `RGBA8` 共享内存（`Local\winapk-frame-<token>`）；持续推送 `State`（`starting`、`running`、`stopped`、带 `PLAN.md` §14.2 类别的 `failed`、图形后端、结构化日志条目）及 `*image.RGBA` 帧；单份 `LogsDir` 日志限制为 4 MiB，并将归档清理至最多 10 个文件 / 20 MiB |
-| `Process.Stop`、`Kill`、`Back`、`Resize`、输入 | 通过双工管道发送优雅 `stop`（`WM_CLOSE`）、立即 `Kill`、`back`、以 DIP 计的 `resize` 以及 `pointer`、`wheel`、`key`、`text`，不耦合 Win32 线程输入队列 |
-| `Process.Reattach(window)` | 返回 `true`：前端在窗格与独立窗口之间移动 `*ui.Bitmap` 画面，无需重启运行时进程 |
+| `Launch(spec, report)` | 启动 `winapk run --embed <token>`（当前用户的重叠双工命名管道 `\\.\pipe\winapk-<token>` 与双缓冲自上而下 `RGBA8` 共享内存 `Local\winapk-frame-<token>`），或在 `spec.RuntimeWindow` 为 true 时启动不带 `--embed` 的 `winapk run`（运行时自建 Win32 `WinApkAppWindow`，经窗口可见性与 `stderr` 跟踪状态）；持续推送 `State`（`starting`、`running`、`stopped`、带 `PLAN.md` §14.2 类别的 `failed`、图形后端、结构化日志条目）及嵌入式 `*image.RGBA` 帧；单份 `LogsDir` 日志限制为 4 MiB，并将归档清理至最多 10 个文件 / 20 MiB |
+| `Process.Stop`、`Kill`、`Focus`、`Back`、`Resize`、输入 | 发送优雅 `stop`（嵌入模式走双工管道 `WM_CLOSE`，`RuntimeWindow` 模式直接向 `WinApkAppWindow` 投递 `WM_CLOSE`）、立即 `Kill`、独立窗口前置 `Focus`、`back`、以 DIP 计的 `resize` 以及 `pointer`、`wheel`、`key`、`text`，不耦合 Win32 线程输入队列 |
+| `Process.Reattach(window)` | 嵌入会话返回 `true`（前端在窗格与 MyGo 独立窗口之间移动 `*ui.Bitmap` 画面，无需重启运行时进程）；`RuntimeWindow` 会话返回 `false` |
 | `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | 通过 HTTPS 下载 Microsoft Build of OpenJDK 21 ARM64，校验 SHA-256 及 `0xAA64` PE `jvm.dll`，解压到 `dir`，切换前执行 `winapk doctor` 自检，并在空闲时检查更新的 `21.x` 摘要 |
 | 存储辅助函数 | `ManagedAPKPath`、`CopyAPK`、`RemoveManagedAPK`、`AppDataSize`、`TotalAppDataSize`、`ConvertedCodeSize`、`ClearAppData`、`ClearAppArtifacts`、`ClearConvertedCode` 与 `MoveDataDir` 管理 `<AppData>\android`、`apks`、`code` 和 `logs` |
 

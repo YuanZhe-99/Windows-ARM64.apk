@@ -470,6 +470,9 @@ func (a *App) appLogs() {
 			if r.vm == winapk.VMART {
 				procStr += " · ART"
 			}
+			if r.runtimeWin {
+				procStr += " · runtime window"
+			}
 			apkSha := "—"
 			if e != nil && e.APK.SHA256 != "" {
 				sha := e.APK.SHA256

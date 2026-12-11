@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 2026-12-10。补齐显式的运行时独立窗口启动支持（`LaunchSpec.RuntimeWindow`、`Process.Focus`、“在运行时独立窗口中打开”、详情页打开方式选择、ART + 受限 N2 下的 Direct3D 11 选择、`CREATE_NO_WINDOW` 启动、`WM_CLOSE` 停止与 `WinApkAppWindow`/`stderr` 状态和诊断衔接），并在 Windows 11 ARM64 上通过 MyGo `v1.0.0-beta.10` 前端配合后端 `982c629` 完成 `hello-art-view.apk`、真实 ART 拒绝（`hello-jni.apk`）与 MyAnime v1.9.9（ART 冷/热启动及 JVM）真机验收。已检查 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`（均未变更）。 [运行时独立窗口验收](platform-notes.md#运行时独立窗口衔接与-myanime-验收)
+
 - 2026-12-10。优化 ART 启动时检查了 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`，均与当前工作区一致。
 
 - 2026-12-10。处理 Flutter 后端反馈时检查了 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`，均与当前工作区一致。MyGo 最新稳定标签为 `v0.11.1`。

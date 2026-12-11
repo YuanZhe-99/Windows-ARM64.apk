@@ -38,11 +38,13 @@ package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_D
   leaves its group for one of its own. An app's pane let go outside the main window opens in a
   window of its own; let go inside on no zone, or with Escape, it stays. A window's app dragged
   from the sidebar onto a pane comes back as that pane.
-- **Opening.** Each app opens as a pane or in a window of its own by default (its details; new
-  apps follow Settings › General). Open uses the default; ▾ offers Open as a pane, Open beside the
-  current pane and Open in a window of its own just this once. An app already open comes forward
-  where it is. Moving between a pane and a window asks the runtime to re-attach the surface
-  (`Process.Reattach`) and restarts the app where it can't.
+- **Opening.** Each app opens as a pane, in a MyGo window of its own or in a runtime window by
+  default (its details; new apps follow Settings › General). Open uses the default; ▾ offers Open
+  as a pane, Open beside the current pane, Open in a window of its own and Open in runtime window
+  just this once. An app already open comes forward where it is (bringing its runtime Win32 window
+  to the foreground when launched standalone). Moving between a pane and a MyGo window asks the
+  runtime to re-attach the surface (`Process.Reattach`) and restarts the app where it can't;
+  runtime-owned Win32 windows do not re-attach into panes.
 - **Its screen.** The app is told its screen's size when it opens and whenever it changes:
   rotating, a new screen size, or the room of Fit the pane and of its window. A window of its own
   opens at the app's screen size and turns with it when rotated.
@@ -66,7 +68,7 @@ package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_D
 | Sheet | Contents |
 |---|---|
 | Add an app | `Inspect`'s result: name, version, package, size, the verdict in words, what's inside, how it opens; Add to library or Add and open. Says nothing in the file ran |
-| App details | What works here, the last failure, Opens, Screen size, Remove app…; Advanced: Android runtime (Java, the default, or ART (experimental)), native code Off or Restricted with the profile (Use the default, N0, N1, N2), Graphics (greyed out under ART, whose apps draw on the CPU) |
+| App details | What works here, the last failure, Opens (pane, own window or runtime window), Screen size, Remove app…; Advanced: Android runtime (Java, the default, or ART (experimental)), native code Off or Restricted with the profile (Use the default, N0, N1, N2), Graphics (greyed out under ART except when Restricted profile N2 is selected for Direct3D 11 in a runtime window) |
 | Settings | General (how new apps open, closing the main window, Ask first, App data with Open folder and Move…, language, appearance); Runtime (which Java runtime, Update / Reinstall, Keep it up to date, default graphics, default native profile); About (Updates: Check for updates; Install X & restart stops every open app so `bin\` is unlocked, shows MB download progress and Installing…, installs the Ed25519-signed update and restarts without the Ask-first confirmation; failures leave the current version intact and are logged) |
 | Getting the Java runtime | The card above the panes while none is found, and the step-by-step dialog (download, check, install, test) with Hide and Cancel |
 | Confirmations | Closing the main window with apps in panes; removing an app (keep app data and remove only the APK, or delete both) |
@@ -93,7 +95,7 @@ frame unseen until its room is known instead of showing it once at a stand-in sc
 | File | Holds |
 |---|---|
 | `%APPDATA%\Windows-ARM64.apk\gui.json` (`demo\gui.json` under `WINAPK_DEMO=1`) | The interface's settings (`Prefs`): theme, language, how new apps open, closing, App data folder, Java folder, Keep it up to date, default graphics and profile, sidebar compact/hidden state |
-| `library.json` (same folder) | The library (`entry`): each APK's `Inspect` result and the person's choices for it, among them `vm` (`art`, or absent for Java); not written while the demo's sample library shows |
+| `library.json` (same folder) | The library (`entry`): each APK's `Inspect` result and the person's choices for it, among them `vm` (`art`, or absent for Java) and `runtimeWindow` (when defaulting to the runtime's Win32 window); not written while the demo's sample library shows |
 
 Both are written atomically (a temporary file renamed over the old one); a missing or broken
 file leaves the defaults. The `demo` folder keeps the sample run apart from a real one.
@@ -101,18 +103,28 @@ file leaves the defaults. The `demo` folder keeps the sample run apart from a re
 ## The runtime ↔ front-end contract
 
 `internal/winapk` (`Runtime`) implements the runtime ↔ front-end contract over `winapk.exe` and
-one per-APK runtime process (`winapk run --embed <token>`).
+one per-APK runtime process (`winapk run --embed <token>` for panes and MyGo windows, or
+`winapk run` without `--embed` when `LaunchSpec.RuntimeWindow` is set).
 
 `LaunchSpec.VM` selects the managed backend. An empty value uses the default JVM. `VMART` sends
 `--vm=art` and defaults graphics to `off`. The experimental ART launch requires a matching
 `bin/art` bundle and a DEX APK. For software-rendered APKs, the same frame and control channel
 serves both backends. Guest libraries require `NativeRestricted` and the appropriate profile.
-Select `Graphics: "d3d11"` with profile `N2` for the experimental standalone guest GLES path.
-The frontend handoff covers software-rendered embedded frames. [ART fixture guide](../../tests/windows-arm64/art/README.md)
+Select `RuntimeWindow: true` and `Graphics: "d3d11"` with profile `N2` for the experimental
+standalone guest GLES path. [ART fixture guide](../../tests/windows-arm64/art/README.md)
 
 The front end launches an app with `LaunchSpec{Path: path, VM: VMART}` only when the person chose
-ART (experimental) in its details (`entry.VM`), with `Graphics: "off"` and the app's own native
-choice, and subscribes to `State`; an ART refusal arrives as `failed` with `APK_UNSUPPORTED`.
+ART (experimental) in its details (`entry.VM`), keeping the app's own native choice (N2 is never
+enabled silently). Embedded ART launches in panes and MyGo windows pass `Graphics: "off"` and
+subscribe to `State`; an ART refusal arrives as `failed` with `APK_UNSUPPORTED`. Explicit
+runtime-window launches (`LaunchSpec.RuntimeWindow: true`) omit `--embed` so `winapk.exe` creates
+and paints its own Win32 `WinApkAppWindow` (spawned with `CREATE_NO_WINDOW` so Windows does not
+hide its first `ShowWindow`). Under ART with user-chosen `NativeRestricted` and profile `N2` in a
+runtime window, Automatic resolves to `Graphics: "d3d11"` while explicit choices such as `vulkan`
+pass through verbatim without fallback. While running, a runtime-window app tracks status from its
+visible `WinApkAppWindow` and `stderr` backend/lifecycle lines, appears under In windows of their
+own, supports Show (`Process.Focus`), Stop (`Process.Stop` posting `WM_CLOSE`), Kill and
+Diagnostics logs, and opens a failure pane if startup is refused. For embedded sessions,
 `Process.SetFrameHandler` copies each RGBA8 frame into a buffer the interface owns, because the
 runtime reuses its two shared-memory buffers and `ui.Bitmap.Update` keeps the image it is given. A
 newer frame replaces one not yet shown, and the copy reaches the view through `Window.Update` on
@@ -126,9 +138,9 @@ backends. The executable and its `bin/art` directory come from the same build.
 |---|---|
 | `Doctor(ctx, javaHome)` | `winapk doctor --json`: `Report` with the Java runtime found (own or chosen, native ARM64 or not), the machine, GPU/Vulkan/ANGLE inventory, Mac.apk commit, and each feature's level (`works`, `experimental`, `unavailable`) |
 | `Inspect(ctx, path)` | `winapk inspect --json`: `APK` with package, label (`resources.arsc`), version, size, SDK levels, permissions, ABIs, native libraries, GLES/Vulkan use, the least profile needed (`N0`–`N2`), the verdict (`can-run`, `needs-native`, `not-yet`, `unsupported`) and the launcher PNG icon; runs nothing |
-| `Launch(spec, report)` | Starts `winapk run --embed <token>` with a current-user overlapped duplex pipe (`\\.\pipe\winapk-<token>`) and double-buffered top-down `RGBA8` shared memory (`Local\winapk-frame-<token>`); streams `State` (`starting`, `running`, `stopped`, `failed` with a `PLAN.md` §14.2 category, graphics backend, structured log entries) and `*image.RGBA` frames; bounds each `LogsDir` file to 4 MiB and prunes archives to 10 files / 20 MiB |
-| `Process.Stop`, `Kill`, `Back`, `Resize`, input | Sends graceful `stop` (`WM_CLOSE`), immediate `Kill`, `back`, `resize` in DIPs, and `pointer`, `wheel`, `key`, `text` over the duplex pipe without coupling Win32 thread input queues |
-| `Process.Reattach(window)` | Returns `true`: the front end moves the `*ui.Bitmap` surface between a pane and a standalone window without restarting the runtime process |
+| `Launch(spec, report)` | Starts `winapk run --embed <token>` (overlapped duplex pipe `\\.\pipe\winapk-<token>` and double-buffered top-down `RGBA8` shared memory `Local\winapk-frame-<token>`) or, when `spec.RuntimeWindow` is true, `winapk run` without `--embed` (runtime-owned Win32 `WinApkAppWindow`, tracked via window visibility and `stderr`); streams `State` (`starting`, `running`, `stopped`, `failed` with a `PLAN.md` §14.2 category, graphics backend, structured log entries) and embedded `*image.RGBA` frames; bounds each `LogsDir` file to 4 MiB and prunes archives to 10 files / 20 MiB |
+| `Process.Stop`, `Kill`, `Focus`, `Back`, `Resize`, input | Sends graceful `stop` (`WM_CLOSE` over the duplex pipe, or posted directly to `WinApkAppWindow` when `RuntimeWindow` is true), immediate `Kill`, standalone window `Focus`, `back`, `resize` in DIPs, and `pointer`, `wheel`, `key`, `text` without coupling Win32 thread input queues |
+| `Process.Reattach(window)` | Returns `true` for embedded sessions (moving the `*ui.Bitmap` surface between a pane and a MyGo standalone window without restarting the runtime process), and `false` for `RuntimeWindow` sessions |
 | `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | Downloads Microsoft Build of OpenJDK 21 ARM64 over HTTPS, verifies its SHA-256 and `0xAA64` PE `jvm.dll`, extracts into `dir`, runs `winapk doctor` before swapping in, and checks for newer `21.x` digests when idle |
 | Storage helpers | `ManagedAPKPath`, `CopyAPK`, `RemoveManagedAPK`, `AppDataSize`, `TotalAppDataSize`, `ConvertedCodeSize`, `ClearAppData`, `ClearAppArtifacts`, `ClearConvertedCode` and `MoveDataDir` manage `<AppData>\android`, `apks`, `code` and `logs` |
 

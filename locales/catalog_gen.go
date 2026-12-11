@@ -1318,6 +1318,18 @@ func (msgs Messages) OpenInWindow() string {
 	return Catalog.Format(msgs.locale, "OpenInWindow", nil)
 }
 
+// OpenInRuntimeWindow says "Open in runtime window"
+// in the language the app shows.
+func OpenInRuntimeWindow() string {
+	return i18n.Say(func(l string) string { return In(l).OpenInRuntimeWindow() })
+}
+
+// OpenInRuntimeWindow says "Open in runtime window"
+// in the language of msgs.
+func (msgs Messages) OpenInRuntimeWindow() string {
+	return Catalog.Format(msgs.locale, "OpenInRuntimeWindow", nil)
+}
+
 // OpenBeside says "Open beside the current pane"
 // in the language the app shows.
 func OpenBeside() string {
@@ -1436,6 +1448,18 @@ func OpensInWindow() string {
 // in the language of msgs.
 func (msgs Messages) OpensInWindow() string {
 	return Catalog.Format(msgs.locale, "OpensInWindow", nil)
+}
+
+// OpensInRuntimeWindow says "Opens in a runtime window"
+// in the language the app shows.
+func OpensInRuntimeWindow() string {
+	return i18n.Say(func(l string) string { return In(l).OpensInRuntimeWindow() })
+}
+
+// OpensInRuntimeWindow says "Opens in a runtime window"
+// in the language of msgs.
+func (msgs Messages) OpensInRuntimeWindow() string {
+	return Catalog.Format(msgs.locale, "OpensInRuntimeWindow", nil)
 }
 
 // CantRunYet says "Can't run yet"
@@ -2036,6 +2060,18 @@ func InOwnWindow() string {
 // in the language of msgs.
 func (msgs Messages) InOwnWindow() string {
 	return Catalog.Format(msgs.locale, "InOwnWindow", nil)
+}
+
+// InRuntimeWindow says "In a runtime window"
+// in the language the app shows.
+func InRuntimeWindow() string {
+	return i18n.Say(func(l string) string { return In(l).InRuntimeWindow() })
+}
+
+// InRuntimeWindow says "In a runtime window"
+// in the language of msgs.
+func (msgs Messages) InRuntimeWindow() string {
+	return Catalog.Format(msgs.locale, "InRuntimeWindow", nil)
 }
 
 // NothingRan says "Nothing in this file has run. It was only read."
@@ -4798,6 +4834,18 @@ func (msgs Messages) OpenInWindowSub() string {
 	return Catalog.Format(msgs.locale, "OpenInWindowSub", nil)
 }
 
+// OpenInRuntimeWindowSub says "Runtime's own Win32 window (supports ART + Direct3D 11)"
+// in the language the app shows.
+func OpenInRuntimeWindowSub() string {
+	return i18n.Say(func(l string) string { return In(l).OpenInRuntimeWindowSub() })
+}
+
+// OpenInRuntimeWindowSub says "Runtime's own Win32 window (supports ART + Direct3D 11)"
+// in the language of msgs.
+func (msgs Messages) OpenInRuntimeWindowSub() string {
+	return Catalog.Format(msgs.locale, "OpenInRuntimeWindowSub", nil)
+}
+
 // CloseDoc says "Close"
 // in the language the app shows.
 func CloseDoc() string {
@@ -4952,6 +5000,18 @@ func ARTGraphicsNote() string {
 // in the language of msgs.
 func (msgs Messages) ARTGraphicsNote() string {
 	return Catalog.Format(msgs.locale, "ARTGraphicsNote", nil)
+}
+
+// ARTStandaloneGraphicsNote says "In a pane or app window, ART draws on the CPU. Open in a runtime window with profile N2 to use Direct3D 11 graphics (…"
+// in the language the app shows.
+func ARTStandaloneGraphicsNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTStandaloneGraphicsNote() })
+}
+
+// ARTStandaloneGraphicsNote says "In a pane or app window, ART draws on the CPU. Open in a runtime window with profile N2 to use Direct3D 11 graphics (…"
+// in the language of msgs.
+func (msgs Messages) ARTStandaloneGraphicsNote() string {
+	return Catalog.Format(msgs.locale, "ARTStandaloneGraphicsNote", nil)
 }
 
 // FailedART says "The experimental ART runtime couldn't run it."

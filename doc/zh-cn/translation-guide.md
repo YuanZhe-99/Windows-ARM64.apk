@@ -84,6 +84,7 @@ Microsoft），以及 API 与格式名称（JNI、ELF、PE、DEX、Bionic、EGL�
 | software drawing, drawn on the CPU | 软件绘制，用处理器绘图 |
 | revision signal | 修订信号 |
 | stand-in scale | 替代比例 |
+| runtime window | 运行时独立窗口 |
 
 ## 6. 审阅清单
 

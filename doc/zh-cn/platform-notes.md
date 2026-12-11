@@ -437,3 +437,19 @@ JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动�
 | 移除应用 | PASS | 确认对话框在保留和删除应用数据之间切换；选择删除后从测试用的应用数据文件夹中移除了应用及其数据 |
 
 这次运行发现了一个移植引入的回归。未选择应用时打开应用日志，会显示第一个应用的运行，但工具栏（复制日志、保存以提交错误报告…）保持禁用：回退值只在构建下方日志时写入模型，此时工具栏已经读取过模型，而 MyGo 1.0 不会因为构建期间的写入重新生成视图。现在显示的应用和运行在不写入模型的情况下得出（`diagShown`）；去掉这一点时 `TestAppLogsToolbarFollowsShownRun` 失败。有一次选择“更改 … 的打开方式…”后，主窗口没有显示内容；在新实例中重试相同步骤两次（其中一次同样从命令行启动）都显示了详情，也没有记录任何内容。“打开”的 ▾ 菜单是系统菜单，只显示标签，因此设计中的副标题和“默认”标记不显示；MyGo v0.11.1 也是如此。平板竖屏时，应用的独立窗口按应用的屏幕尺寸打开，高于这块屏幕，标题栏位于屏幕顶边之上；这次升级没有改动窗口尺寸。未覆盖：系统剪贴板上的“复制版本”和“复制日志”、真实的 ART 拒绝、客体原生代码、Vulkan 和 G5。G4 仍为 `BLOCKED`；G5、D 层和 macOS 回归为 `NOT_RUN`。
+
+## 运行时独立窗口衔接与 MyAnime 验收
+
+2026-12-10，Windows 11 ARM64 build 26300.9974、Snapdragon Compute Platform、Qualcomm Adreno 8cx Gen 3（D3D11 驱动 `30.0.4122.4000`，Dozen Vulkan 1.2.359）、自带 Java 运行时 21.0.13.1。产品版本 `0.1.7`、Mac.apk `86d4005`、Go `1.27.5`、MyGo `v1.0.0-beta.10`，构建为 ARM64 PE（`0xAA64`），经 `WINAPK_CLI` 连接 `build/windows-arm64/bin/` 中 `982c629` 的构建，使用独立的测试设置和应用数据目录。本次补齐了 `LaunchSpec.RuntimeWindow` 与显式的“在运行时独立窗口中打开”入口（不传 `--embed`、使用 `CREATE_NO_WINDOW`、基于 `WinApkAppWindow` 可见性与 `stderr` 的状态跟踪、`WM_CLOSE` 停止与 `Process.Focus`），使前端能调用已验收的 ART + N2 + ANGLE D3D11 独立窗口路径，同时保持 N2 受限原生代码由用户选择。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| `hello-art-view.apk` ART 窗格、输入、旋转与调整尺寸 | PASS | `--embed … --native=off --graphics=off --size 412x915 --vm=art`；首帧 18.4 秒出现 `#2468AC` 上的 `#AC6824`（运行中 · ART）；点击变 `#119933`；输入 `界` 变 `#CC7711`；返回变 `#9132B0`；12.4 秒旋转为横屏（`298×666` → `912×410`）；13.6 秒切换平板 `1024 × 640`（`416×666`） |
+| `hello-art-view.apk` 双向迁移、停止与切回 Java | PASS | 窗格 ↔ MyGo 独立窗口双向 `Reattach` 保持同一 `winapk.exe` PID（`16416`）；独立窗口点击变绿、回窗格输入 `界` 变 `#CC7711`；停止在 2.4 秒后退出码 0（已停止 / 再次打开）；切回 Java 后移除 `vm`，传入 `--graphics=auto`（首帧 4.1 秒、点击变绿、退出 0） |
+| 真实运行时 ART 启动拒绝与手动切回 Java | PASS | `hello-jni.apk` 在 ART 嵌入模式（`--graphics=off --profile=N2`）于 0.4 秒被拒绝（退出码 64，`APK_UNSUPPORTED`）；窗格用平常话说明并提供“改用 Java 并重新打开”，不暴露原始类别；诊断页显示 `APK_UNSUPPORTED`、`exit 64 · ART` 及拒绝日志；点击“改用 Java 并重新打开”后清除 `vm`，JVM 运行 `matrix=PASS` 且退出码 0 |
+| MyAnime v1.9.9 CLI 基线复现（`982c629`） | PASS | GitHub Release 原版 APK（SHA-256 `aef366db…b8f7e`），`--vm=art --native=restricted --profile=N2 --graphics=d3d11`（`400×750`）：空数据根首帧 21.8 秒（峰值 700.8 MiB），复用数据根 11.7 秒（峰值 703.9 MiB）；JVM 冷启动 10.3 秒；均呈现日历首页、系统字体与点击后的设置页，0.7–1.1 秒退出 0 |
+| MyAnime v1.9.9 前端 ART 运行时独立窗口 | PASS | 用户选择受限 N2 并设置 ART + Direct3D 11，经“在运行时独立窗口中打开”启动（`--native=restricted --graphics=d3d11 --size 412x915 --vm=art --profile=N2`，无 `--embed`）；空数据根首帧 20.7 秒，日历、字体和设置点击截图核验通过，关窗 1.0 秒退出 0，诊断保留完整日志；复用数据根 11.5 秒，经前端“停止”（`WM_CLOSE`）1.5 秒退出 0，界面回到已停止 |
+| MyAnime v1.9.9 前端 JVM 运行时独立窗口回归 | PASS | 在详情切回 Java，经“在运行时独立窗口中打开”启动（`--native=restricted --graphics=d3d11 --size 412x915 --profile=N2`，无 `--vm=art`、无 `--embed`）；日历首帧 9.0 秒，字体与设置点击核验通过，关窗 0.6 秒退出 0 |
+| Go、MyGo 与嵌入套件 | PASS | `gofmt`、`go vet`、`go test`（含 `CGO_ENABLED=0`）、`mygo vet`、`mygo i18n check`（429 条消息）、`checkdocs`、`TestRealARTRuntimeEmbed`（30.9 秒）和 `TestRealRuntimeEmbed`（19.7 秒）全部通过 |
+
+此前启动 `winapk.exe` 使用了 `HideWindow: true`（`STARTF_USESHOWWINDOW` / `SW_HIDE`），导致 Windows 抑制运行时独立窗口的首次 `ShowWindow`；将 `hideConsole` 改为 `CREATE_NO_WINDOW` 后修复该问题并保持无控制台窗口。改动前对 `hello-jni.apk` 做拒绝测试时，复现过一次已知的 MyGo `v1.0.0-beta.10` 原生弹出菜单后局部重绘缺陷（仅脏区绘制、控件仍可通过 UIA 响应）；改动后重跑与 MyAnime 运行中未再出现。本轮范围之外：ART 嵌入式 GLES、MyAnime 视频/WebView、客体 Vulkan/G4（`BLOCKED`）、G5（`NOT_RUN`）、D 层（`NOT_RUN`）和 macOS 回归（`NOT_RUN`）。

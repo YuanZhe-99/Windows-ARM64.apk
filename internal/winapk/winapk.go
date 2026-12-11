@@ -194,8 +194,14 @@ type LaunchSpec struct {
 	Graphics string
 	// Width and Height are the initial screen size in DIPs (0 uses 360×720).
 	Width, Height int
-	// Window: the app opens in a window of its own; else in a pane.
+	// Window: the app opens in a MyGo window of its own (embedded frames);
+	// else in a pane. Ignored when RuntimeWindow is true.
 	Window bool
+	// RuntimeWindow opens the APK in the runtime's own Win32 window
+	// (`winapk run` without `--embed`) rather than streaming RGBA8 frames
+	// into a front-end surface. Required for paths such as experimental ART
+	// with profile N2 and ANGLE D3D11, where embedded GLES is unsupported.
+	RuntimeWindow bool
 }
 
 // Phase is where a runtime process is in its life.
@@ -264,8 +270,12 @@ type Process interface {
 	// choosing a screen size changes it.
 	Resize(w, h int) error
 	// Reattach moves the app's surface between a pane and a window of its
-	// own without restarting, and reports false where the runtime can't.
+	// own without restarting, and reports false where the runtime can't
+	// (such as a runtime-owned Win32 window).
 	Reattach(window bool) bool
+	// Focus brings a runtime-owned standalone window to the foreground,
+	// returning false when the process has no standalone window.
+	Focus() bool
 	// SetFrameHandler registers a callback invoked off the UI thread with
 	// each newly presented RGBA8 frame. The caller owns the *image.RGBA until
 	// the next frame arrives.

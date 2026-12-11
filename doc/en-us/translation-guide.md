@@ -88,6 +88,7 @@ and Latin words only where it helps readability.
 | software drawing, drawn on the CPU | 软件绘制，用处理器绘图 |
 | revision signal | 修订信号 |
 | stand-in scale | 替代比例 |
+| runtime window | 运行时独立窗口 |
 
 ## 6. Review checklist
 

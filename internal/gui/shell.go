@@ -56,12 +56,12 @@ func (a *App) paneApps() []string {
 	return out
 }
 
-// windowApps are the open apps in windows of their own, in the library's
-// order.
+// windowApps are the open apps in standalone windows (MyGo or runtime-owned),
+// in the library's order.
 func (a *App) windowApps() []string {
 	var out []string
 	for _, e := range a.library {
-		if s := a.open[e.ID]; s != nil && s.win != nil {
+		if s := a.open[e.ID]; s != nil && (s.win != nil || (s.runtimeWin && s.live())) {
 			out = append(out, e.ID)
 		}
 	}
@@ -385,7 +385,9 @@ func (a *App) compactTabRow(key, t string, selected bool, onClick func()) {
 	row := sbCompactRow(key, selected, name, tip, func() {
 		a.tabIcon(t, 22)
 	})
-	a.drags(row, t)
+	if s := a.open[appOf(t)]; s == nil || !s.runtimeWin {
+		a.drags(row, t)
+	}
 	if e := a.entry(appOf(t)); e != nil {
 		row.ContextMenu(func(m *ui.Menu) { a.rowMenu(m, e) })
 	}
@@ -480,7 +482,9 @@ func (a *App) tabRowExt(key, t string, selected, ownWin bool, onClick func()) {
 			ui.Icon(icWindow).Style(style.FontSize(15), style.TextColor(p.muted))
 		}
 	})
-	a.drags(row, t)
+	if s := a.open[appOf(t)]; s == nil || !s.runtimeWin {
+		a.drags(row, t)
+	}
 	if e := a.entry(appOf(t)); e != nil {
 		row.ContextMenu(func(m *ui.Menu) { a.rowMenu(m, e) })
 	}

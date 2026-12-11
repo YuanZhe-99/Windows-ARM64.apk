@@ -318,10 +318,15 @@ func (a *App) paneHeader(g *group, t string, top, right, fold bool, room [2]bool
 			iconButton("stop-"+t, icStop, L.Stop()).OnClick(a.act(func() { a.stopApp(id, false) }))
 		case s != nil && s.state.Phase == winapk.Failed && e != nil:
 			iconButton("hdr-retry-"+t, icRotate, L.TryAgain()).OnClick(a.act(func() {
-				inWin := s.win != nil
+				mode := modePane
+				if s.runtimeWin {
+					mode = modeRuntimeWindow
+				} else if s.win != nil {
+					mode = modeWindow
+				}
 				delete(a.open, id)
 				a.removeTab(t)
-				a.launch(e, inWin, false)
+				a.launchAs(e, mode, false)
 			}))
 		}
 		if t != tabHome {
@@ -430,6 +435,9 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 		in[x] = true
 	}
 	for _, id := range a.windowApps() {
+		if s := a.open[id]; s != nil && s.runtimeWin {
+			continue
+		}
 		if e := a.entry(id); e != nil {
 			m.Item(e.APK.Label).Trailing(L.FromItsWindow()).OnClick(a.act(func() {
 				a.toPane(id)
@@ -467,9 +475,14 @@ func (a *App) appMenuItems(m *ui.Menu, e *entry) {
 	s := a.open[e.ID]
 	if s != nil && s.live() {
 		m.Item(L.Restart()).Icon(miRotate).OnClick(a.act(func() {
-			inWin := s.win != nil
+			mode := modePane
+			if s.runtimeWin {
+				mode = modeRuntimeWindow
+			} else if s.win != nil {
+				mode = modeWindow
+			}
 			a.closeApp(e.ID)
-			a.launch(e, inWin, false)
+			a.launchAs(e, mode, false)
 		}))
 		m.Item(L.ForceStop()).Icon(miKill).Trailing(L.EndsAtOnce()).OnClick(a.act(func() {
 			a.stopApp(e.ID, true)
@@ -956,17 +969,21 @@ func winVK(k ui.Key) (vk int, navOnly bool) {
 func (a *App) failedView(s *session, e *entry, own bool) {
 	p := pal()
 	// reopen starts the app again where it failed: its window is replaced by
-	// a new one, its pane by a new pane.
+	// a new one, its pane by a new pane, or its runtime window is relaunched.
 	reopen := func() {
 		delete(a.open, e.ID)
-		if own && s.win != nil {
+		switch {
+		case s.runtimeWin:
+			a.removeTab(appTab(e.ID))
+			a.launchAs(e, modeRuntimeWindow, false)
+		case own && s.win != nil:
 			w := s.win
 			s.win = nil
-			a.launch(e, true, false)
+			a.launchAs(e, modeWindow, false)
 			w.Close()
-		} else {
+		default:
 			a.removeTab(appTab(e.ID))
-			a.launch(e, false, false)
+			a.launchAs(e, modePane, false)
 		}
 	}
 	settings := a.act(func() {
@@ -1023,7 +1040,7 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 					primary("failn2-"+e.ID, L.SwitchProfileN2Retry(), nil).OnClick(a.act(func() {
 						e.Profile = winapk.N2
 						a.saveLibrary()
-						a.launch(e, own, false)
+						reopen()
 					}))
 				}
 				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
@@ -1034,7 +1051,7 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 					e.Native = winapk.NativeRestricted
 					e.Profile = maxProfile(winapk.N2, e.APK.Profile)
 					a.saveLibrary()
-					a.launch(e, own, false)
+					reopen()
 				}))
 				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
 			})

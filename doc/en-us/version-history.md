@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-10. Added explicit runtime-window launch support (`LaunchSpec.RuntimeWindow`, `Process.Focus`, Open in runtime window, Details Opens selector, ART + Restricted N2 Direct3D 11 selection, `CREATE_NO_WINDOW` spawning, `WM_CLOSE` stop and `WinApkAppWindow`/`stderr` status and Diagnostics tracking) and accepted `hello-art-view.apk`, real ART refusal (`hello-jni.apk`) and MyAnime v1.9.9 (ART cold/warm and JVM) through the MyGo `v1.0.0-beta.10` front end against backend `982c629` on Windows 11 ARM64. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.10` (unchanged). [Runtime window acceptance](platform-notes.md#runtime-window-hand-off-and-myanime-acceptance)
+
 - 2026-12-10. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.10` for the ART startup changes. All three match the checkout.
 
 - 2026-12-10. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.10` for the Flutter backend follow-up. All three match the checkout. The latest stable MyGo tag is `v0.11.1`.

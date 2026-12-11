@@ -159,15 +159,27 @@ func maxProfile(a, b winapk.Profile) winapk.Profile {
 	return a
 }
 
+// launchMode selects where an app opens.
+type launchMode int
+
+const (
+	modePane          launchMode = iota // pane inside the main window (--embed)
+	modeWindow                          // MyGo standalone window (--embed, supports Reattach)
+	modeRuntimeWindow                   // runtime-owned Win32 standalone window (no --embed)
+)
+
 // entry is an app of the library (library.json).
 type entry struct {
 	ID  string     `json:"id"` // the package name
 	APK winapk.APK `json:"apk"`
-	// InWindow: Open opens it in a window of its own, else as a pane.
-	InWindow bool           `json:"inWindow"`
-	Native   winapk.Native  `json:"native"`
-	Profile  winapk.Profile `json:"profile"` // "" uses Prefs.Profile
-	Graphics string         `json:"graphics"`
+	// InWindow: Open opens it in a MyGo window of its own, else as a pane.
+	InWindow bool `json:"inWindow"`
+	// RuntimeWindow: Open launches it in the runtime's own Win32 window
+	// (no --embed), taking precedence over InWindow when set.
+	RuntimeWindow bool           `json:"runtimeWindow,omitempty"`
+	Native        winapk.Native  `json:"native"`
+	Profile       winapk.Profile `json:"profile"` // "" uses Prefs.Profile
+	Graphics      string         `json:"graphics"`
 	// VM is the managed runtime the person chose: "" for the default JVM,
 	// winapk.VMART for the experimental ART.
 	VM     winapk.ManagedVM `json:"vm,omitempty"`
@@ -178,6 +190,17 @@ type entry struct {
 
 	// icon is the launcher icon decoded, nil when the APK has none.
 	icon *ui.Bitmap
+}
+
+// defaultMode returns the default opening destination saved on e.
+func (e *entry) defaultMode() launchMode {
+	if e.RuntimeWindow {
+		return modeRuntimeWindow
+	}
+	if e.InWindow {
+		return modeWindow
+	}
+	return modePane
 }
 
 // runnable tells whether Open is offered: the verdict lets it run here.
@@ -203,9 +226,11 @@ type session struct {
 	// without a copy); frames brings newer ones from the runtime.
 	shown  *image.RGBA
 	frames frameSlot
-	// win is its window of its own, nil while it is a pane. view is the
-	// window that shows it, for frames that arrive off the main thread.
+	// win is its MyGo window of its own, nil while it is a pane or a
+	// runtime-owned Win32 window (runtimeWin). view is the window that shows
+	// it, for frames that arrive off the main thread.
 	win        *mygo.Window
+	runtimeWin bool
 	view       atomic.Pointer[mygo.Window]
 	rotated    bool
 	pressing   bool
@@ -705,10 +730,24 @@ func (a *App) setToast(msg string) {
 	})
 }
 
-// launch opens an app: in a window of its own when inWindow, else as a
+// launch opens an app: in a MyGo window of its own when inWindow, else as a
 // pane — beside the pane in focus when beside. An app already open comes
 // forward where it is.
 func (a *App) launch(e *entry, inWindow, beside bool) {
+	mode := modePane
+	if inWindow {
+		mode = modeWindow
+	}
+	a.launchAs(e, mode, beside)
+}
+
+// launchAs opens an app according to mode (pane, MyGo window, or runtime-owned
+// Win32 standalone window). An app already open comes forward where it is.
+// Notes: respects the user's explicit native/profile/graphics choices; under
+// ART in a runtime window with restricted profile N2, Automatic resolves to
+// Direct3D 11 while explicit backend choices (such as Vulkan) pass through
+// unchanged so unsupported backends fail honestly.
+func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 	if s := a.open[e.ID]; s != nil && s.live() {
 		a.reveal(e.ID)
 		return
@@ -721,6 +760,7 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 		a.openDetails(e.ID)
 		return
 	}
+	prof := a.profile(e)
 	gfx := e.Graphics
 	if gfx == "" {
 		gfx = a.prefs.Graphics
@@ -729,13 +769,23 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 		gfx = "auto"
 	}
 	if e.VM == winapk.VMART {
-		// ART's frames reach the pane drawn in software; its embedded GLES
-		// is not verified, and Details shows the choice doesn't apply.
-		gfx = "off"
+		if mode == modeRuntimeWindow && e.Native == winapk.NativeRestricted && prof == winapk.N2 {
+			// Experimental ART + N2 guest GLES in a runtime standalone window
+			// uses ANGLE Direct3D 11 when Automatic is chosen; explicit choices
+			// (such as Vulkan) stay verbatim so unsupported backends refuse.
+			if gfx == "auto" {
+				gfx = "d3d11"
+			}
+		} else {
+			// Embedded ART panes/windows and non-N2 ART runs draw on the CPU;
+			// embedded ART GLES is not verified.
+			gfx = "off"
+		}
 	}
 	s := &session{
 		id: e.ID, state: winapk.State{Phase: winapk.Starting}, started: time.Now(),
-		vm: e.VM, native: e.Native, profile: a.profile(e), reqGfx: gfx,
+		runtimeWin: mode == modeRuntimeWindow,
+		vm:         e.VM, native: e.Native, profile: prof, reqGfx: gfx,
 	}
 	a.open[e.ID] = s
 	a.runs[e.ID] = append([]*session{s}, a.runs[e.ID]...)
@@ -743,10 +793,13 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 		a.runs[e.ID] = a.runs[e.ID][:maxRuns]
 	}
 	a.details.open = false
-	if inWindow {
+	switch mode {
+	case modeWindow:
 		a.newAppWindow(s)
-	} else {
+	case modePane:
 		a.showTab(appTab(e.ID), beside)
+	case modeRuntimeWindow:
+		a.removeTab(appTab(e.ID))
 	}
 	waitCh := a.staging[e.ID].done
 	if waitCh == nil {
@@ -780,7 +833,7 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 // Fit the pane is selected so reopened apps start directly at pane size.
 func (a *App) launchRoom(e *entry, s *session) size {
 	const barH = 44
-	if s != nil && s.win != nil {
+	if s != nil && (s.win != nil || s.runtimeWin) {
 		return size{fitDefaultW, fitDefaultH}
 	}
 	if g := a.groupOf(appTab(e.ID)); g != nil {
@@ -821,7 +874,8 @@ func (a *App) startRuntime(e *entry, s *session) {
 	}
 	spec := winapk.LaunchSpec{
 		Path: e.APK.Path, VM: s.vm, JavaHome: a.prefs.JavaHome, DataDir: dataDir,
-		Native: e.Native, Graphics: s.reqGfx, Width: int(sw), Height: int(sh), Window: s.win != nil,
+		Native: e.Native, Graphics: s.reqGfx, Width: int(sw), Height: int(sh),
+		Window: s.win != nil, RuntimeWindow: s.runtimeWin,
 	}
 	if e.Native == winapk.NativeRestricted {
 		spec.Profile = a.profile(e)
@@ -833,7 +887,7 @@ func (a *App) startRuntime(e *entry, s *session) {
 	if err != nil {
 		st := winapk.State{Phase: winapk.Failed, Category: "DEPENDENCY_MISSING", Log: []string{err.Error()}}
 		a.setState(id, s, st)
-	} else if proc != nil {
+	} else if proc != nil && !s.runtimeWin {
 		// Each frame redraws only the window that shows the app; frames that
 		// come while one waits for the main thread replace it.
 		proc.SetFrameHandler(func(rgba *image.RGBA) {
@@ -863,7 +917,8 @@ func (a *App) startRuntime(e *entry, s *session) {
 }
 
 // setState keeps a process's new state; a start that failed stays on its
-// entry.
+// entry, and a runtime-window failure opens its failure pane so the refusal
+// and recovery actions are visible.
 func (a *App) setState(id string, s *session, st winapk.State) {
 	s.state = st // an older run's log still shows in Diagnostics
 	if a.open[id] != s {
@@ -874,6 +929,9 @@ func (a *App) setState(id string, s *session, st winapk.State) {
 		case winapk.Failed:
 			e.LastFailed = st.Category
 			a.saveLibrary()
+			if s.runtimeWin && a.groupOf(appTab(id)) == nil {
+				a.showTab(appTab(id), false)
+			}
 		case winapk.Running:
 			if e.LastFailed != "" {
 				e.LastFailed = ""
@@ -917,10 +975,17 @@ func (a *App) closeApp(id string) {
 	}
 }
 
-// reveal brings an open app forward: its window, or its pane's group.
+// reveal brings an open app forward: its window (MyGo or runtime-owned), or its pane's group.
 func (a *App) reveal(id string) {
 	s := a.open[id]
 	if s == nil {
+		return
+	}
+	if s.runtimeWin {
+		if s.proc != nil {
+			proc := s.proc
+			a.async(func() { proc.Focus() })
+		}
 		return
 	}
 	if s.win != nil {

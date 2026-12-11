@@ -384,16 +384,10 @@ func shortFileSHA256(path string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Launch starts one `winapk run --embed` child process for spec and streams its
-// state, structured logs and shared-memory RGBA8 frames until it exits.
-func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
-	if r.exe == "" {
-		return nil, ErrNoRuntime
-	}
-	ch, err := newEmbedChannel()
-	if err != nil {
-		return nil, err
-	}
+// buildRunArgs builds the `winapk run` command-line arguments for spec.
+// Inputs: embedToken is added as `--embed <token>` unless spec.RuntimeWindow is set.
+// Returns: argv slice passed to `winapk.exe`.
+func buildRunArgs(spec LaunchSpec, embedToken string) []string {
 	w, h := spec.Width, spec.Height
 	if w <= 0 || h <= 0 {
 		w, h = 360, 720
@@ -415,13 +409,15 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 		dataDir = DefaultDataDir()
 	}
 
-	args := []string{
-		"run", spec.Path,
-		"--embed", ch.token,
-		"--native=" + string(native),
-		"--graphics=" + gfx,
-		"--size", fmt.Sprintf("%dx%d", w, h),
+	args := []string{"run", spec.Path}
+	if !spec.RuntimeWindow && embedToken != "" {
+		args = append(args, "--embed", embedToken)
 	}
+	args = append(args,
+		"--native="+string(native),
+		"--graphics="+gfx,
+		"--size", fmt.Sprintf("%dx%d", w, h),
+	)
 	if spec.VM != "" {
 		args = append(args, "--vm="+string(spec.VM))
 	}
@@ -434,6 +430,31 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 	if spec.JavaHome != "" {
 		args = append(args, "--java-home", spec.JavaHome)
 	}
+	return args
+}
+
+// Launch starts one `winapk run` child process for spec and streams its state,
+// structured logs and (when spec.RuntimeWindow is false) shared-memory RGBA8
+// frames until it exits.
+func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
+	if r.exe == "" {
+		return nil, ErrNoRuntime
+	}
+	var ch *embedChannel
+	var token string
+	if !spec.RuntimeWindow {
+		var err error
+		ch, err = newEmbedChannel()
+		if err != nil {
+			return nil, err
+		}
+		token = ch.token
+	}
+	dataDir := spec.DataDir
+	if dataDir == "" {
+		dataDir = DefaultDataDir()
+	}
+	args := buildRunArgs(spec, token)
 
 	var logFile *boundedLogFile
 	var logPath string
@@ -454,14 +475,18 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 		if logFile != nil {
 			_ = logFile.Close()
 		}
-		ch.close()
+		if ch != nil {
+			ch.close()
+		}
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
 		if logFile != nil {
 			_ = logFile.Close()
 		}
-		ch.close()
+		if ch != nil {
+			ch.close()
+		}
 		return nil, err
 	}
 
@@ -483,16 +508,17 @@ func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 }
 
 type runtimeProcess struct {
-	cmd        *exec.Cmd
-	ch         *embedChannel
-	report     func(State)
-	logFile    *boundedLogFile
-	done       chan struct{}
-	mu         sync.Mutex
-	st         State
-	userStop   bool
-	onFrame    func(*image.RGBA)
-	lastStderr string
+	cmd          *exec.Cmd
+	ch           *embedChannel
+	report       func(State)
+	logFile      *boundedLogFile
+	done         chan struct{}
+	mu           sync.Mutex
+	st           State
+	userStop     bool
+	stopWatching bool
+	onFrame      func(*image.RGBA)
+	lastStderr   string
 }
 
 func (p *runtimeProcess) emit() {
@@ -511,9 +537,15 @@ func (p *runtimeProcess) supervise(stderr io.Reader) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	// 1. Accept and read the --embed event stream (frames, backend, running, tid-tagged logs).
+	// 1. In embedded mode, read the --embed event stream (frames, backend, running,
+	// tid-tagged logs). In runtime-window mode, watch for the runtime's visible Win32
+	// window to transition Starting -> Running.
 	go func() {
 		defer wg.Done()
+		if p.ch == nil {
+			p.watchStandaloneWindow()
+			return
+		}
 		pipe, err := p.ch.accept(p.done)
 		if err != nil {
 			return
@@ -537,7 +569,9 @@ func (p *runtimeProcess) supervise(stderr io.Reader) {
 
 	waitErr := p.cmd.Wait()
 	close(p.done)
-	p.ch.close()
+	if p.ch != nil {
+		p.ch.close()
+	}
 	wg.Wait()
 
 	exitCode := 0
@@ -567,6 +601,49 @@ func (p *runtimeProcess) supervise(stderr io.Reader) {
 	}
 	p.mu.Unlock()
 	p.emit()
+}
+
+// watchStandaloneWindow polls for a visible WinApkAppWindow owned by this process
+// so standalone launches move from Starting to Running without an embed pipe.
+func (p *runtimeProcess) watchStandaloneWindow() {
+	p.mu.Lock()
+	pid := p.st.PID
+	p.mu.Unlock()
+	if pid <= 0 {
+		return
+	}
+	t := time.NewTicker(150 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-t.C:
+			p.mu.Lock()
+			stillStarting := p.st.Phase == Starting
+			p.mu.Unlock()
+			if !stillStarting {
+				return
+			}
+			if hasVisibleAppWindow(pid) {
+				p.markRunning()
+				return
+			}
+		}
+	}
+}
+
+// markRunning transitions a process from Starting to Running and notifies listeners once.
+func (p *runtimeProcess) markRunning() {
+	p.mu.Lock()
+	changed := p.st.Phase == Starting
+	if changed {
+		p.st.Phase = Running
+	}
+	p.mu.Unlock()
+	if changed {
+		p.emit()
+	}
 }
 
 func (p *runtimeProcess) handleEmbedEvent(line string) {
@@ -691,10 +768,41 @@ func (p *runtimeProcess) recordLine(tid, raw string, fromPipe bool) {
 		p.st.Log = append([]string(nil), p.st.Log[len(p.st.Log)-800:]...)
 		p.st.Entries = append([]LogEntry(nil), p.st.Entries[len(p.st.Entries)-800:]...)
 	}
+	shouldEmit := level == "error" || level == "warn"
+	if p.ch == nil {
+		if gfx := parseStandaloneGraphics(raw); gfx != "" && p.st.Graphics != gfx {
+			p.st.Graphics = gfx
+			shouldEmit = true
+		}
+		if p.st.Phase == Starting && isStandaloneRunningLine(raw) {
+			p.st.Phase = Running
+			shouldEmit = true
+		}
+	}
 	p.mu.Unlock()
-	if level == "error" || level == "warn" {
+	if shouldEmit {
 		p.emit()
 	}
+}
+
+// parseStandaloneGraphics extracts the active GLES backend reported on stderr
+// in runtime-window mode (without an `--embed` backend event channel).
+func parseStandaloneGraphics(raw string) string {
+	if strings.Contains(raw, "guest GLES renderer backend=") || strings.Contains(raw, "Java GLES request=") {
+		switch {
+		case strings.Contains(raw, "backend=d3d11"):
+			return "gles-d3d11"
+		case strings.Contains(raw, "backend=vulkan"):
+			return "gles-vulkan"
+		}
+	}
+	return ""
+}
+
+// isStandaloneRunningLine reports whether a stderr line proves the runtime
+// Win32 window and launch Activity have entered the live window loop.
+func isStandaloneRunningLine(raw string) bool {
+	return strings.Contains(raw, "window: focus gained") || strings.Contains(raw, "Activity onResume completed")
 }
 
 func classifyLogLine(raw string) (level, stage, msg, category string) {
@@ -777,12 +885,42 @@ func sanitizeFile(s string) string {
 	return b.String()
 }
 
-// Stop asks the app window to close gracefully via the embed pipe.
+// Stop asks the app window to close gracefully via the embed pipe, or by
+// posting WM_CLOSE to the runtime-owned Win32 window when launched standalone.
 func (p *runtimeProcess) Stop() error {
 	p.mu.Lock()
 	p.userStop = true
+	ch := p.ch
+	pid := p.st.PID
 	p.mu.Unlock()
-	return p.ch.send("stop")
+	if ch != nil {
+		return ch.send("stop")
+	}
+	if pid <= 0 || closeAppWindows(pid) {
+		return nil
+	}
+	p.mu.Lock()
+	if p.stopWatching {
+		p.mu.Unlock()
+		return nil
+	}
+	p.stopWatching = true
+	p.mu.Unlock()
+	go func() {
+		t := time.NewTicker(100 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-p.done:
+				return
+			case <-t.C:
+				if closeAppWindows(pid) {
+					return
+				}
+			}
+		}
+	}()
+	return nil
 }
 
 // Kill terminates the runtime process immediately (its Job Object reaps any DEX child).
@@ -796,22 +934,37 @@ func (p *runtimeProcess) Kill() error {
 	return p.cmd.Process.Kill()
 }
 
-// Back sends Android KEYCODE_BACK to the app.
+// Back sends Android KEYCODE_BACK to the app when running embedded.
 func (p *runtimeProcess) Back() error {
+	if p.ch == nil {
+		return nil
+	}
 	return p.ch.send("back")
 }
 
-// Resize updates the app's screen dimensions in DIPs.
+// Resize updates the app's screen dimensions in DIPs when running embedded.
 func (p *runtimeProcess) Resize(w, h int) error {
-	if w <= 0 || h <= 0 {
+	if p.ch == nil || w <= 0 || h <= 0 {
 		return nil
 	}
 	return p.ch.send(fmt.Sprintf("resize %d %d", w, h))
 }
 
-// Reattach returns true: shared-memory *ui.Bitmap frames move between panes
-// and standalone windows without restarting the runtime process.
-func (p *runtimeProcess) Reattach(bool) bool { return true }
+// Reattach returns true for embedded sessions whose shared-memory *ui.Bitmap
+// frames move between panes and MyGo windows without restarting, and false for
+// runtime-owned standalone Win32 windows.
+func (p *runtimeProcess) Reattach(bool) bool { return p.ch != nil }
+
+// Focus restores and raises the runtime-owned Win32 window when running standalone.
+func (p *runtimeProcess) Focus() bool {
+	if p.ch != nil {
+		return false
+	}
+	p.mu.Lock()
+	pid := p.st.PID
+	p.mu.Unlock()
+	return focusAppWindow(pid)
+}
 
 // SetFrameHandler registers fn to receive newly published RGBA8 frames.
 func (p *runtimeProcess) SetFrameHandler(fn func(*image.RGBA)) {
@@ -820,18 +973,27 @@ func (p *runtimeProcess) SetFrameHandler(fn func(*image.RGBA)) {
 	p.mu.Unlock()
 }
 
-// SendPointer forwards a pointer event in DIPs.
+// SendPointer forwards a pointer event in DIPs when running embedded.
 func (p *runtimeProcess) SendPointer(action int, x, y float32) {
+	if p.ch == nil {
+		return
+	}
 	_ = p.ch.send(fmt.Sprintf("pointer %d %.2f %.2f", action, x, y))
 }
 
-// SendWheel forwards wheel scrolling in notches at (x, y) DIPs.
+// SendWheel forwards wheel scrolling in notches at (x, y) DIPs when running embedded.
 func (p *runtimeProcess) SendWheel(x, y, dx, dy float32) {
+	if p.ch == nil {
+		return
+	}
 	_ = p.ch.send(fmt.Sprintf("wheel %.2f %.2f %.3f %.3f", x, y, dx, dy))
 }
 
-// SendKey forwards a Windows virtual key event.
+// SendKey forwards a Windows virtual key event when running embedded.
 func (p *runtimeProcess) SendKey(down bool, vk, unicode, meta int) {
+	if p.ch == nil {
+		return
+	}
 	act := 0
 	if down {
 		act = 1
@@ -839,9 +1001,10 @@ func (p *runtimeProcess) SendKey(down bool, vk, unicode, meta int) {
 	_ = p.ch.send(fmt.Sprintf("key %d %d %d %d", act, vk, unicode, meta))
 }
 
-// SendText forwards UTF-8 text (hex-encoded on the wire) as Android composed text.
+// SendText forwards UTF-8 text (hex-encoded on the wire) as Android composed text
+// when running embedded.
 func (p *runtimeProcess) SendText(text string) {
-	if text == "" {
+	if p.ch == nil || text == "" {
 		return
 	}
 	_ = p.ch.send("text " + hex.EncodeToString([]byte(text)))

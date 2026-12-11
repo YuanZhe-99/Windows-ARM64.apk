@@ -271,13 +271,17 @@ func (a *App) openButton(e *entry) {
 	p := pal()
 	ready := a.report.Ready()
 	ui.Row().Style(style.NoShrink(true)).Children(func() {
+		mode := e.defaultMode()
 		label := L.OpenAsPane()
-		if e.InWindow {
+		switch mode {
+		case modeWindow:
 			label = L.OpenInWindow()
+		case modeRuntimeWindow:
+			label = L.OpenInRuntimeWindow()
 		}
 		b := ui.ButtonBase().Key("open-"+e.ID).Label(label).Disabled(!ready).
 			Style(style.Height(32), style.Padding(0, 12), style.Radius(radiusCtl), style.Background(p.accent)).
-			OnClick(a.act(func() { a.launch(e, e.InWindow, false) })).
+			OnClick(a.act(func() { a.launchAs(e, mode, false) })).
 			Children(func() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					ui.Icon(icPlay).Style(style.FontSize(12), style.TextColor(p.onAccent))
@@ -299,20 +303,27 @@ func (a *App) openButton(e *entry) {
 // openItems are the ways to open an app just this once, then Change how
 // it opens… (design/OpenMenu.html).
 func (a *App) openItems(m *ui.Menu, e *entry) {
+	def := e.defaultMode()
 	pane := m.Item(L.OpenAsPane()).Icon(miPane).Subtitle(L.OpenAsPaneSub()).OnClick(a.act(func() {
-		a.launch(e, false, false)
+		a.launchAs(e, modePane, false)
 	}))
-	if !e.InWindow {
+	if def == modePane {
 		pane.Trailing(L.Default())
 	}
 	m.Item(L.OpenBeside()).Icon(miSplitR).Subtitle(L.OpenBesideSub()).OnClick(a.act(func() {
-		a.launch(e, false, true)
+		a.launchAs(e, modePane, true)
 	}))
 	win := m.Item(L.OpenInWindow()).Icon(miWindow).Subtitle(L.OpenInWindowSub()).OnClick(a.act(func() {
-		a.launch(e, true, false)
+		a.launchAs(e, modeWindow, false)
 	}))
-	if e.InWindow {
+	if def == modeWindow {
 		win.Trailing(L.Default())
+	}
+	rtWin := m.Item(L.OpenInRuntimeWindow()).Icon(miWindow).Subtitle(L.OpenInRuntimeWindowSub()).OnClick(a.act(func() {
+		a.launchAs(e, modeRuntimeWindow, false)
+	}))
+	if def == modeRuntimeWindow {
+		rtWin.Trailing(L.Default())
 	}
 	m.Separator()
 	m.Item(L.ChangeHowOpens(e.APK.Label)).Icon(miGear).OnClick(a.act(func() {
@@ -324,6 +335,10 @@ func (a *App) openItems(m *ui.Menu, e *entry) {
 func (a *App) rowMenu(m *ui.Menu, e *entry) {
 	s := a.open[e.ID]
 	switch {
+	case s != nil && s.live() && s.runtimeWin:
+		m.Item(L.ShowWindow()).Icon(miWindow).Trailing("Enter").OnClick(a.act(func() {
+			a.reveal(e.ID)
+		}))
 	case s != nil && s.live() && s.win != nil:
 		m.Item(L.ShowWindow()).Icon(miWindow).Trailing("Enter").OnClick(a.act(func() {
 			a.reveal(e.ID)
@@ -347,13 +362,16 @@ func (a *App) rowMenu(m *ui.Menu, e *entry) {
 	case e.runnable():
 		ready := a.report.Ready()
 		m.Item(L.OpenAsPane()).Icon(miPane).Disabled(!ready).OnClick(a.act(func() {
-			a.launch(e, false, false)
+			a.launchAs(e, modePane, false)
 		}))
 		m.Item(L.OpenBeside()).Icon(miSplitR).Disabled(!ready).OnClick(a.act(func() {
-			a.launch(e, false, true)
+			a.launchAs(e, modePane, true)
 		}))
 		m.Item(L.OpenInWindow()).Icon(miWindow).Disabled(!ready).OnClick(a.act(func() {
-			a.launch(e, true, false)
+			a.launchAs(e, modeWindow, false)
+		}))
+		m.Item(L.OpenInRuntimeWindow()).Icon(miWindow).Disabled(!ready).OnClick(a.act(func() {
+			a.launchAs(e, modeRuntimeWindow, false)
 		}))
 	}
 	if s != nil && s.live() {
@@ -391,8 +409,11 @@ func (a *App) appLine(e *entry) string {
 		what += " · OpenGL ES"
 	}
 	how := L.OpensAsPane()
-	if e.InWindow {
+	switch e.defaultMode() {
+	case modeWindow:
 		how = L.OpensInWindow()
+	case modeRuntimeWindow:
+		how = L.OpensInRuntimeWindow()
 	}
 	return what + " · " + how
 }

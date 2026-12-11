@@ -127,9 +127,11 @@ func (m *Mock) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 		return nil, fmt.Errorf("%w: no Java runtime", ErrNoRuntime)
 	}
 	apk, _ := m.Inspect(context.Background(), spec.Path)
-	p := &mockProcess{m: m, report: report, stop: make(chan bool, 1), st: State{PID: 18244}}
+	p := &mockProcess{m: m, report: report, stop: make(chan bool, 1), runtimeWin: spec.RuntimeWindow, st: State{PID: 18244}}
 	mode := "pane"
-	if spec.Window {
+	if spec.RuntimeWindow {
+		mode = "runtime-window"
+	} else if spec.Window {
 		mode = "window"
 	}
 	native := "off"
@@ -145,12 +147,13 @@ func (m *Mock) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 }
 
 type mockProcess struct {
-	m      *Mock
-	report func(State)
-	stop   chan bool // true: Kill
-	mu     sync.Mutex
-	st     State
-	onFrm  func(*image.RGBA)
+	m          *Mock
+	report     func(State)
+	stop       chan bool // true: Kill
+	runtimeWin bool
+	mu         sync.Mutex
+	st         State
+	onFrm      func(*image.RGBA)
 }
 
 func (p *mockProcess) log(level, stage, format string, args ...any) {
@@ -272,8 +275,12 @@ func (p *mockProcess) Resize(w, h int) error {
 	return nil
 }
 
-// Reattach succeeds: the sample app draws nothing to move.
-func (p *mockProcess) Reattach(bool) bool { return true }
+// Reattach succeeds for embedded sample sessions and returns false for
+// runtime-owned standalone windows.
+func (p *mockProcess) Reattach(bool) bool { return !p.runtimeWin }
+
+// Focus reports true for runtime-owned standalone sample windows.
+func (p *mockProcess) Focus() bool { return p.runtimeWin }
 
 // SetFrameHandler stores fn; sample processes render placeholder cards in the UI.
 func (p *mockProcess) SetFrameHandler(fn func(*image.RGBA)) {

@@ -306,7 +306,7 @@ func (a *App) addEntry(open bool) {
 		if e.Graphics == "" {
 			e.Graphics = old.Graphics
 		}
-		e.Screen, e.Added, e.VM = old.Screen, old.Added, old.VM
+		e.Screen, e.Added, e.VM, e.RuntimeWindow = old.Screen, old.Added, old.VM, old.RuntimeWindow
 		if !a.demo && apk.SHA256 != "" && apk.SHA256 == old.APK.SHA256 {
 			if managed, err := winapk.ManagedAPKPath(a.appDataDir(), apk.Package); err == nil && samePath(old.APK.Path, managed) {
 				if _, err := os.Stat(managed); err == nil {
@@ -324,7 +324,7 @@ func (a *App) addEntry(open bool) {
 	a.add = addState{}
 	a.stageAPK(e)
 	if open {
-		a.launch(e, e.InWindow, false)
+		a.launchAs(e, e.defaultMode(), false)
 	}
 }
 
@@ -442,9 +442,24 @@ func (a *App) detailsColumns(e *entry) {
 						ui.Text(L.OpensTitle()).Style(style.FontWeight(600))
 						muted(L.OpensHint(), 13).Style(style.Wrap(true))
 					})
-					opens := ui.NewSignal(choice(e.InWindow))
-					ui.Segmented(opens, L.AsPane(), L.InOwnWindow()).Key("det-opens").Label(L.OpensTitle()).OnChange(a.act(func() {
-						e.InWindow = opens.Peek() == 1
+					openOpts := []string{L.AsPane(), L.InOwnWindow(), L.InRuntimeWindow()}
+					openCur := openOpts[0]
+					switch e.defaultMode() {
+					case modeWindow:
+						openCur = openOpts[1]
+					case modeRuntimeWindow:
+						openCur = openOpts[2]
+					}
+					opens := ui.NewSignal(openCur)
+					ui.Select(opens, openOpts).Key("det-opens").Label(L.OpensTitle()).Style(style.MinWidth(175)).OnChange(a.act(func() {
+						switch opens.Peek() {
+						case openOpts[1]:
+							e.InWindow, e.RuntimeWindow = true, false
+						case openOpts[2]:
+							e.InWindow, e.RuntimeWindow = false, true
+						default:
+							e.InWindow, e.RuntimeWindow = false, false
+						}
 						a.saveLibrary()
 					}))
 				})
@@ -635,13 +650,17 @@ func (a *App) advanced(e *entry) {
 					ui.Text(L.GraphicsTitle()).Style(style.FontWeight(600))
 					muted(L.GraphicsHint(), 13).Style(style.Wrap(true))
 				})
-				a.graphicsSelect("det-gfx", &e.Graphics, true, a.saveLibrary).Disabled(art)
+				artGlesReady := art && e.Native == winapk.NativeRestricted && a.profile(e) == winapk.N2
+				a.graphicsSelect("det-gfx", &e.Graphics, true, a.saveLibrary).Disabled(art && !artGlesReady)
 			})
 			effGfx := e.Graphics
 			if effGfx == "" {
 				effGfx = a.prefs.Graphics
 			}
-			if art {
+			artGlesReady := art && e.Native == winapk.NativeRestricted && a.profile(e) == winapk.N2
+			if art && artGlesReady {
+				ui.Text(L.ARTStandaloneGraphicsNote()).Style(style.FontSize(12), style.TextColor(p.muted), style.Padding(0, 0, 0, 46))
+			} else if art {
 				ui.Text(L.ARTGraphicsNote()).Style(style.FontSize(12), style.TextColor(p.muted), style.Padding(0, 0, 0, 46))
 			} else if effGfx == "vulkan" && a.report.Machine.VulkanTranslated {
 				ui.Text(L.VulkanTranslatedNote()).Style(style.FontSize(12), style.TextColor(p.warn), style.Padding(0, 0, 0, 46))
