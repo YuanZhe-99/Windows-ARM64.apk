@@ -82,10 +82,12 @@ func (m *Mock) Doctor(ctx context.Context, javaHome string) (Report, error) {
 			CPU: "Snapdragon X Elite · arm64", MemoryMB: 32768, GPU: "Qualcomm Adreno X1-85",
 			VendorID: "0x5143", DeviceID: "0x36334330", Driver: "31.0.97.0", Vulkan: "1.3.295",
 			VulkanLoader: "available", VulkanInstance: "1.4.304", VulkanDevice: "Qualcomm Adreno X1-85",
-			VulkanQueues: 3, Win32Surface: true, Win32Present: "passed", AngleArm64: true, FrameworkCommit: "86d4005",
+			VulkanQueues: 3, Win32Surface: true, Win32Present: "passed", AngleArm64: true,
+			ArtArm64: true, ArtBase: "android-13.0.0_r84", ArtDir: `bin\art`, FrameworkCommit: "86d4005",
 		},
 		Features: []Feature{
 			{ID: "java", Level: Works, Detail: "arm64 · not emulated"},
+			{ID: "art", Level: Experimental, Detail: "android-13.0.0_r84 · arm64 · bundled"},
 			{ID: "native-n0", Level: Experimental, Detail: "available"},
 			{ID: "native-n1", Level: Experimental, Detail: "available"},
 			{ID: "native-n2", Level: Experimental, Detail: "available"},
@@ -121,7 +123,7 @@ func (m *Mock) Inspect(ctx context.Context, path string) (APK, error) {
 // category of design/StartFailed.html.
 func (m *Mock) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 	m.mu.Lock()
-	found := m.java.Found || spec.JavaHome != ""
+	found := m.java.Found || spec.JavaHome != "" || spec.VM == VMART
 	m.mu.Unlock()
 	if !found {
 		return nil, fmt.Errorf("%w: no Java runtime", ErrNoRuntime)

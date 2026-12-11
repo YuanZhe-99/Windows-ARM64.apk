@@ -11,6 +11,8 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 #ifndef WINAPK_VERSION
@@ -124,7 +126,12 @@ void PrintJson(const Report& r) {
     const bool vkPoc = r.vulkan.loader == "available" && r.vulkan.win32SurfaceExtension && !r.vulkan.devices.empty();
     o += "], \"guestVulkan\": false, \"guestVulkanProfile\": " + Json(vkPoc ? "T13-fixture-poc" : "") +
          ", \"artFilesArm64\": " + Bool(r.artFilesArm64) +
-         ", \"frameworkCommit\": " + Json(r.frameworkCommit) + " },\n  \"limitations\": [";
+         ", \"artBase\": " + Json(r.artBase) +
+         ", \"artDir\": " + Json(r.artDir) +
+         ", \"artMissing\": [";
+    for (size_t i = 0; i < r.artMissing.size(); ++i)
+        o += (i ? ", " : "") + Json(r.artMissing[i]);
+    o += "], \"frameworkCommit\": " + Json(r.frameworkCommit) + " },\n  \"limitations\": [";
     for (size_t i = 0; i < r.limitations.size(); ++i) {
         o += std::string(i ? "," : "") + "\n    { \"id\": " + Json(r.limitations[i].first) + ", \"reason\": " + Json(r.limitations[i].second) + " }";
     }
@@ -160,7 +167,12 @@ void PrintText(const Report& r) {
         printf("          %s%s: %s (%s)\n", ab.backend.c_str(), ab.translated ? " (translated)" : "",
                ab.gles.c_str(), ab.renderer.c_str());
     }
-    printf("ART       bundled ARM64 runtime %s\n", r.artFilesArm64 ? "found" : "not found");
+    if (r.artFilesArm64) {
+        printf("ART       %s, arm64, bundled (%s)\n",
+               r.artBase.empty() ? "Android 13 r84" : r.artBase.c_str(), r.artDir.c_str());
+    } else {
+        printf("ART       bundled ARM64 runtime not found (%zu missing)\n", r.artMissing.size());
+    }
     printf("Not yet:\n");
     for (const auto& [id, why] : r.limitations) printf("  %s: %s\n", id.c_str(), why.c_str());
 }
@@ -250,23 +262,45 @@ int wmain(int argc, wchar_t** argv) {
             const DWORD a = GetFileAttributesW(p.c_str());
             return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
         };
+        auto readJsonString = [](const std::wstring& path, const std::string& key) -> std::string {
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return {};
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            const std::string text = ss.str();
+            const std::string needle = "\"" + key + "\"";
+            size_t pos = text.find(needle);
+            if (pos == std::string::npos) return {};
+            pos = text.find(':', pos + needle.size());
+            if (pos == std::string::npos) return {};
+            pos = text.find('"', pos + 1);
+            if (pos == std::string::npos) return {};
+            const size_t end = text.find('"', pos + 1);
+            if (end == std::string::npos) return {};
+            return text.substr(pos + 1, end - pos - 1);
+        };
         const std::wstring artDir = dir + L"\\art";
         const std::wstring apex = artDir + L"\\inputs\\apex\\com.android.";
-        bool ok = fileExists(artDir + L"\\framework.jar") &&
-                  fileExists(apex + L"i18n\\etc\\icu\\icudt70l.dat");
+        r.artDir = Utf8(artDir);
+        r.artBase = readJsonString(artDir + L"\\art.json", "aospBase");
+        if (!fileExists(artDir + L"\\framework.jar")) r.artMissing.push_back("framework.jar");
         for (const auto* dll : {L"libart-link-probe.dll", L"libicu_jni.dll", L"libjavacore.dll",
                                 L"libopenjdk.dll", L"libjavacrypto.dll"}) {
-            ok = ok && PeArch(artDir + L"\\" + dll) == "arm64";
+            if (PeArch(artDir + L"\\" + dll) != "arm64") r.artMissing.push_back(Utf8(dll));
         }
-        for (const auto* jar : {L"art\\javalib\\core-oj.jar", L"art\\javalib\\core-libart.jar",
+        for (const auto* rel : {L"art\\javalib\\core-oj.jar", L"art\\javalib\\core-libart.jar",
                                 L"art\\javalib\\okhttp.jar", L"art\\javalib\\bouncycastle.jar",
                                 L"art\\javalib\\apache-xml.jar", L"i18n\\javalib\\core-icu4j.jar",
-                                L"conscrypt\\javalib\\conscrypt.jar"}) {
-            ok = ok && fileExists(apex + jar);
+                                L"conscrypt\\javalib\\conscrypt.jar", L"i18n\\etc\\icu\\icudt70l.dat",
+                                L"tzdata\\etc\\icu\\icu_tzdata.dat", L"tzdata\\etc\\tz\\telephonylookup.xml",
+                                L"tzdata\\etc\\tz\\tz_version", L"tzdata\\etc\\tz\\tzdata",
+                                L"tzdata\\etc\\tz\\tzlookup.xml"}) {
+            if (!fileExists(apex + rel)) r.artMissing.push_back("apex/com.android." + Utf8(rel));
         }
         const bool skikoOk = PeArch(dir + L"\\skia\\skiko-windows-arm64.dll") == "arm64" ||
                              PeArch(artDir + L"\\skia\\skiko-windows-arm64.dll") == "arm64";
-        r.artFilesArm64 = ok && skikoOk;
+        if (!skikoOk) r.artMissing.push_back("skiko-windows-arm64.dll");
+        r.artFilesArm64 = r.artMissing.empty();
     }
     if (r.angleFilesArm64 && r.host.processArch == "arm64") {
         bool vkTranslated = !r.vulkan.devices.empty();

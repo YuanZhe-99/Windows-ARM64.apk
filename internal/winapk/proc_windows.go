@@ -132,3 +132,16 @@ func focusAppWindow(pid int) bool {
 	_, _, _ = procSetForegroundWindow.Call(target)
 	return true
 }
+
+// HasVCRedist reports whether the native ARM64 Microsoft Visual C++ v14
+// runtime DLLs (`vcruntime140.dll` and `msvcp140.dll`) are available in System32.
+func HasVCRedist() bool {
+	for _, dll := range []string{"vcruntime140.dll", "msvcp140.dll"} {
+		h, err := windows.LoadLibraryEx(dll, 0, windows.LOAD_LIBRARY_SEARCH_SYSTEM32|windows.DONT_RESOLVE_DLL_REFERENCES)
+		if err != nil || h == 0 {
+			return false
+		}
+		_ = windows.FreeLibrary(h)
+	}
+	return true
+}

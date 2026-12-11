@@ -130,6 +130,9 @@ type doctorJSON struct {
 		GuestNativeProfiles []string `json:"guestNativeProfiles"`
 		GuestVulkan         bool     `json:"guestVulkan"`
 		ArtFilesArm64       bool     `json:"artFilesArm64"`
+		ArtBase             string   `json:"artBase"`
+		ArtDir              string   `json:"artDir"`
+		ArtMissing          []string `json:"artMissing"`
 		FrameworkCommit     string   `json:"frameworkCommit"`
 	} `json:"runtime"`
 	Limitations []Limitation `json:"limitations"`
@@ -148,6 +151,9 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 	hideConsole(cmd)
 	out, err := cmd.Output()
 	if err != nil {
+		if !HasVCRedist() {
+			return Report{}, fmt.Errorf("%w: %v", ErrVCRedistMissing, err)
+		}
 		return Report{}, fmt.Errorf("winapk doctor: %w", err)
 	}
 	var raw doctorJSON
@@ -258,6 +264,19 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 		}
 	}
 
+	artLevel := Unavailable
+	artDetail := "bundled ART runtime not found"
+	if raw.Runtime.ArtFilesArm64 {
+		artLevel = Experimental
+		base := raw.Runtime.ArtBase
+		if base == "" {
+			base = "android-13.0.0_r84"
+		}
+		artDetail = base + " · arm64 · bundled"
+	} else if len(raw.Runtime.ArtMissing) > 0 {
+		artDetail = "missing: " + strings.Join(raw.Runtime.ArtMissing, ", ")
+	}
+
 	return Report{
 		Version: raw.Version,
 		RawJSON: bytes.TrimSpace(out),
@@ -293,10 +312,14 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 			Win32Present:     raw.Graphics.Win32Present,
 			AngleArm64:       raw.Graphics.AngleFilesArm64,
 			ArtArm64:         raw.Runtime.ArtFilesArm64,
+			ArtBase:          raw.Runtime.ArtBase,
+			ArtDir:           raw.Runtime.ArtDir,
+			ArtMissing:       raw.Runtime.ArtMissing,
 			FrameworkCommit:  raw.Runtime.FrameworkCommit,
 		},
 		Features: []Feature{
 			{ID: "java", Level: javaLevel, Detail: javaDetail},
+			{ID: "art", Level: artLevel, Detail: artDetail},
 			{ID: "native-n0", Level: hasProf("N0"), Detail: string(hasProf("N0"))},
 			{ID: "native-n1", Level: hasProf("N1"), Detail: string(hasProf("N1"))},
 			{ID: "native-n2", Level: hasProf("N2"), Detail: string(hasProf("N2"))},

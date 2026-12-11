@@ -638,12 +638,16 @@ int Run(const RunArgs& a) {
         Log("INSTALL_FAILED_INVALID_APK: package name \"" + apk.packageName + "\" is not a valid Java package name");
         return 65;
     }
+    std::wstring graphics = a.graphics;
     if (art) {
-        const bool software = a.graphics == L"off" &&
-            (a.native == L"off" ? apk.nativeLibs.empty() : profile == L"N1");
-        const bool gles = a.graphics == L"d3d11" && a.native == L"restricted" && profile == L"N2";
+        if (graphics == L"auto") {
+            graphics = (a.native == L"restricted" && profile == L"N2") ? L"d3d11" : L"off";
+        }
+        const bool software = graphics == L"off" &&
+            (a.native == L"off" ? apk.nativeLibs.empty() : (profile == L"N1" || profile == L"N2"));
+        const bool gles = graphics == L"d3d11" && a.native == L"restricted" && profile == L"N2";
         if (apk.dexCount == 0 || apk.vulkanRequired || (!software && !gles)) {
-            Log("APK_UNSUPPORTED: experimental ART needs DEX and restricted mode for guest libraries (N1 with graphics off or N2 with D3D11)");
+            Log("APK_UNSUPPORTED: experimental ART needs DEX and restricted mode for guest libraries (N1/N2 with graphics off or N2 with D3D11)");
             return 64;
         }
     }
@@ -779,7 +783,7 @@ int Run(const RunArgs& a) {
     SetProcessEnv(L"WINAPK_APK_PATH", apkPath);
     SetProcessEnv(L"MACAPK_APK_PATH", apkPath);
     if (!art) SetProcessEnv(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()));
-    SetProcessEnv(L"WINAPK_GRAPHICS_MODE", a.graphics);
+    SetProcessEnv(L"WINAPK_GRAPHICS_MODE", graphics);
     SetProcessEnv(L"WINAPK_APK_REQUIRES_VULKAN", apk.vulkanRequired ? L"1" : L"0");
     const std::string L = Utf8(lib);
     std::vector<std::string> opts = {
@@ -802,12 +806,12 @@ int Run(const RunArgs& a) {
         "-Dmacapk.bundle.apk=" + Utf8(a.apk),
         "-Ddex2jvm.redirectNativeLoad=com/macapk/loader/GuestNativeLoader",
         "-Dwinapk.guestNative=" + Utf8(a.native),
-        "-Dwinapk.graphics=" + Utf8(a.graphics),
+        "-Dwinapk.graphics=" + Utf8(graphics),
         "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries),
     };
     std::string err;
     JavaVM* vm = nullptr;
-    JNIEnv* env = art ? CreateArt(artBundle, artStage, a.native, a.graphics, guestLibraries, densityDpi, bridge, &vm)
+    JNIEnv* env = art ? CreateArt(artBundle, artStage, a.native, graphics, guestLibraries, densityDpi, bridge, &vm)
                        : CreateJvm(Wide(jvm.home), opts, &vm, err);
     if (!env) { Log("DEPENDENCY_MISSING: " + (art ? std::string("could not create Windows ARM64 ART") : err)); return 69; }
     if (art) Log("stage art-created (Android 13 r84, arm64)");

@@ -56,7 +56,7 @@ func (pg settingsPage) name() string {
 func (pg settingsPage) words() string {
 	switch pg {
 	case spRuntime:
-		return L.JavaRuntime() + " " + L.KeepUpdated() + " " + L.GraphicsTitle() + " " + L.DefaultProfile() + " " + L.NativeCodeTitle()
+		return L.JavaRuntime() + " " + L.ARTRuntime() + " ART " + L.KeepUpdated() + " " + L.GraphicsTitle() + " " + L.DefaultProfile() + " " + L.NativeCodeTitle()
 	case spAbout:
 		return L.BasedOn() + " " + L.SourceCode() + " " + L.Licenses() + " " + L.Updates()
 	}
@@ -450,6 +450,45 @@ func (a *App) runtimePage() {
 			ui.Switch(keep, "").Key("rt-keep-sw").Label(L.KeepUpdated()).Disabled(a.prefs.JavaHome != "").OnChange(a.act(func() {
 				pr := a.prefs
 				pr.JavaUpdates = keep.Peek()
+				a.setPrefs(pr)
+			}))
+		})
+	})
+	artReady := a.report.ArtReady()
+	section(L.ARTRuntime(), func(r *rows) {
+		artTitle := L.ARTRuntime()
+		artHint := L.ARTMissingHint()
+		if artReady {
+			artTitle = L.ARTBundledTitle(artVersionLabel(a.report.Machine.ArtBase))
+			artHint = L.ARTBundledHint()
+		}
+		ui.Row().Key("rt-art-status").Style(style.Width(style.Fill), style.Gap(14), style.Padding(12, 16), style.Align(style.Center)).Children(func() {
+			if artReady {
+				tile(icCheck, 32, p.successBg, p.success)
+			} else {
+				tile(icWarn, 32, p.warnBg, p.warn)
+			}
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				ui.Text(artTitle).Style(style.FontWeight(600))
+				muted(artHint, 13).Style(style.Wrap(true))
+			})
+			if artReady {
+				chip(L.ARTBundledChip(), toneGood)
+				chip(L.LevelExperimental(), toneWarn)
+			} else {
+				chip(L.JavaMissingChip(), toneBad)
+				button("rt-art-recheck", L.CheckAgain(), nil).OnClick(a.act(a.check))
+			}
+		})
+		r.n++
+		r.row("rt-vm", icCode, L.ARTDefaultRuntime(), L.ARTDefaultRuntimeHint(), func() {
+			vmChoice := ui.NewSignal(choice(a.prefs.VM == winapk.VMART && artReady))
+			ui.Segmented(vmChoice, L.ManagedJava(), L.ManagedART()).Key("rt-vm-seg").Label(L.ARTDefaultRuntime()).Disabled(!artReady).OnChange(a.act(func() {
+				pr := a.prefs
+				pr.VM = ""
+				if vmChoice.Peek() == 1 && artReady {
+					pr.VM = winapk.VMART
+				}
 				a.setPrefs(pr)
 			}))
 		})

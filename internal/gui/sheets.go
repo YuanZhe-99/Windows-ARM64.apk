@@ -276,7 +276,13 @@ func (a *App) addSheet() {
 			button("add-lib", L.AddToLibrary(), nil).OnClick(a.act(func() {
 				a.addEntry(false)
 			}))
-			primary("add-open", L.AddAndOpen(), nil).Disabled(apk.Verdict == winapk.NotYet || apk.Verdict == winapk.Unsupported || !a.report.Ready()).OnClick(a.act(func() {
+			addVM := winapk.ManagedVM("")
+			if old := a.entry(apk.Package); old != nil {
+				addVM = old.VM
+			} else if a.prefs.VM == winapk.VMART && a.report.ArtReady() {
+				addVM = winapk.VMART
+			}
+			primary("add-open", L.AddAndOpen(), nil).Disabled(apk.Verdict == winapk.NotYet || apk.Verdict == winapk.Unsupported || !a.report.ReadyFor(addVM)).OnClick(a.act(func() {
 				a.addEntry(true)
 			}))
 		}
@@ -580,20 +586,55 @@ func (a *App) advanced(e *entry) {
 	p := pal()
 	art := e.VM == winapk.VMART
 	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(radiusCard), style.Overflow(style.Clip)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(14), style.Align(style.Start)).Children(func() {
-			tile(icCode, 32, p.hover, p.text)
-			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-				ui.Text(L.ManagedTitle()).Style(style.FontWeight(600))
-				muted(L.ManagedHint(), 13).Style(style.Wrap(true))
+		ui.Column().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Start)).Children(func() {
+				tile(icCode, 32, p.hover, p.text)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+					ui.Text(L.ManagedTitle()).Style(style.FontWeight(600))
+					muted(L.ManagedHint(), 13).Style(style.Wrap(true))
+				})
+				vm := ui.NewSignal(choice(art))
+				ui.Segmented(vm, L.ManagedJava(), L.ManagedART()).Key("det-vm").Label(L.ManagedTitle()).OnChange(a.act(func() {
+					e.VM = ""
+					if vm.Peek() == 1 {
+						e.VM = winapk.VMART
+					}
+					a.saveLibrary()
+				}))
 			})
-			vm := ui.NewSignal(choice(art))
-			ui.Segmented(vm, L.ManagedJava(), L.ManagedART()).Key("det-vm").Label(L.ManagedTitle()).OnChange(a.act(func() {
-				e.VM = ""
-				if vm.Peek() == 1 {
-					e.VM = winapk.VMART
-				}
-				a.saveLibrary()
-			}))
+			effGfx := e.Graphics
+			if effGfx == "" {
+				effGfx = a.prefs.Graphics
+			}
+			switch {
+			case art && !a.report.ArtReady():
+				ui.Text(L.ARTUnavailableNote()).Style(style.FontSize(12), style.TextColor(p.danger), style.Padding(0, 0, 0, 46), style.Wrap(true))
+			case art && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported && e.Native == winapk.NativeOff:
+				ui.Row().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 46), style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(L.ARTNeedNativeNote()).Style(style.FontSize(12), style.TextColor(p.warn), style.Grow(1), style.Wrap(true))
+					button("det-art-n2", L.ARTEnableN2(), nil).OnClick(a.act(func() {
+						e.Native = winapk.NativeRestricted
+						e.Profile = maxProfile(winapk.N2, e.APK.Profile)
+						a.saveLibrary()
+					}))
+				})
+			case art && e.Native == winapk.NativeRestricted && a.profile(e) == winapk.N0:
+				ui.Row().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 46), style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(L.ARTNeedN1OrN2Note()).Style(style.FontSize(12), style.TextColor(p.warn), style.Grow(1), style.Wrap(true))
+					button("det-art-prof-n2", L.ARTSwitchN2(), nil).OnClick(a.act(func() {
+						e.Profile = winapk.N2
+						a.saveLibrary()
+					}))
+				})
+			case art && e.Native == winapk.NativeRestricted && a.profile(e) == winapk.N2 && effGfx == "vulkan":
+				ui.Row().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 46), style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(L.ARTVulkanUnsupportedNote()).Style(style.FontSize(12), style.TextColor(p.warn), style.Grow(1), style.Wrap(true))
+					button("det-art-d3d11", L.ARTUseD3D11(), nil).OnClick(a.act(func() {
+						e.Graphics = "d3d11"
+						a.saveLibrary()
+					}))
+				})
+			}
 		})
 		if len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(10), style.BorderColor(p.hover), style.BorderWidth(1, 0, 0, 0)).Children(func() {

@@ -177,14 +177,22 @@ func (a *App) todayRows() []todayRow {
 	if a.report.Ready() {
 		java = lv("java")
 	}
+	art := winapk.Unavailable
+	if a.report.ArtReady() {
+		art = lv("art")
+		if art == winapk.Unavailable {
+			art = winapk.Experimental
+		}
+	}
 	native := lv("native-n0")
 	rows := []todayRow{
 		{icJava, L.TodayJava(), L.TodayJavaHint(), "", 0},
+		{icCode, L.TodayART(), L.TodayARTHint(), "", 0},
 		{icChip, L.TodayNative(), L.TodayNativeHint(), "", 0},
 		{icCube, L.TodayGLES(), L.TodayGLESHint(), "", 0},
 		{icMonitor, L.TodayVulkan(), L.TodayVulkanHint(), "", 0},
 	}
-	for i, l := range []winapk.Level{java, native, lv("gles"), lv("vulkan")} {
+	for i, l := range []winapk.Level{java, art, native, lv("gles"), lv("vulkan")} {
 		rows[i].word, rows[i].tone = word(l)
 	}
 	return rows
@@ -269,7 +277,7 @@ func (a *App) showButton(e *entry) {
 // disabled, Open saying why.
 func (a *App) openButton(e *entry) {
 	p := pal()
-	ready := a.report.Ready()
+	ready := a.report.ReadyFor(e.VM)
 	ui.Row().Style(style.NoShrink(true)).Children(func() {
 		mode := e.defaultMode()
 		label := L.OpenAsPane()
@@ -289,7 +297,11 @@ func (a *App) openButton(e *entry) {
 				})
 			})
 		if !ready {
-			b.Tooltip(L.OpenNeedsJava())
+			if e.VM == winapk.VMART {
+				b.Tooltip(L.ARTUnavailableNote())
+			} else {
+				b.Tooltip(L.OpenNeedsJava())
+			}
 		}
 		ui.ButtonBase().Key("open-more-"+e.ID).Label(L.OpenOtherWays()).Disabled(!ready).
 			Style(style.Width(28), style.Height(32), style.Radius(radiusCtl), style.Margin(0, 0, 0, 1), style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).
@@ -360,7 +372,7 @@ func (a *App) rowMenu(m *ui.Menu, e *entry) {
 			a.toWindow(e.ID)
 		}))
 	case e.runnable():
-		ready := a.report.Ready()
+		ready := a.report.ReadyFor(e.VM)
 		m.Item(L.OpenAsPane()).Icon(miPane).Disabled(!ready).OnClick(a.act(func() {
 			a.launchAs(e, modePane, false)
 		}))
@@ -408,6 +420,9 @@ func (a *App) appLine(e *entry) string {
 	if e.APK.GLES {
 		what += " · OpenGL ES"
 	}
+	if e.VM == winapk.VMART {
+		what += " · ART"
+	}
 	how := L.OpensAsPane()
 	switch e.defaultMode() {
 	case modeWindow:
@@ -444,6 +459,54 @@ type installState struct {
 	cancel         context.CancelFunc
 }
 
+const vcRedistARM64URL = "https://aka.ms/vs/17/release/vc_redist.arm64.exe"
+
+// runtimeCard shows an actionable banner above the panes when the native
+// runtime itself could not start (for example missing ARM64 Visual C++
+// Redistributable DLLs).
+func (a *App) runtimeCard() {
+	p := pal()
+	ui.DynamicOn(func() int {
+		a.rev.Get()
+		switch {
+		case a.runtimeErr == "":
+			return 0
+		case a.vcRedistMissing:
+			return 2
+		default:
+			return 1
+		}
+	}, func(mode int) {
+		if mode == 0 {
+			return
+		}
+		vc := mode == 2
+		title, body := L.RuntimeErrorTitle(), L.RuntimeErrorBody()
+		if vc {
+			title, body = L.VCRedistTitle(), L.VCRedistBody()
+		}
+		ui.Column().Key("runtime-card").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, 0, margin, 0)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(14, 18), style.Radius(radiusCard), style.Background(p.dangerBg), style.BorderWidth(1), style.BorderColor(p.dangerBorder), style.Align(style.Center)).Children(func() {
+				tile(icWarn, 36, p.pane, p.danger)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Text(title).Style(style.FontWeight(600), style.TextColor(p.danger))
+					muted(body, 13).Style(style.Wrap(true))
+				})
+				button("rt-recheck", L.CheckAgain(), nil).OnClick(a.act(a.check))
+				if vc {
+					primary("rt-vcredist", L.VCRedistDownload(), icDownload).OnClick(func() {
+						a.openURL(vcRedistARM64URL)
+					})
+				} else {
+					primary("rt-open-diag", L.Diagnostics(), nil).OnClick(a.act(func() {
+						a.showTab(tabDiag, false)
+					}))
+				}
+			})
+		})
+	})
+}
+
 // javaCard is the card above the panes while no Java runtime is found:
 // what Windows-ARM64.apk would get and where, or how far getting it is.
 func (a *App) javaCard() {
@@ -451,7 +514,7 @@ func (a *App) javaCard() {
 	ui.DynamicOn(func() int {
 		a.rev.Get()
 		switch {
-		case a.checked.IsZero() || a.report.Ready():
+		case a.checked.IsZero() || a.runtimeErr != "" || a.report.Ready():
 			return 0
 		case a.install.running:
 			return 2

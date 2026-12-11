@@ -178,6 +178,27 @@ func (a *App) thisPC() {
 			muted(L.DemoBanner(), fontSmall).Style(style.Wrap(true))
 		})
 	}
+	if a.runtimeErr != "" {
+		title, body := L.RuntimeErrorTitle(), L.RuntimeErrorBody()
+		if a.vcRedistMissing {
+			title, body = L.VCRedistTitle(), L.VCRedistBody()
+		}
+		ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14, 16), style.Radius(radiusCard), style.Background(p.dangerBg), style.BorderWidth(1), style.BorderColor(p.dangerBorder)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Icon(icWarn).Style(style.FontSize(18), style.TextColor(p.danger), style.NoShrink(true))
+				ui.Text(title).Style(style.FontWeight(600), style.TextColor(p.danger), style.Grow(1))
+				button("diag-recheck", L.CheckAgain(), nil).OnClick(a.act(a.check))
+				if a.vcRedistMissing {
+					primary("diag-vcredist", L.VCRedistDownload(), icDownload).OnClick(func() {
+						a.openURL(vcRedistARM64URL)
+					})
+				}
+			})
+			muted(body, 13).Style(style.Wrap(true))
+			ui.Text(a.runtimeErr).Style(style.Font(fontMono), style.FontSize(fontSmall), style.TextColor(p.danger), style.Wrap(true)).Selectable()
+		})
+		return
+	}
 
 	// Summary banner.
 	ready := r.Ready()
@@ -258,7 +279,36 @@ func (a *App) thisPC() {
 			kv(L.Location(), r.Java.Path)
 		})
 
-		// 3. App native code
+		// 3. Android ART (bundled experimental runtime)
+		artChips := []struct {
+			word string
+			t    tone
+		}{{L.JavaMissingChip(), toneBad}}
+		if r.ArtReady() {
+			artChips = []struct {
+				word string
+				t    tone
+			}{{L.ARTBundledChip(), toneGood}, {L.LevelExperimental(), toneWarn}}
+		}
+		diagCard(L.ARTRuntime(), artChips, func() {
+			if !r.ArtReady() {
+				muted(L.ARTMissingHint(), 13).Style(style.Wrap(true))
+				if len(r.Machine.ArtMissing) > 0 {
+					kv(L.ARTMissingFilesLabel(), strings.Join(r.Machine.ArtMissing, ", "))
+				}
+				return
+			}
+			kv(L.Version(), artVersionLabel(r.Machine.ArtBase))
+			kv(L.Architecture(), L.NativeARM64())
+			loc := r.Machine.ArtDir
+			if loc == "" {
+				loc = `bin\art`
+			}
+			kv(L.Location(), loc)
+			kv(L.ARTModesLabel(), L.ARTModesValue()+" · "+L.ARTVulkanNote())
+		})
+
+		// 4. App native code
 		ntWord, ntTone := L.LevelNotYet(), toneNeutral
 		if lv("native-n0") == winapk.Experimental {
 			ntWord, ntTone = L.LevelExperimental(), toneWarn
@@ -285,7 +335,35 @@ func (a *App) thisPC() {
 			kv(L.FrameworkLabel(), fw)
 		})
 
-		// 4. Vulkan (spans 2 columns on wide layout)
+		// 5. OpenGL ES (ANGLE)
+		glWord, glTone := L.LevelNotYet(), toneNeutral
+		if lv("gles") == winapk.Experimental {
+			glWord, glTone = L.LevelExperimental(), toneWarn
+		}
+		d3d11Str, vkAngleStr, autoStr := "unavailable", "unavailable", "off"
+		if r.Machine.AngleArm64 {
+			d3d11Str = "available"
+			if r.Machine.VulkanLoader == "available" || r.Machine.Vulkan != "" {
+				vkAngleStr = "available"
+				if r.Machine.VulkanTranslated {
+					autoStr = "d3d11 (Dozen Vulkan)"
+				} else {
+					autoStr = "vulkan"
+				}
+			} else {
+				autoStr = "d3d11"
+			}
+		}
+		diagCard(L.DiagGLESTitle(), []struct {
+			word string
+			t    tone
+		}{{glWord, glTone}}, func() {
+			kv("Direct3D 11", d3d11Str)
+			kv("Vulkan", vkAngleStr)
+			kv(L.AutoUses(), autoStr)
+		})
+
+		// 6. Vulkan
 		vkDrvChip, vkDrvTone := L.JavaMissingChip(), toneNeutral
 		if r.Machine.VulkanLoader == "available" || r.Machine.Vulkan != "" {
 			if r.Machine.VulkanTranslated {
@@ -318,7 +396,7 @@ func (a *App) thisPC() {
 				wsiLine += " · " + r.Machine.Win32Present
 			}
 		}
-		vkCard := diagCard("Vulkan", []struct {
+		diagCard("Vulkan", []struct {
 			word string
 			t    tone
 		}{{vkDrvChip, vkDrvTone}, {L.AppsNotYet(), toneNeutral}}, func() {
@@ -326,36 +404,6 @@ func (a *App) thisPC() {
 			kv(L.Device(), devLine)
 			kv(L.Win32Surface(), wsiLine)
 			kv(L.VulkanForApps(), L.FeatVulkanHint()+" (guestVulkan: false)")
-		})
-		vkCard.Style(style.ColumnSpan(func() int {
-			if narrow() {
-				return 1
-			}
-			return 2
-		}))
-
-		// 5. OpenGL ES (ANGLE)
-		glWord, glTone := L.LevelNotYet(), toneNeutral
-		if lv("gles") == winapk.Experimental {
-			glWord, glTone = L.LevelExperimental(), toneWarn
-		}
-		d3d11Str, vkAngleStr, autoStr := "unavailable", "unavailable", "off"
-		if r.Machine.AngleArm64 {
-			d3d11Str = "available"
-			if r.Machine.VulkanLoader == "available" || r.Machine.Vulkan != "" {
-				vkAngleStr = "available"
-				autoStr = "vulkan"
-			} else {
-				autoStr = "d3d11"
-			}
-		}
-		diagCard(L.DiagGLESTitle(), []struct {
-			word string
-			t    tone
-		}{{glWord, glTone}}, func() {
-			kv("Direct3D 11", d3d11Str)
-			kv("Vulkan", vkAngleStr)
-			kv(L.AutoUses(), autoStr)
 		})
 	})
 

@@ -11,6 +11,7 @@ package gui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
@@ -55,13 +56,15 @@ type App struct {
 	runs map[string][]*session
 
 	// missing are the library's APK files not found at the last check.
-	missing  map[string]bool
-	staging  map[string]stageJob
-	stageSeq map[string]uint64
-	report   winapk.Report
-	checked  time.Time
-	checking bool
-	install  installState
+	missing         map[string]bool
+	staging         map[string]stageJob
+	stageSeq        map[string]uint64
+	report          winapk.Report
+	runtimeErr      string
+	vcRedistMissing bool
+	checked         time.Time
+	checking        bool
+	install         installState
 
 	window    *mygo.Window
 	diagWin   *mygo.Window
@@ -119,11 +122,12 @@ type Prefs struct {
 	// their own too.
 	CloseStopsAll bool `json:"closeStopsAll"`
 	// AskOnClose: list the apps that would stop before the window closes.
-	AskOnClose  bool   `json:"askOnClose"`
-	AppData     string `json:"appData"`     // "" is the default folder
-	JavaHome    string `json:"javaHome"`    // "" is Windows-ARM64.apk's own
-	JavaUpdates bool   `json:"javaUpdates"` // keep the own Java runtime up to date
-	Graphics    string `json:"graphics"`    // "auto", "vulkan" or "d3d11"
+	AskOnClose  bool             `json:"askOnClose"`
+	AppData     string           `json:"appData"`      // "" is the default folder
+	JavaHome    string           `json:"javaHome"`     // "" is Windows-ARM64.apk's own
+	JavaUpdates bool             `json:"javaUpdates"`  // keep the own Java runtime up to date
+	VM          winapk.ManagedVM `json:"vm,omitempty"` // "" is the default JVM; "art" defaults new apps to experimental ART
+	Graphics    string           `json:"graphics"`     // "auto", "vulkan" or "d3d11"
 	// Profile is the default native profile of apps whose native code runs
 	// Restricted.
 	Profile          winapk.Profile `json:"profile"`
@@ -386,9 +390,31 @@ func (a *App) newEntry(apk winapk.APK) *entry {
 		nat = winapk.NativeRestricted
 		prof = maxProfile(winapk.N2, apk.Profile)
 	}
-	e := &entry{ID: apk.Package, APK: apk, InWindow: a.prefs.OpenInWindow, Native: nat, Profile: prof, Graphics: "", Added: time.Now()}
+	var vm winapk.ManagedVM
+	if a.prefs.VM == winapk.VMART && a.report.ArtReady() {
+		vm = winapk.VMART
+	}
+	e := &entry{ID: apk.Package, APK: apk, InWindow: a.prefs.OpenInWindow, Native: nat, Profile: prof, Graphics: "", VM: vm, Added: time.Now()}
 	a.loadIcon(e)
 	return e
+}
+
+// artVersionLabel formats `doctor`'s AOSP base tag (such as "android-13.0.0_r84")
+// for display in Settings and Diagnostics.
+func artVersionLabel(base string) string {
+	switch {
+	case base == "", base == "android-13.0.0_r84":
+		return "Android 13 (r84)"
+	case strings.HasPrefix(base, "android-"):
+		rest := strings.TrimPrefix(base, "android-")
+		if major, rev, ok := strings.Cut(rest, "_"); ok {
+			if dot := strings.IndexByte(major, '.'); dot > 0 {
+				major = major[:dot]
+			}
+			return "Android " + major + " (" + rev + ")"
+		}
+	}
+	return base
 }
 
 // loadIcon decodes the icon the APK carries.
@@ -602,9 +628,14 @@ func (a *App) check() {
 			a.missing = gone
 			if err != nil {
 				a.report = winapk.Report{}
+				a.runtimeErr = err.Error()
+				a.vcRedistMissing = errors.Is(err, winapk.ErrVCRedistMissing)
+				a.checked = time.Now()
 				a.setToast(L.ToastNoRuntime())
 				return
 			}
+			a.runtimeErr = ""
+			a.vcRedistMissing = false
 			a.report, a.checked = r, time.Now()
 			a.refreshStorage()
 			if !a.demo && a.prefs.JavaUpdates && r.Java.Own && len(a.open) == 0 && !a.checkedUpdate {
@@ -744,9 +775,9 @@ func (a *App) launch(e *entry, inWindow, beside bool) {
 // launchAs opens an app according to mode (pane, MyGo window, or runtime-owned
 // Win32 standalone window). An app already open comes forward where it is.
 // Notes: respects the user's explicit native/profile/graphics choices; under
-// ART in a runtime window with restricted profile N2, Automatic resolves to
-// Direct3D 11 while explicit backend choices (such as Vulkan) pass through
-// unchanged so unsupported backends fail honestly.
+// ART with restricted profile N2, Automatic resolves to Direct3D 11 in panes,
+// MyGo windows and runtime windows while explicit backend choices (such as
+// Vulkan) pass through verbatim so unsupported backends fail honestly.
 func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 	if s := a.open[e.ID]; s != nil && s.live() {
 		a.reveal(e.ID)
@@ -756,7 +787,7 @@ func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 		a.locate(e)
 		return
 	}
-	if !e.runnable() || !a.report.Ready() {
+	if !e.runnable() || !a.report.ReadyFor(e.VM) {
 		a.openDetails(e.ID)
 		return
 	}
@@ -769,16 +800,16 @@ func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 		gfx = "auto"
 	}
 	if e.VM == winapk.VMART {
-		if mode == modeRuntimeWindow && e.Native == winapk.NativeRestricted && prof == winapk.N2 {
-			// Experimental ART + N2 guest GLES in a runtime standalone window
-			// uses ANGLE Direct3D 11 when Automatic is chosen; explicit choices
-			// (such as Vulkan) stay verbatim so unsupported backends refuse.
+		if e.Native == winapk.NativeRestricted && prof == winapk.N2 {
+			// Experimental ART + Restricted N2 supports ANGLE Direct3D 11 in
+			// panes, MyGo windows and runtime windows; Automatic resolves to
+			// d3d11 while explicit choices (such as vulkan) stay verbatim so
+			// unsupported backends refuse honestly.
 			if gfx == "auto" {
 				gfx = "d3d11"
 			}
 		} else {
-			// Embedded ART panes/windows and non-N2 ART runs draw on the CPU;
-			// embedded ART GLES is not verified.
+			// Pure-Java and N1 ART runs draw on the CPU.
 			gfx = "off"
 		}
 	}

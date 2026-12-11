@@ -93,6 +93,9 @@ struct Report {
     VulkanInfo vulkan;
     bool angleFilesArm64 = false; ///< private EGL/GLES PE files found
     bool artFilesArm64 = false;   ///< bundled ARM64 ART DLLs, framework.jar, boot inputs and Skiko found
+    std::string artBase;          ///< AOSP base recorded in bin/art/art.json (e.g. "android-13.0.0_r84")
+    std::string artDir;           ///< path to bundled bin/art folder
+    std::vector<std::string> artMissing; ///< missing or non-ARM64 ART components when artFilesArm64 is false
     std::vector<AngleBackend> angleBackends; ///< hardware backends verified via headless 1x1 Pbuffer
     std::vector<std::string> guestNativeProfiles; ///< restricted profiles whose helpers are present
     /// Stable identifiers of what this build cannot do yet (PLAN.md §14.2 style), each with

@@ -466,3 +466,15 @@ JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动�
 | NSIS 安装包与便携 Bundle ZIP（`T14.package.*`） | PASS | `mygo build -platform windows/arm64` 生成 `windows-arm64-apk-setup-*.exe`（73.3 MB）；`package.ps1 -Target Bundle` 生成 113.4 MB ZIP（143 个载荷文件、16 个 ARM64 PE）；`T14.package.art` 在无 Java 环境的全新中文解压目录中运行 `hello-art-view.apk`，渲染 100% 非零位图帧并正常退出 0 |
 
 首次运行 `T14.package.art` 捕获到一个仅在 Release 构建复现的 UCRT 缺陷：Release `winapk.exe` 与 `libicu_jni.dll`/`libjavacore.dll` 共用 `ucrtbase.dll`，其缓存的 `_wdupenv_s` 环境未同步 `SetEnvironmentVariableW(L"ANDROID_I18N_ROOT", ...)`。修改 `run.cpp`（`SetProcessEnv` 同时调用 `SetEnvironmentVariableW` 与 `_wputenv_s`）并将 `icu_jni_entry_windows.cpp`、`javacore_entry_windows.cpp` 改为 `GetEnvironmentVariableW` 后问题修复，并由 `T14.package.art`、`ArtGuest` 与 `TestRealARTRuntimeEmbed` 复验通过。GitHub Actions CI 首次运行无头 `TestRealARTRuntimeEmbed`（工作区在 `D:`、`t.TempDir()` 在 `C:`）时又捕获到一个跨盘符缺陷：Android `AndroidDataFiles.generateIcuDataPath()` 用 `:` 拼接 `ANDROID_DATA`、`ANDROID_TZDATA_ROOT` 与 `ANDROID_I18N_ROOT`，导致运行时与应用数据位于不同盘符时 `ICUBinary` 把盘符（`D:`）拆断。在 `run.cpp` 新增 `StageArtInputs`（同盘用无 `:` 相对路径、跨盘在应用数据根下按内容哈希 `.art-inputs-<hash>` 一次性暂存 6 份 ICU/tzdata 数据文件，并统一 `ANDROID_DATA=../../android`）后修复，已在 `W:` → `C:` 及真实 `C:` → `D:` 跨盘运行中通过 `TestRealARTRuntimeEmbed`（37.4 秒）验证。本机 GPU 的 Dozen 转译 Vulkan 驱动上客体 Vulkan / G4 仍为 `BLOCKED`；macOS 回归为 `NOT_RUN`。
+
+## 窗格内开箱即用 ART、诊断展示与依赖引导
+
+2026-12-11，Windows 11 ARM64 build 26300.9974、Snapdragon Compute Platform、Qualcomm Adreno 8cx Gen 3（D3D11 驱动 `30.0.4122.4000`，Dozen Vulkan 1.2.359）、Go `1.27.5`、MyGo `v1.0.0-beta.11`、Mac.apk `86d4005`。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| 窗格嵌入式 ART + N2 + ANGLE D3D11（`TestRealARTGuestGLESEmbed`） | PASS | `hello-guest-gles.apk` 以 `--embed --vm=art --native=restricted --profile=N2 --graphics=d3d11` 启动（`22.2 秒`）：`backend=gles-d3d11`，360×720 共享内存 RGBA8 混合像素匹配，双向 `Reattach` 成功，正常 `Stop` 退出 0 |
+| `winapk doctor` ART 清单与 `run --vm=art --graphics=auto` | PASS | `test.ps1 -Suite Host`（37/37 PASS，`T01.art.inventory files=True base=android-13.0.0_r84 missing=0`）与 `-Suite ArtGuest`（12/12 PASS，含 `T09.art.opt-in` 与显式 Vulkan 的 `T11.art.backend-refusal`） |
+| 前端诊断、设置、VC++ 检测与 ART 一键恢复 | PASS | `go test ./...` 与 `CGO_ENABLED=0 go test ./...`、`TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery`（并经 6 卡诊断网格、设置 › 运行时 ART 区块、ART 拒绝恢复卡片与 VC++ ARM64 引导横幅截图目视核验）、`mygo vet`、`mygo i18n check -generated`（469 条消息）与 `checkdocs` |
+
+目视检查 ART Vulkan 拒绝恢复卡片截图时捕获到 420 点卡片宽度下按钮右溢；将恢复卡片加宽至 480 点并启用行换行后修复（已重新截图确认）。本机 GPU 的 Dozen 转译驱动上客体 Vulkan / G4 仍为 `BLOCKED`；G5 第二台设备复现与 macOS 回归仍为 `NOT_RUN`。

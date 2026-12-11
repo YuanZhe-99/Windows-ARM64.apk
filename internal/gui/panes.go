@@ -462,7 +462,7 @@ func (a *App) splitItems(m *ui.Menu, g *group, t string, across bool) {
 			if s := a.open[e.ID]; (s != nil && s.live()) || !e.runnable() {
 				continue
 			}
-			m.Item(e.APK.Label).Disabled(!a.report.Ready()).OnClick(a.act(func() {
+			m.Item(e.APK.Label).Disabled(!a.report.ReadyFor(e.VM)).OnClick(a.act(func() {
 				a.launch(e, false, false)
 				a.splitWith(t, appTab(e.ID), across)
 			}))
@@ -993,14 +993,34 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 		}
 	})
 	card := func(icon *ui.SVG, iconColor style.Color, title, hint string, actions func()) {
-		ui.Row().Style(style.Width(420), style.MaxWidth(style.Percent(100)), style.Margin(28, 0, 0, 0), style.Padding(14, 16), style.Gap(12), style.Radius(radiusCard), style.Background(p.pane), style.BorderWidth(1), style.BorderColor(p.border)).Children(func() {
+		ui.Row().Style(style.Width(480), style.MaxWidth(style.Percent(100)), style.Margin(28, 0, 0, 0), style.Padding(14, 16), style.Gap(12), style.Radius(radiusCard), style.Background(p.pane), style.BorderWidth(1), style.BorderColor(p.border)).Children(func() {
 			ui.Icon(icon).Style(style.FontSize(18), style.TextColor(iconColor))
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 				ui.Text(title).Style(style.FontWeight(600))
 				muted(hint, 13).Style(style.Wrap(true))
-				ui.Row().Style(style.Gap(8)).Children(actions)
+				ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(actions)
 			})
 		})
+	}
+	words := failedWords(s.state.Category)
+	artFix := ""
+	if s.vm == winapk.VMART {
+		switch {
+		case !a.report.ArtReady() || s.state.Category == "DEPENDENCY_MISSING":
+			words = L.FailedARTMissing()
+			artFix = "missing"
+		case s.state.Category == "APK_UNSUPPORTED" && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported && s.native == winapk.NativeOff:
+			words = L.FailedARTNeedNative()
+			artFix = "native"
+		case s.state.Category == "APK_UNSUPPORTED" && s.reqGfx == "vulkan":
+			words = L.FailedARTVulkan()
+			artFix = "d3d11"
+		case s.state.Category == "APK_UNSUPPORTED" && s.native == winapk.NativeRestricted && s.profile == winapk.N0:
+			words = L.FailedARTProfileN0()
+			artFix = "profile"
+		default:
+			words = L.FailedART()
+		}
 	}
 	ui.Column().Key("failed-"+e.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.stage), style.Align(style.Center), style.Padding(64, 24, 20, 24)).Children(func() {
 		ui.Column().Style(style.MaxWidth(420), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -1008,10 +1028,6 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 				ui.Icon(icCircleX).Style(style.FontSize(22), style.TextColor(p.danger))
 			})
 			ui.Text(L.FailedTitle(e.APK.Label)).Style(style.FontSize(20), style.FontWeight(600), style.TextAlign(style.Center))
-			words := failedWords(s.state.Category)
-			if s.vm == winapk.VMART {
-				words = L.FailedART()
-			}
 			muted(words+" "+L.FailedSafe(), fontBody).Style(style.TextAlign(style.Center), style.Wrap(true))
 			ui.Row().Style(style.Gap(8), style.Margin(6, 0, 0, 0)).Children(func() {
 				primary("retry-"+e.ID, L.TryAgain(), nil).OnClick(a.act(reopen))
@@ -1025,6 +1041,52 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 			})
 		})
 		switch {
+		case s.vm == winapk.VMART && artFix == "native":
+			card(icChip, p.accentText, L.TryARTFixTitle(), L.TryARTNativeHint(), func() {
+				primary("failartn2-"+e.ID, L.EnableARTN2Retry(), nil).OnClick(a.act(func() {
+					e.Native = winapk.NativeRestricted
+					e.Profile = maxProfile(winapk.N2, e.APK.Profile)
+					if e.Graphics == "vulkan" {
+						e.Graphics = "d3d11"
+					}
+					a.saveLibrary()
+					reopen()
+				}))
+				button("failjvm-"+e.ID, L.UseJavaRetry(), nil).OnClick(a.act(func() {
+					e.VM = ""
+					a.saveLibrary()
+					reopen()
+				}))
+			})
+		case s.vm == winapk.VMART && artFix == "d3d11":
+			card(icCube, p.accentText, L.TryARTFixTitle(), L.TryARTD3D11Hint(), func() {
+				primary("failartd3d-"+e.ID, L.UseD3D11ARTRetry(), nil).OnClick(a.act(func() {
+					e.Graphics = "d3d11"
+					a.saveLibrary()
+					reopen()
+				}))
+				button("failjvm-"+e.ID, L.UseJavaRetry(), nil).OnClick(a.act(func() {
+					e.VM = ""
+					a.saveLibrary()
+					reopen()
+				}))
+			})
+		case s.vm == winapk.VMART && artFix == "profile":
+			card(icChip, p.accentText, L.TryARTFixTitle(), L.TryARTProfileHint(), func() {
+				primary("failartprof-"+e.ID, L.UseN2ARTRetry(), nil).OnClick(a.act(func() {
+					e.Profile = winapk.N2
+					if e.Graphics == "vulkan" {
+						e.Graphics = "d3d11"
+					}
+					a.saveLibrary()
+					reopen()
+				}))
+				button("failjvm-"+e.ID, L.UseJavaRetry(), nil).OnClick(a.act(func() {
+					e.VM = ""
+					a.saveLibrary()
+					reopen()
+				}))
+			})
 		case s.vm == winapk.VMART:
 			card(icCode, p.muted, L.TryJava(), L.TryJavaHint(), func() {
 				primary("failjvm-"+e.ID, L.UseJavaRetry(), nil).OnClick(a.act(func() {
@@ -1032,7 +1094,17 @@ func (a *App) failedView(s *session, e *entry, own bool) {
 					a.saveLibrary()
 					reopen()
 				}))
-				button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
+				if artFix == "missing" {
+					button("faildiag-"+e.ID, L.Diagnostics(), nil).OnClick(a.act(func() {
+						a.diag.page = 0
+						a.showTab(tabDiag, false)
+						if own {
+							a.Focus()
+						}
+					}))
+				} else {
+					button("failset-"+e.ID, L.OpenItsSettings(), nil).OnClick(settings)
+				}
 			})
 		case e.Native == winapk.NativeRestricted:
 			card(icInfo, p.muted, L.TryNativeOff(), L.TryNativeOffHint(), func() {

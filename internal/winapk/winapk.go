@@ -47,8 +47,19 @@ type Report struct {
 	RawJSON []byte `json:"-"`
 }
 
-// Ready tells whether apps can run: an ARM64 Java runtime was found and started.
+// Ready tells whether apps can run on the default Java runtime: an ARM64 Java runtime was found and started.
 func (r Report) Ready() bool { return r.Java.Found && r.Java.Native }
+
+// ArtReady reports whether the bundled ARM64 Android ART runtime is present and verified.
+func (r Report) ArtReady() bool { return r.Machine.ArtArm64 }
+
+// ReadyFor reports whether apps configured for vm can launch on this PC.
+func (r Report) ReadyFor(vm ManagedVM) bool {
+	if vm == VMART {
+		return r.Machine.ArtArm64
+	}
+	return r.Ready()
+}
 
 // Limitation is one capability boundary reported by `doctor`.
 type Limitation struct {
@@ -75,28 +86,31 @@ type Java struct {
 
 // Machine is this PC as `doctor` describes it.
 type Machine struct {
-	Windows          string `json:"windows"`
-	OSBuild          string `json:"osBuild,omitempty"`
-	OSArch           string `json:"osArch,omitempty"`
-	ProcessArch      string `json:"processArch,omitempty"`
-	CPU              string `json:"cpu"`
-	MemoryMB         uint64 `json:"memoryMB,omitempty"`
-	GPU              string `json:"gpu"`
-	VendorID         string `json:"vendorId,omitempty"`
-	DeviceID         string `json:"deviceId,omitempty"`
-	Driver           string `json:"driver"`
-	Vulkan           string `json:"vulkan"`
-	VulkanLoader     string `json:"vulkanLoader,omitempty"`
-	VulkanInstance   string `json:"vulkanInstance,omitempty"`
-	VulkanDevice     string `json:"vulkanDevice,omitempty"`
-	VulkanDriverName string `json:"vulkanDriverName,omitempty"`
-	VulkanTranslated bool   `json:"vulkanTranslated,omitempty"`
-	VulkanQueues     int    `json:"vulkanQueues,omitempty"`
-	Win32Surface     bool   `json:"win32Surface,omitempty"`
-	Win32Present     string `json:"win32Present,omitempty"`
-	AngleArm64       bool   `json:"angleArm64,omitempty"`
-	ArtArm64         bool   `json:"artArm64,omitempty"`
-	FrameworkCommit  string `json:"frameworkCommit,omitempty"`
+	Windows          string   `json:"windows"`
+	OSBuild          string   `json:"osBuild,omitempty"`
+	OSArch           string   `json:"osArch,omitempty"`
+	ProcessArch      string   `json:"processArch,omitempty"`
+	CPU              string   `json:"cpu"`
+	MemoryMB         uint64   `json:"memoryMB,omitempty"`
+	GPU              string   `json:"gpu"`
+	VendorID         string   `json:"vendorId,omitempty"`
+	DeviceID         string   `json:"deviceId,omitempty"`
+	Driver           string   `json:"driver"`
+	Vulkan           string   `json:"vulkan"`
+	VulkanLoader     string   `json:"vulkanLoader,omitempty"`
+	VulkanInstance   string   `json:"vulkanInstance,omitempty"`
+	VulkanDevice     string   `json:"vulkanDevice,omitempty"`
+	VulkanDriverName string   `json:"vulkanDriverName,omitempty"`
+	VulkanTranslated bool     `json:"vulkanTranslated,omitempty"`
+	VulkanQueues     int      `json:"vulkanQueues,omitempty"`
+	Win32Surface     bool     `json:"win32Surface,omitempty"`
+	Win32Present     string   `json:"win32Present,omitempty"`
+	AngleArm64       bool     `json:"angleArm64,omitempty"`
+	ArtArm64         bool     `json:"artArm64,omitempty"`
+	ArtBase          string   `json:"artBase,omitempty"`
+	ArtDir           string   `json:"artDir,omitempty"`
+	ArtMissing       []string `json:"artMissing,omitempty"`
+	FrameworkCommit  string   `json:"frameworkCommit,omitempty"`
 }
 
 // Level is how far a feature works on this PC.
@@ -304,3 +318,6 @@ const (
 
 // ErrNoRuntime: no runtime answered; the interface says it can't run apps.
 var ErrNoRuntime = errors.New("winapk: no runtime")
+
+// ErrVCRedistMissing: native ARM64 Microsoft Visual C++ v14 runtime DLLs are not installed.
+var ErrVCRedistMissing = errors.New("winapk: Microsoft Visual C++ Redistributable (ARM64) not found")

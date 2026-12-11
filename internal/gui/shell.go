@@ -157,6 +157,7 @@ func (a *App) view() {
 				}
 				return style.Pad(margin/2, margin/2, margin/2, left)
 			})).Children(func() {
+			a.runtimeCard()
 			a.javaCard()
 			a.panesView()
 		})
@@ -292,8 +293,14 @@ func (a *App) sidebar() {
 						switch {
 						case a.checking && a.checked.IsZero():
 							col, word, sub = p.muted, L.StatusChecking(), ""
+						case a.runtimeErr != "":
+							col, word, sub = p.danger, L.StatusRuntimeError(), L.StatusRuntimeErrorSub()
+						case !a.report.Ready() && a.report.ArtReady():
+							col, word, sub = p.warn, L.StatusNotReady(), L.StatusARTOnly()
 						case !a.report.Ready():
 							col, word, sub = p.warn, L.StatusNotReady(), L.StatusJavaMissing()
+						case a.report.ArtReady():
+							sub = L.StatusJavaAndART()
 						}
 						dot(col)
 						ui.Column().Children(func() {
@@ -361,6 +368,8 @@ func (a *App) compactSidebar() {
 			switch {
 			case a.checking && a.checked.IsZero():
 				col, word = p.muted, L.StatusChecking()
+			case a.runtimeErr != "":
+				col, word = p.danger, L.StatusRuntimeError()
 			case !a.report.Ready():
 				col, word = p.warn, L.StatusNotReady()
 			}

@@ -289,6 +289,141 @@ func TestRealARTRuntimeEmbed(t *testing.T) {
 	}
 }
 
+// TestRealARTGuestGLESEmbed verifies embedded `--embed` RGBA8 frame delivery,
+// resize, Reattach and clean Stop for ART + Restricted N2 + ANGLE Direct3D 11
+// against the source-owned T11 `hello-guest-gles.apk` fixture.
+func TestRealARTGuestGLESEmbed(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
+		t.Skip("requires Windows ARM64 host")
+	}
+	rt := NewRuntime("")
+	if rt.Executable() == "" {
+		t.Skip("winapk.exe not built")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(rt.Executable()), "art", "framework.jar")); err != nil {
+		t.Skip("experimental ART bundle not staged")
+	}
+	glesApk := filepath.Join("..", "..", "tests", "fixtures", "hello-guest-gles.apk")
+	if _, err := os.Stat(glesApk); err != nil {
+		t.Skip("hello-guest-gles.apk fixture not built")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	rep, err := rt.Doctor(ctx, "")
+	if err != nil || !rep.Machine.AngleArm64 || !rep.Machine.ArtArm64 {
+		t.Skipf("requires bundled ARM64 ANGLE and ART (err=%v angle=%v art=%v)", err, rep.Machine.AngleArm64, rep.Machine.ArtArm64)
+	}
+	hasHardwareD3D11 := false
+	for _, f := range rep.Features {
+		if f.ID == "gles" && strings.Contains(f.Detail, "Direct3D 11 (OpenGL ES") {
+			hasHardwareD3D11 = true
+		}
+	}
+	if !hasHardwareD3D11 {
+		t.Skip("requires hardware ANGLE Direct3D 11 desktop GPU")
+	}
+	if rep.Machine.ArtBase != "android-13.0.0_r84" || rep.Machine.ArtDir == "" || len(rep.Machine.ArtMissing) != 0 {
+		t.Fatalf("unexpected Doctor ART metadata: %+v", rep.Machine)
+	}
+	if !rep.ArtReady() || !rep.ReadyFor(VMART) {
+		t.Fatalf("expected ArtReady and ReadyFor(VMART) true: %+v", rep)
+	}
+	if !HasVCRedist() {
+		t.Fatal("expected ARM64 VC++ Redistributable present on host running winapk.exe")
+	}
+	absDiff := func(a, b int) int {
+		if a < b {
+			return b - a
+		}
+		return a - b
+	}
+	type sample struct {
+		w, h int
+		c    color.RGBA
+	}
+	matched := make(chan sample, 32)
+	ended := make(chan State, 1)
+	var backend atomic.Value
+	var lastState atomic.Value
+	var lastPixel atomic.Uint32
+	var frameCount atomic.Int32
+	proc, err := rt.Launch(LaunchSpec{
+		Path:     glesApk,
+		VM:       VMART,
+		DataDir:  t.TempDir(),
+		Native:   NativeRestricted,
+		Profile:  N2,
+		Graphics: "d3d11",
+		Width:    360,
+		Height:   720,
+	}, func(s State) {
+		lastState.Store(s)
+		if s.Graphics != "" {
+			backend.Store(s.Graphics)
+		}
+		if s.Phase == Stopped || s.Phase == Failed {
+			select {
+			case ended <- s:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("Launch ART GLES embed: %v", err)
+	}
+	t.Cleanup(func() { _ = proc.Kill() })
+	proc.SetFrameHandler(func(img *image.RGBA) {
+		w, h := img.Rect.Dx(), img.Rect.Dy()
+		c := img.RGBAAt(img.Rect.Min.X+w/2, img.Rect.Min.Y+h/2)
+		frameCount.Add(1)
+		lastPixel.Store(uint32(c.R)<<24 | uint32(c.G)<<16 | uint32(c.B)<<8 | uint32(c.A))
+		if absDiff(int(c.R), 128) <= 8 && c.G <= 4 && absDiff(int(c.B), 128) <= 8 {
+			select {
+			case matched <- sample{w, h, c}:
+			default:
+			}
+		}
+	})
+	waitMatch := func(prev sample) sample {
+		t.Helper()
+		for {
+			select {
+			case s := <-matched:
+				if prev.w == 0 || s.w != prev.w || s.h != prev.h {
+					return s
+				}
+			case st := <-ended:
+				t.Fatalf("ART GLES embed ended before frame: %s (%s) exit=%d log=%s: %v", st.Phase, st.Category, st.ExitCode, st.LogPath, st.Log)
+			case <-ctx.Done():
+				st, _ := lastState.Load().(State)
+				t.Fatalf("timed out waiting for embedded ART GLES frame (frames=%d lastPixel=0x%08x phase=%s backend=%s logPath=%s tail=%v)",
+					frameCount.Load(), lastPixel.Load(), st.Phase, st.Graphics, st.LogPath, st.Log)
+			}
+		}
+	}
+	first := waitMatch(sample{})
+	if first.w != 360 || first.h != 720 {
+		t.Fatalf("ART GLES embed frame size = %dx%d, want 360x720", first.w, first.h)
+	}
+	if got, _ := backend.Load().(string); got != "gles-d3d11" {
+		t.Fatalf("ART GLES embed backend = %q, want gles-d3d11", got)
+	}
+	if !proc.Reattach(true) || !proc.Reattach(false) {
+		t.Fatal("ART GLES embed rejected Reattach")
+	}
+	if err := proc.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	select {
+	case st := <-ended:
+		if st.Phase != Stopped || st.ExitCode != 0 {
+			t.Fatalf("ART GLES embed stop: %s (%s) exit=%d log=%s", st.Phase, st.Category, st.ExitCode, st.LogPath)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for ART GLES embed stop")
+	}
+}
+
 func TestRealRuntimeEmbed(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
 		t.Skip("requires Windows ARM64 host")

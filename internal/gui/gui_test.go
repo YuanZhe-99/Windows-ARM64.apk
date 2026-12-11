@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -668,6 +669,27 @@ type launchRecordClient struct {
 	specs []winapk.LaunchSpec
 	// noART fails launches on ART, as a build without bin/art does.
 	noART bool
+	// failARTCategory fails the next ART launch via a Failed State with that category.
+	failARTCategory string
+	// doctorErr forces Doctor to return an error (for VC++ / missing runtime tests).
+	doctorErr error
+	// missingART clears ArtArm64 and populates ArtMissing in Doctor reports.
+	missingART bool
+}
+
+func (c *launchRecordClient) Doctor(ctx context.Context, javaHome string) (winapk.Report, error) {
+	if c.doctorErr != nil {
+		return winapk.Report{}, c.doctorErr
+	}
+	r, err := c.Mock.Doctor(ctx, javaHome)
+	if err != nil {
+		return r, err
+	}
+	if c.missingART {
+		r.Machine.ArtArm64 = false
+		r.Machine.ArtMissing = []string{"framework.jar", "libart-link-probe.dll"}
+	}
+	return r, nil
 }
 
 func (c *launchRecordClient) Launch(spec winapk.LaunchSpec, report func(winapk.State)) (winapk.Process, error) {
@@ -675,8 +697,31 @@ func (c *launchRecordClient) Launch(spec winapk.LaunchSpec, report func(winapk.S
 	if c.noART && spec.VM == winapk.VMART {
 		return nil, errors.New("ART bundle missing")
 	}
+	if c.failARTCategory != "" && spec.VM == winapk.VMART {
+		cat := c.failARTCategory
+		c.failARTCategory = ""
+		go func() {
+			report(winapk.State{Phase: winapk.Starting, PID: 1234})
+			report(winapk.State{Phase: winapk.Failed, Category: cat, PID: 1234, ExitCode: 64})
+		}()
+		return noopProc{}, nil
+	}
 	return c.Mock.Launch(spec, report)
 }
+
+type noopProc struct{}
+
+func (noopProc) Stop() error                                  { return nil }
+func (noopProc) Kill() error                                  { return nil }
+func (noopProc) Back() error                                  { return nil }
+func (noopProc) Resize(int, int) error                        { return nil }
+func (noopProc) Reattach(bool) bool                           { return true }
+func (noopProc) Focus() bool                                  { return false }
+func (noopProc) SetFrameHandler(func(*image.RGBA))            {}
+func (noopProc) SendPointer(int, float32, float32)            {}
+func (noopProc) SendWheel(float32, float32, float32, float32) {}
+func (noopProc) SendKey(bool, int, int, int)                  {}
+func (noopProc) SendText(string)                              {}
 
 // newLaunchHarness is a harness whose client records each LaunchSpec.
 func newLaunchHarness(t *testing.T) (*harness, *launchRecordClient) {
@@ -1297,4 +1342,166 @@ func TestRuntimeWindowLaunchStateStopAndDiag(t *testing.T) {
 		t.Fatal("Details missing ART standalone D3D11 note for N2 app")
 	}
 	reactiveClean(t, tt)
+}
+
+// TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery verifies that:
+//   - ART + Restricted N2 uses ANGLE Direct3D 11 in panes (not only runtime windows),
+//     while preserving explicit Vulkan without silent fallback;
+//   - Diagnostics › This PC and Settings › Runtime display the bundled ART status
+//     and default runtime preference (applied to newly added apps);
+//   - ART apps can launch without Java when bundled ART is ready;
+//   - ART refusal reasons (NativeOff, Vulkan, Profile N0) surface one-click fixes;
+//   - Missing VC++ ARM64 Redistributable surfaces an actionable banner in Home & Diagnostics.
+func TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery(t *testing.T) {
+	h, lc := newLaunchHarness(t)
+	a := h.a
+
+	// 1. ART + Restricted N2 launches with Direct3D 11 directly in a pane.
+	e := a.entry("com.example.gltriangle")
+	e.VM = winapk.VMART
+	e.Native = winapk.NativeRestricted
+	e.Profile = winapk.N2
+	e.Graphics = "" // Automatic -> resolves to d3d11 in pane too
+	a.launchAs(e, modePane, false)
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.RuntimeWindow || got.VM != winapk.VMART || got.Native != winapk.NativeRestricted || got.Profile != winapk.N2 || got.Graphics != "d3d11" {
+		t.Fatalf("ART N2 pane launch spec = %+v, want pane d3d11", got)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	// Explicit Vulkan in pane stays verbatim (never silently switched to d3d11).
+	e.Graphics = "vulkan"
+	lc.failARTCategory = "APK_UNSUPPORTED"
+	a.launchAs(e, modePane, false)
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.Graphics != "vulkan" {
+		t.Fatalf("explicit Vulkan in ART pane = %q, want vulkan", got.Graphics)
+	}
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "art-fail-vulkan")
+	if !tt.HasText(L.UseD3D11ARTRetry()) {
+		t.Fatal("ART Vulkan refusal did not offer Direct3D 11 one-click fix")
+	}
+	if err := tt.Click(L.UseD3D11ARTRetry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.VM != winapk.VMART || got.Graphics != "d3d11" {
+		t.Fatalf("after ART D3D11 fix: spec = %+v", got)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	// 2. NativeOff refusal on ART offers Enable N2 & reopen on ART.
+	e.Native = winapk.NativeOff
+	e.Profile = ""
+	e.Graphics = ""
+	lc.failARTCategory = "APK_UNSUPPORTED"
+	a.launchAs(e, modePane, false)
+	h.settle()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.EnableARTN2Retry()) {
+		t.Fatal("ART NativeOff refusal did not offer Enable N2 & reopen on ART")
+	}
+	if err := tt.Click(L.EnableARTN2Retry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.VM != winapk.VMART || got.Native != winapk.NativeRestricted || got.Profile != winapk.N2 || got.Graphics != "d3d11" {
+		t.Fatalf("after ART Enable N2 fix: spec = %+v", got)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	// 3. Profile N0 refusal on ART offers Use Profile N2 & reopen on ART.
+	e.Native = winapk.NativeRestricted
+	e.Profile = winapk.N0
+	lc.failARTCategory = "APK_UNSUPPORTED"
+	a.launchAs(e, modePane, false)
+	h.settle()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.UseN2ARTRetry()) {
+		t.Fatal("ART Profile N0 refusal did not offer Use Profile N2 & reopen on ART")
+	}
+	if err := tt.Click(L.UseN2ARTRetry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	h.settle()
+	if got := lc.specs[len(lc.specs)-1]; got.VM != winapk.VMART || got.Profile != winapk.N2 || got.Graphics != "d3d11" {
+		t.Fatalf("after ART Profile N2 fix: spec = %+v", got)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+
+	// 4. Diagnostics › This PC displays the Android ART card and status.
+	a.diag.page = 0
+	a.showTab(tabDiag, false)
+	a.touch()
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "art-diag")
+	if !tt.HasText(L.ARTRuntime()) || !tt.HasText("Android 13 (r84)") || !tt.HasText(L.ARTBundledChip()) {
+		t.Fatal("Diagnostics › This PC missing Android ART card")
+	}
+	reactiveClean(t, tt)
+
+	// 5. Settings › Runtime shows bundled ART status and default runtime selector.
+	a.openSettings(spRuntime)
+	a.touch()
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "art-settings-runtime")
+	if !tt.HasText(L.ARTDefaultRuntime()) || !tt.HasText(L.ARTBundledHint()) {
+		t.Fatal("Settings › Runtime missing Android ART section")
+	}
+	if err := tt.Click(L.ManagedART()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if a.prefs.VM != winapk.VMART {
+		t.Fatalf("Settings default VM = %q, want art", a.prefs.VM)
+	}
+	a.settings.open = false
+	a.inspect("BrandNew.apk")
+	h.settle()
+	a.addEntry(false)
+	if ne := a.entry("com.example.brandnew"); ne == nil || ne.VM != winapk.VMART {
+		t.Fatalf("newly added app did not inherit default ART VM: %+v", ne)
+	}
+	reactiveClean(t, tt)
+
+	// 6. Missing VC++ ARM64 Redistributable surfaces actionable guidance in Home and Diagnostics.
+	lc.doctorErr = fmt.Errorf("%w: exit status 0xc0000135", winapk.ErrVCRedistMissing)
+	a.check()
+	h.settle()
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "art-vcredist-banner")
+	if !a.vcRedistMissing || !tt.HasText(L.VCRedistTitle()) || !tt.HasText(L.VCRedistDownload()) {
+		t.Fatal("missing VC++ ARM64 Redistributable did not show actionable banner")
+	}
+	reactiveClean(t, tt)
+
+	// 7. Without Java installed, ART apps still launch when bundled ART is ready.
+	hNoJava := newHarness(t, false, true)
+	aj := hNoJava.a
+	if aj.report.Ready() || !aj.report.ArtReady() || !aj.report.ReadyFor(winapk.VMART) {
+		t.Fatalf("without Java: Ready=%v ArtReady=%v ReadyFor(ART)=%v", aj.report.Ready(), aj.report.ArtReady(), aj.report.ReadyFor(winapk.VMART))
+	}
+	artEntry := aj.entry("com.example.noteslite")
+	artEntry.VM = winapk.VMART
+	aj.launch(artEntry, false, false)
+	hNoJava.settle()
+	if s := aj.open[artEntry.ID]; s == nil || s.state.Phase != winapk.Running {
+		t.Fatalf("ART app did not launch without Java: %+v", s)
+	}
 }

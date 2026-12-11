@@ -4834,13 +4834,13 @@ func (msgs Messages) OpenInWindowSub() string {
 	return Catalog.Format(msgs.locale, "OpenInWindowSub", nil)
 }
 
-// OpenInRuntimeWindowSub says "Runtime's own Win32 window (supports ART + Direct3D 11)"
+// OpenInRuntimeWindowSub says "Runtime's own Win32 window (separate from the main window)"
 // in the language the app shows.
 func OpenInRuntimeWindowSub() string {
 	return i18n.Say(func(l string) string { return In(l).OpenInRuntimeWindowSub() })
 }
 
-// OpenInRuntimeWindowSub says "Runtime's own Win32 window (supports ART + Direct3D 11)"
+// OpenInRuntimeWindowSub says "Runtime's own Win32 window (separate from the main window)"
 // in the language of msgs.
 func (msgs Messages) OpenInRuntimeWindowSub() string {
 	return Catalog.Format(msgs.locale, "OpenInRuntimeWindowSub", nil)
@@ -4954,13 +4954,13 @@ func (msgs Messages) ManagedTitle() string {
 	return Catalog.Format(msgs.locale, "ManagedTitle", nil)
 }
 
-// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
+// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own bundled runtime: e…"
 // in the language the app shows.
 func ManagedHint() string {
 	return i18n.Say(func(l string) string { return In(l).ManagedHint() })
 }
 
-// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own runtime: experimen…"
+// ManagedHint says "Java runs the app's code converted for Java, as Windows-ARM64.apk always has. ART is Android's own bundled runtime: e…"
 // in the language of msgs.
 func (msgs Messages) ManagedHint() string {
 	return Catalog.Format(msgs.locale, "ManagedHint", nil)
@@ -5002,13 +5002,13 @@ func (msgs Messages) ARTGraphicsNote() string {
 	return Catalog.Format(msgs.locale, "ARTGraphicsNote", nil)
 }
 
-// ARTStandaloneGraphicsNote says "In a pane or app window, ART draws on the CPU. Open in a runtime window with profile N2 to use Direct3D 11 graphics (…"
+// ARTStandaloneGraphicsNote says "With ART and profile N2, Automatic and Direct3D 11 use hardware OpenGL ES 3.0 in panes and windows. Vulkan isn't supp…"
 // in the language the app shows.
 func ARTStandaloneGraphicsNote() string {
 	return i18n.Say(func(l string) string { return In(l).ARTStandaloneGraphicsNote() })
 }
 
-// ARTStandaloneGraphicsNote says "In a pane or app window, ART draws on the CPU. Open in a runtime window with profile N2 to use Direct3D 11 graphics (…"
+// ARTStandaloneGraphicsNote says "With ART and profile N2, Automatic and Direct3D 11 use hardware OpenGL ES 3.0 in panes and windows. Vulkan isn't supp…"
 // in the language of msgs.
 func (msgs Messages) ARTStandaloneGraphicsNote() string {
 	return Catalog.Format(msgs.locale, "ARTStandaloneGraphicsNote", nil)
@@ -5180,4 +5180,484 @@ func UpdateStopsApps() string {
 // in the language of msgs.
 func (msgs Messages) UpdateStopsApps() string {
 	return Catalog.Format(msgs.locale, "UpdateStopsApps", nil)
+}
+
+// ARTRuntime says "Android ART"
+// in the language the app shows.
+func ARTRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).ARTRuntime() })
+}
+
+// ARTRuntime says "Android ART"
+// in the language of msgs.
+func (msgs Messages) ARTRuntime() string {
+	return Catalog.Format(msgs.locale, "ARTRuntime", nil)
+}
+
+// ARTBundledChip says "Bundled"
+// in the language the app shows.
+func ARTBundledChip() string {
+	return i18n.Say(func(l string) string { return In(l).ARTBundledChip() })
+}
+
+// ARTBundledChip says "Bundled"
+// in the language of msgs.
+func (msgs Messages) ARTBundledChip() string {
+	return Catalog.Format(msgs.locale, "ARTBundledChip", nil)
+}
+
+// ARTBundledTitle says "{version} · ARM64"
+// in the language the app shows.
+func ARTBundledTitle(version string) string {
+	return i18n.Say(func(l string) string { return In(l).ARTBundledTitle(version) })
+}
+
+// ARTBundledTitle says "{version} · ARM64"
+// in the language of msgs.
+func (msgs Messages) ARTBundledTitle(version string) string {
+	return Catalog.Format(msgs.locale, "ARTBundledTitle", map[string]any{"version": version})
+}
+
+// ARTBundledHint says "Bundled with Windows-ARM64.apk and ready to use — no extra download needed. Supports CPU drawing (pure Java / N1) a…"
+// in the language the app shows.
+func ARTBundledHint() string {
+	return i18n.Say(func(l string) string { return In(l).ARTBundledHint() })
+}
+
+// ARTBundledHint says "Bundled with Windows-ARM64.apk and ready to use — no extra download needed. Supports CPU drawing (pure Java / N1) a…"
+// in the language of msgs.
+func (msgs Messages) ARTBundledHint() string {
+	return Catalog.Format(msgs.locale, "ARTBundledHint", nil)
+}
+
+// ARTMissingHint says "Bundled ART runtime files weren't found in this installation. Reinstall Windows-ARM64.apk to restore ART, or keep usi…"
+// in the language the app shows.
+func ARTMissingHint() string {
+	return i18n.Say(func(l string) string { return In(l).ARTMissingHint() })
+}
+
+// ARTMissingHint says "Bundled ART runtime files weren't found in this installation. Reinstall Windows-ARM64.apk to restore ART, or keep usi…"
+// in the language of msgs.
+func (msgs Messages) ARTMissingHint() string {
+	return Catalog.Format(msgs.locale, "ARTMissingHint", nil)
+}
+
+// ARTDefaultRuntime says "Default runtime for new apps"
+// in the language the app shows.
+func ARTDefaultRuntime() string {
+	return i18n.Say(func(l string) string { return In(l).ARTDefaultRuntime() })
+}
+
+// ARTDefaultRuntime says "Default runtime for new apps"
+// in the language of msgs.
+func (msgs Messages) ARTDefaultRuntime() string {
+	return Catalog.Format(msgs.locale, "ARTDefaultRuntime", nil)
+}
+
+// ARTDefaultRuntimeHint says "Java is the default and starts fastest. Choosing ART applies to newly added apps; you can still switch any app in its…"
+// in the language the app shows.
+func ARTDefaultRuntimeHint() string {
+	return i18n.Say(func(l string) string { return In(l).ARTDefaultRuntimeHint() })
+}
+
+// ARTDefaultRuntimeHint says "Java is the default and starts fastest. Choosing ART applies to newly added apps; you can still switch any app in its…"
+// in the language of msgs.
+func (msgs Messages) ARTDefaultRuntimeHint() string {
+	return Catalog.Format(msgs.locale, "ARTDefaultRuntimeHint", nil)
+}
+
+// ARTModesLabel says "Modes"
+// in the language the app shows.
+func ARTModesLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ARTModesLabel() })
+}
+
+// ARTModesLabel says "Modes"
+// in the language of msgs.
+func (msgs Messages) ARTModesLabel() string {
+	return Catalog.Format(msgs.locale, "ARTModesLabel", nil)
+}
+
+// ARTModesValue says "CPU (pure Java, N1) · Direct3D 11 (N2)"
+// in the language the app shows.
+func ARTModesValue() string {
+	return i18n.Say(func(l string) string { return In(l).ARTModesValue() })
+}
+
+// ARTModesValue says "CPU (pure Java, N1) · Direct3D 11 (N2)"
+// in the language of msgs.
+func (msgs Messages) ARTModesValue() string {
+	return Catalog.Format(msgs.locale, "ARTModesValue", nil)
+}
+
+// ARTVulkanNote says "Vulkan: not yet"
+// in the language the app shows.
+func ARTVulkanNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTVulkanNote() })
+}
+
+// ARTVulkanNote says "Vulkan: not yet"
+// in the language of msgs.
+func (msgs Messages) ARTVulkanNote() string {
+	return Catalog.Format(msgs.locale, "ARTVulkanNote", nil)
+}
+
+// ARTMissingFilesLabel says "Missing"
+// in the language the app shows.
+func ARTMissingFilesLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ARTMissingFilesLabel() })
+}
+
+// ARTMissingFilesLabel says "Missing"
+// in the language of msgs.
+func (msgs Messages) ARTMissingFilesLabel() string {
+	return Catalog.Format(msgs.locale, "ARTMissingFilesLabel", nil)
+}
+
+// TodayART says "Android ART (experimental)"
+// in the language the app shows.
+func TodayART() string {
+	return i18n.Say(func(l string) string { return In(l).TodayART() })
+}
+
+// TodayART says "Android ART (experimental)"
+// in the language of msgs.
+func (msgs Messages) TodayART() string {
+	return Catalog.Format(msgs.locale, "TodayART", nil)
+}
+
+// TodayARTHint says "Bundled ARM64 Android 13 runtime — runs DEX directly with CPU drawing or Direct3D 11 (profile N2)."
+// in the language the app shows.
+func TodayARTHint() string {
+	return i18n.Say(func(l string) string { return In(l).TodayARTHint() })
+}
+
+// TodayARTHint says "Bundled ARM64 Android 13 runtime — runs DEX directly with CPU drawing or Direct3D 11 (profile N2)."
+// in the language of msgs.
+func (msgs Messages) TodayARTHint() string {
+	return Catalog.Format(msgs.locale, "TodayARTHint", nil)
+}
+
+// StatusJavaAndART says "Java & ART ready · ARM64"
+// in the language the app shows.
+func StatusJavaAndART() string {
+	return i18n.Say(func(l string) string { return In(l).StatusJavaAndART() })
+}
+
+// StatusJavaAndART says "Java & ART ready · ARM64"
+// in the language of msgs.
+func (msgs Messages) StatusJavaAndART() string {
+	return Catalog.Format(msgs.locale, "StatusJavaAndART", nil)
+}
+
+// StatusARTOnly says "ART ready · Java not installed"
+// in the language the app shows.
+func StatusARTOnly() string {
+	return i18n.Say(func(l string) string { return In(l).StatusARTOnly() })
+}
+
+// StatusARTOnly says "ART ready · Java not installed"
+// in the language of msgs.
+func (msgs Messages) StatusARTOnly() string {
+	return Catalog.Format(msgs.locale, "StatusARTOnly", nil)
+}
+
+// StatusRuntimeError says "Runtime check failed"
+// in the language the app shows.
+func StatusRuntimeError() string {
+	return i18n.Say(func(l string) string { return In(l).StatusRuntimeError() })
+}
+
+// StatusRuntimeError says "Runtime check failed"
+// in the language of msgs.
+func (msgs Messages) StatusRuntimeError() string {
+	return Catalog.Format(msgs.locale, "StatusRuntimeError", nil)
+}
+
+// StatusRuntimeErrorSub says "Open Diagnostics for details"
+// in the language the app shows.
+func StatusRuntimeErrorSub() string {
+	return i18n.Say(func(l string) string { return In(l).StatusRuntimeErrorSub() })
+}
+
+// StatusRuntimeErrorSub says "Open Diagnostics for details"
+// in the language of msgs.
+func (msgs Messages) StatusRuntimeErrorSub() string {
+	return Catalog.Format(msgs.locale, "StatusRuntimeErrorSub", nil)
+}
+
+// VCRedistTitle says "Install Microsoft Visual C++ Redistributable (ARM64)"
+// in the language the app shows.
+func VCRedistTitle() string {
+	return i18n.Say(func(l string) string { return In(l).VCRedistTitle() })
+}
+
+// VCRedistTitle says "Install Microsoft Visual C++ Redistributable (ARM64)"
+// in the language of msgs.
+func (msgs Messages) VCRedistTitle() string {
+	return Catalog.Format(msgs.locale, "VCRedistTitle", nil)
+}
+
+// VCRedistBody says "Windows-ARM64.apk's native runtime needs Microsoft's ARM64 Visual C++ runtime libraries, which aren't installed on th…"
+// in the language the app shows.
+func VCRedistBody() string {
+	return i18n.Say(func(l string) string { return In(l).VCRedistBody() })
+}
+
+// VCRedistBody says "Windows-ARM64.apk's native runtime needs Microsoft's ARM64 Visual C++ runtime libraries, which aren't installed on th…"
+// in the language of msgs.
+func (msgs Messages) VCRedistBody() string {
+	return Catalog.Format(msgs.locale, "VCRedistBody", nil)
+}
+
+// VCRedistDownload says "Download VC++ ARM64…"
+// in the language the app shows.
+func VCRedistDownload() string {
+	return i18n.Say(func(l string) string { return In(l).VCRedistDownload() })
+}
+
+// VCRedistDownload says "Download VC++ ARM64…"
+// in the language of msgs.
+func (msgs Messages) VCRedistDownload() string {
+	return Catalog.Format(msgs.locale, "VCRedistDownload", nil)
+}
+
+// RuntimeErrorTitle says "Couldn't start the native runtime"
+// in the language the app shows.
+func RuntimeErrorTitle() string {
+	return i18n.Say(func(l string) string { return In(l).RuntimeErrorTitle() })
+}
+
+// RuntimeErrorTitle says "Couldn't start the native runtime"
+// in the language of msgs.
+func (msgs Messages) RuntimeErrorTitle() string {
+	return Catalog.Format(msgs.locale, "RuntimeErrorTitle", nil)
+}
+
+// RuntimeErrorBody says "The runtime check didn't complete. Open Diagnostics to see the details, or reinstall Windows-ARM64.apk."
+// in the language the app shows.
+func RuntimeErrorBody() string {
+	return i18n.Say(func(l string) string { return In(l).RuntimeErrorBody() })
+}
+
+// RuntimeErrorBody says "The runtime check didn't complete. Open Diagnostics to see the details, or reinstall Windows-ARM64.apk."
+// in the language of msgs.
+func (msgs Messages) RuntimeErrorBody() string {
+	return Catalog.Format(msgs.locale, "RuntimeErrorBody", nil)
+}
+
+// ARTNeedNativeNote says "This app includes native libraries — ART needs Restricted native code (profile N2) to run it."
+// in the language the app shows.
+func ARTNeedNativeNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTNeedNativeNote() })
+}
+
+// ARTNeedNativeNote says "This app includes native libraries — ART needs Restricted native code (profile N2) to run it."
+// in the language of msgs.
+func (msgs Messages) ARTNeedNativeNote() string {
+	return Catalog.Format(msgs.locale, "ARTNeedNativeNote", nil)
+}
+
+// ARTEnableN2 says "Enable Restricted (N2)"
+// in the language the app shows.
+func ARTEnableN2() string {
+	return i18n.Say(func(l string) string { return In(l).ARTEnableN2() })
+}
+
+// ARTEnableN2 says "Enable Restricted (N2)"
+// in the language of msgs.
+func (msgs Messages) ARTEnableN2() string {
+	return Catalog.Format(msgs.locale, "ARTEnableN2", nil)
+}
+
+// ARTNeedN1OrN2Note says "ART doesn't run guest libraries under profile N0. Switch to N1 (CPU) or N2 (Direct3D 11)."
+// in the language the app shows.
+func ARTNeedN1OrN2Note() string {
+	return i18n.Say(func(l string) string { return In(l).ARTNeedN1OrN2Note() })
+}
+
+// ARTNeedN1OrN2Note says "ART doesn't run guest libraries under profile N0. Switch to N1 (CPU) or N2 (Direct3D 11)."
+// in the language of msgs.
+func (msgs Messages) ARTNeedN1OrN2Note() string {
+	return Catalog.Format(msgs.locale, "ARTNeedN1OrN2Note", nil)
+}
+
+// ARTSwitchN2 says "Switch to N2"
+// in the language the app shows.
+func ARTSwitchN2() string {
+	return i18n.Say(func(l string) string { return In(l).ARTSwitchN2() })
+}
+
+// ARTSwitchN2 says "Switch to N2"
+// in the language of msgs.
+func (msgs Messages) ARTSwitchN2() string {
+	return Catalog.Format(msgs.locale, "ARTSwitchN2", nil)
+}
+
+// ARTVulkanUnsupportedNote says "ART doesn't support Vulkan yet. Switch to Automatic or Direct3D 11."
+// in the language the app shows.
+func ARTVulkanUnsupportedNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTVulkanUnsupportedNote() })
+}
+
+// ARTVulkanUnsupportedNote says "ART doesn't support Vulkan yet. Switch to Automatic or Direct3D 11."
+// in the language of msgs.
+func (msgs Messages) ARTVulkanUnsupportedNote() string {
+	return Catalog.Format(msgs.locale, "ARTVulkanUnsupportedNote", nil)
+}
+
+// ARTUseD3D11 says "Use Direct3D 11"
+// in the language the app shows.
+func ARTUseD3D11() string {
+	return i18n.Say(func(l string) string { return In(l).ARTUseD3D11() })
+}
+
+// ARTUseD3D11 says "Use Direct3D 11"
+// in the language of msgs.
+func (msgs Messages) ARTUseD3D11() string {
+	return Catalog.Format(msgs.locale, "ARTUseD3D11", nil)
+}
+
+// ARTUnavailableNote says "Bundled ART runtime files weren't found in this installation. Check Diagnostics or reinstall Windows-ARM64.apk."
+// in the language the app shows.
+func ARTUnavailableNote() string {
+	return i18n.Say(func(l string) string { return In(l).ARTUnavailableNote() })
+}
+
+// ARTUnavailableNote says "Bundled ART runtime files weren't found in this installation. Check Diagnostics or reinstall Windows-ARM64.apk."
+// in the language of msgs.
+func (msgs Messages) ARTUnavailableNote() string {
+	return Catalog.Format(msgs.locale, "ARTUnavailableNote", nil)
+}
+
+// FailedARTMissing says "The bundled ART runtime files weren't found in this installation."
+// in the language the app shows.
+func FailedARTMissing() string {
+	return i18n.Say(func(l string) string { return In(l).FailedARTMissing() })
+}
+
+// FailedARTMissing says "The bundled ART runtime files weren't found in this installation."
+// in the language of msgs.
+func (msgs Messages) FailedARTMissing() string {
+	return Catalog.Format(msgs.locale, "FailedARTMissing", nil)
+}
+
+// FailedARTNeedNative says "This app includes ARM64 native code, which ART requires Restricted native mode (profile N2) to run."
+// in the language the app shows.
+func FailedARTNeedNative() string {
+	return i18n.Say(func(l string) string { return In(l).FailedARTNeedNative() })
+}
+
+// FailedARTNeedNative says "This app includes ARM64 native code, which ART requires Restricted native mode (profile N2) to run."
+// in the language of msgs.
+func (msgs Messages) FailedARTNeedNative() string {
+	return Catalog.Format(msgs.locale, "FailedARTNeedNative", nil)
+}
+
+// FailedARTVulkan says "Experimental ART doesn't support Vulkan yet. Switch to Direct3D 11 to run it on ART."
+// in the language the app shows.
+func FailedARTVulkan() string {
+	return i18n.Say(func(l string) string { return In(l).FailedARTVulkan() })
+}
+
+// FailedARTVulkan says "Experimental ART doesn't support Vulkan yet. Switch to Direct3D 11 to run it on ART."
+// in the language of msgs.
+func (msgs Messages) FailedARTVulkan() string {
+	return Catalog.Format(msgs.locale, "FailedARTVulkan", nil)
+}
+
+// FailedARTProfileN0 says "Experimental ART needs profile N1 or N2 to run native libraries (profile N0 isn't supported on ART)."
+// in the language the app shows.
+func FailedARTProfileN0() string {
+	return i18n.Say(func(l string) string { return In(l).FailedARTProfileN0() })
+}
+
+// FailedARTProfileN0 says "Experimental ART needs profile N1 or N2 to run native libraries (profile N0 isn't supported on ART)."
+// in the language of msgs.
+func (msgs Messages) FailedARTProfileN0() string {
+	return Catalog.Format(msgs.locale, "FailedARTProfileN0", nil)
+}
+
+// TryARTFixTitle says "Fix ART settings and reopen?"
+// in the language the app shows.
+func TryARTFixTitle() string {
+	return i18n.Say(func(l string) string { return In(l).TryARTFixTitle() })
+}
+
+// TryARTFixTitle says "Fix ART settings and reopen?"
+// in the language of msgs.
+func (msgs Messages) TryARTFixTitle() string {
+	return Catalog.Format(msgs.locale, "TryARTFixTitle", nil)
+}
+
+// TryARTNativeHint says "Allows restricted ARM64 native code (profile N2) with Direct3D 11 graphics on ART."
+// in the language the app shows.
+func TryARTNativeHint() string {
+	return i18n.Say(func(l string) string { return In(l).TryARTNativeHint() })
+}
+
+// TryARTNativeHint says "Allows restricted ARM64 native code (profile N2) with Direct3D 11 graphics on ART."
+// in the language of msgs.
+func (msgs Messages) TryARTNativeHint() string {
+	return Catalog.Format(msgs.locale, "TryARTNativeHint", nil)
+}
+
+// EnableARTN2Retry says "Enable N2 & reopen on ART"
+// in the language the app shows.
+func EnableARTN2Retry() string {
+	return i18n.Say(func(l string) string { return In(l).EnableARTN2Retry() })
+}
+
+// EnableARTN2Retry says "Enable N2 & reopen on ART"
+// in the language of msgs.
+func (msgs Messages) EnableARTN2Retry() string {
+	return Catalog.Format(msgs.locale, "EnableARTN2Retry", nil)
+}
+
+// TryARTD3D11Hint says "Switches this app's graphics backend to Direct3D 11 so ART can run it with hardware OpenGL ES 3.0."
+// in the language the app shows.
+func TryARTD3D11Hint() string {
+	return i18n.Say(func(l string) string { return In(l).TryARTD3D11Hint() })
+}
+
+// TryARTD3D11Hint says "Switches this app's graphics backend to Direct3D 11 so ART can run it with hardware OpenGL ES 3.0."
+// in the language of msgs.
+func (msgs Messages) TryARTD3D11Hint() string {
+	return Catalog.Format(msgs.locale, "TryARTD3D11Hint", nil)
+}
+
+// UseD3D11ARTRetry says "Use Direct3D 11 & reopen on ART"
+// in the language the app shows.
+func UseD3D11ARTRetry() string {
+	return i18n.Say(func(l string) string { return In(l).UseD3D11ARTRetry() })
+}
+
+// UseD3D11ARTRetry says "Use Direct3D 11 & reopen on ART"
+// in the language of msgs.
+func (msgs Messages) UseD3D11ARTRetry() string {
+	return Catalog.Format(msgs.locale, "UseD3D11ARTRetry", nil)
+}
+
+// TryARTProfileHint says "Switches this app to profile N2 with Direct3D 11 graphics on ART."
+// in the language the app shows.
+func TryARTProfileHint() string {
+	return i18n.Say(func(l string) string { return In(l).TryARTProfileHint() })
+}
+
+// TryARTProfileHint says "Switches this app to profile N2 with Direct3D 11 graphics on ART."
+// in the language of msgs.
+func (msgs Messages) TryARTProfileHint() string {
+	return Catalog.Format(msgs.locale, "TryARTProfileHint", nil)
+}
+
+// UseN2ARTRetry says "Use Profile N2 & reopen on ART"
+// in the language the app shows.
+func UseN2ARTRetry() string {
+	return i18n.Say(func(l string) string { return In(l).UseN2ARTRetry() })
+}
+
+// UseN2ARTRetry says "Use Profile N2 & reopen on ART"
+// in the language of msgs.
+func (msgs Messages) UseN2ARTRetry() string {
+	return Catalog.Format(msgs.locale, "UseN2ARTRetry", nil)
 }

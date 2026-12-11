@@ -118,7 +118,12 @@ function Test-Host {
                     else { $probedNames -contains 'd3d11' }
     Check 'T01.angle.inventory' ($r.graphics.angleFilesArm64 -eq $privateAngle -and $angleProbeOk) "files=$privateAngle backends=$($probedNames -join ',')"
     $bundledArt = (Test-Path (Join-Path $out 'bin\art\libart-link-probe.dll')) -and (Test-Path (Join-Path $out 'bin\art\framework.jar'))
-    Check 'T01.art.inventory' ($r.runtime.artFilesArm64 -eq $bundledArt) "files=$bundledArt"
+    $artMetaOk = if ($bundledArt) {
+        $r.runtime.artBase -eq 'android-13.0.0_r84' -and -not [string]::IsNullOrWhiteSpace($r.runtime.artDir) -and @($r.runtime.artMissing).Count -eq 0
+    } else {
+        @($r.runtime.artMissing).Count -gt 0
+    }
+    Check 'T01.art.inventory' ($r.runtime.artFilesArm64 -eq $bundledArt -and $artMetaOk) "files=$bundledArt base=$($r.runtime.artBase) missing=$(@($r.runtime.artMissing).Count)"
     Check 'T01.guestVulkan.off' ($r.runtime.guestVulkan -eq $false) 'guest Vulkan is not reported as available'
     Check 'T01.runtime.inventory' ($r.runtime.frameworkCommit -match '^[0-9a-f]{7}$' -and @($r.runtime.guestNativeProfiles) -contains 'N0') "macapk=$($r.runtime.frameworkCommit) profiles=$(@($r.runtime.guestNativeProfiles) -join ',')"
 
