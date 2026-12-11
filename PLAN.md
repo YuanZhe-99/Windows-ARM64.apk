@@ -19,6 +19,8 @@
 
 ART 调研已完成独立纯解释器和同 DEX 对照，APK 试点为 `NOT_RUN`。恢复试点的条件见 §20。
 
+2026-12-10 用复杂 Flutter APK 试跑 ART 与 JVM，发现的问题已交接，见 §20“复杂 Flutter APK 试跑交接”和 §19。
+
 - [Mac.apk 上游仓库](https://github.com/kksimp/Mac.apk)。实际合入的提交见 [build-lock.json](build-lock.json)，入口核对与移植审计见[上游契约](doc/zh-cn/upstream.md)和[移植审计](doc/zh-cn/port-audit.md)。
 - Mac.apk、Go 和 MyGo 的跟进流程见 [AGENTS.md](AGENTS.md)。
 - 产品名称为 **Windows-ARM64.apk**，`winapk` 用于内部 CLI 和构建标识。
@@ -455,6 +457,9 @@ Next blocking issue:
 - [ ] G4：在具备厂商 ARM64 Vulkan ICD 的设备上跑独立图形路径，记录驱动和验证层结果（§13）。
 - [ ] G5：在第二台 Windows ARM64 设备复现实验包、A/B/C 测试及失败诊断，保存版本、日志和夹具哈希（§14）。
 - [ ] macOS：在 Apple Silicon 上构建并运行 smoke（§14.3）。
+- [ ] JVM：附着到 JVM 的客体线程退出时要分离，或以守护线程附着，使 N2 应用关闭后进程能退出；补自有夹具回归（§20 交接第 5 项）。
+- [ ] ART：补齐 `libcore.io.Linux` 的 `remove`、`lseek`、`setenv` 等原生方法；`onCreate` 失败要报告稳定错误类别，不再停在空白窗口（§20 交接第 1–2 项）。
+- [ ] 前端：修复“Change how … opens…”后主窗口空白、添加首个应用后文字和图标显示为黑块，以及以 APK 路径再次启动时未打开添加界面（§20 交接第 6 项）。
 
 ## 20. 独立 ART 移植实验
 
@@ -487,6 +492,30 @@ ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心
 试点已在原生 ART 中注册现有 Win32 JNI 桥，通过 `hello-java.apk` 的二进制 Manifest、资源表、Activity 类加载和构造。APK 通过 ART 自带的 `PathClassLoader` 加载，包含空格和中文的资源路径及缺失文件响应已验收。`hello-art-lifecycle.apk` 在实际 `Boot.run` 中读取资源，`onCreate` 正常返回后执行 `onResume`。`hello-art-view.apk` 已通过独立窗口呈现和 Go 嵌入契约的出帧、调整尺寸、点击、文字、返回与停止；通用 T03 控件路径仍涉及 ART 缺失的 `java.awt`。 [详细结果](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
 
 公开的适配补丁、构建脚本和回归夹具见 [ART 夹具指南](tests/windows-arm64/art/README.md)。原始实验计划、构建产物和验收记录保存在 Git 忽略的 `build/art-study/`。
+
+### 复杂 Flutter APK 试跑交接（2026-12-10）
+
+环境：Windows 11 ARM64 build 26300，Snapdragon 8cx Gen 3 / Adreno，只有 Dozen 提供 Vulkan。runtime `v0.1.7` 位于 `build/windows-arm64/bin/winapk.exe`，前端用 MyGo `v1.0.0-beta.10` 和 Go 1.27.5 新构建。样本是一个私有 Flutter release 通用 APK：1 个 DEX，GLES 2.0，`profile=N2`，判定 `needs-native`。它含 15 个 arm64 库，包括 libflutter、libapp、libmpv 与 media_kit 辅助库、libllama 与 8 个 ggml 库和 datastore，并使用 flutter_inappwebview。该 APK、其日志和提取内容不入库，也不作夹具。
+
+| 运行 | 退出 / 类别 | 结果 |
+| --- | --- | --- |
+| `inspect --json` | 0 | 报告 N2、`needs-native`、15 个 arm64 库，以及 10 个在 Windows 上不安全或大小写冲突的资源条目名 |
+| JVM `--native=restricted --profile=N2 --graphics=auto` | `stage exit` 后挂起，强制结束 | 首帧约 15 s，点击 `PASS`。Impeller 先选 Vulkan，回落到 ANGLE D3D11 上的 OpenGLES。libmpv 已加载，inappwebview 插件已注册 |
+| ART `--profile=N2 --graphics=off` | 64 `APK_UNSUPPORTED` | 按准入规则在 ART 启动前拒绝 |
+| ART `--profile=N2 --graphics=d3d11` | 关闭后 0（360 s） | ART 创建，libflutter 加载，Impeller 直接使用 D3D11 上的 OpenGLES，media_kit 挂接并加载 libmpv。随后 `onCreate` 抛错，窗口一直空白，无法点击：`FAIL` |
+| ART `--profile=N1 --graphics=off`（补充） | 关闭后 0 | libflutter 因 `x18` 被拒（`GUEST_ABI_UNSUPPORTED`）。Flutter 从 `app_lib` 备用加载时，又被 ART 的绝对路径检查拒绝 |
+| 前端在应用详情中选 ART（experimental） | `APK_UNSUPPORTED` | 窗格显示无法启动并提供 Use Java & reopen。改用 Java 后正常呈现，窗格内点击可用 |
+
+待处理问题，按阻塞顺序：
+
+1. ART 第一阻塞：FlutterView 的 AccessibilityBridge 读取 `Settings.Global.getFloat`，Framework 的 `SettingsStore.persist` 随后调用 `File.delete`，而 ART 缺少 `libcore.io.Linux.remove`。`tests/windows-arm64/art/libcore_linux_windows.cpp` 只注册了 18 个 `Linux` 原生方法。本次还触发了缺失的 `lseek`（读取 APK 签名块）和 `setenv`（设置 `$TMPDIR`）。
+2. ART 失败报告：`ActivityHost.runTolerant` 吞掉了 `onCreate` 的 `UnsatisfiedLinkError`。进程继续运行并显示空白窗口，没有报告 §14.2 的稳定错误类别。
+3. ART 后续缺口：`java.nio.file` 默认 provider 报 “Platform not recognized”；`java.awt`、`ManagementFactory` 和 `UNIXProcess` 缺失。ART 向应用呈现 API 36，JVM 因未设置 `MACAPK_APK_PATH` 呈现默认的 API 29。
+4. ART N1：`app_lib` 备用加载使用 Windows 盘符路径，ART 的绝对路径检查不接受。T09 只为 `nativeLibraryDir` 改用了斜杠开头的路径。
+5. JVM 退出挂起：一个客体线程以非守护线程附着 JVM，线程名为乱码，且一直未分离。`DestroyJavaVM` 持续等待，约 540 MB 的进程不退出。前端窗格已显示已停止，但 `winapk.exe` 子进程仍在后台。同一场景下 ART 以 0 退出，并警告当前线程未分离。
+6. 前端：选择 “Change how … opens…” 后主窗口全部或局部空白，控件仍有悬停提示，最小化再还原只重绘一部分。platform-notes 记为偶发，本次复现。添加首个应用后，部分文字和图标显示为黑块，重启前端后恢复。以 APK 路径第二次启动时进程以 0 退出，但没有打开添加应用界面。
+
+未覆盖：libllama、WebView 页面、视频播放，以及嵌入窗格中的 ART GLES。
 
 ## 21. 双后端 GPU 扩展
 
