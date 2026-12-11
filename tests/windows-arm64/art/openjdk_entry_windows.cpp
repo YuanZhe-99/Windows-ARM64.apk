@@ -23,6 +23,7 @@ void register_java_util_zip_Inflater(JNIEnv*);
 
 void register_jdk_internal_misc_VM(JNIEnv*);
 void register_java_io_UnixFileSystem(JNIEnv*);
+void register_java_io_FileInputStream(JNIEnv*);
 void register_winart_nio_mapping(JNIEnv*);
 
 /// Installs the implemented subset of r84 OpenJDK natives for the Windows startup experiment.
@@ -35,7 +36,7 @@ extern "C" jint JNI_OnLoad(JavaVM* vm, void*) {
         register_java_lang_System, register_java_lang_Runtime, register_java_io_FileDescriptor,
         register_java_util_zip_Adler32, register_java_util_zip_CRC32, register_java_util_zip_ZipFile,
         register_java_util_zip_Inflater, register_jdk_internal_misc_VM,
-        register_java_io_UnixFileSystem, register_winart_nio_mapping};
+        register_java_io_UnixFileSystem, register_java_io_FileInputStream, register_winart_nio_mapping};
     for (auto register_natives : registrations) {
         register_natives(env);
         if (env->ExceptionCheck()) {

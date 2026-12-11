@@ -341,6 +341,14 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 
 ## ART APK Framework 探针
 
+Windows 启动器的启动时钟记录两个后端的 Java 启动阶段。共享 Framework 资源视图缓存位于 Windows 运行时数据根目录下的 `fwview`。ART 在解码 Framework 资源行前筛选匹配的配置，并使用完整的平台引用索引解析资源 ID 和枚举名称。缓存验证模式将筛选结果与全量解析器的结果对照。
+
+ART 为缓冲缓存读取提供 `FileInputStream.available()`，将 GC 后的堆空间余量设为 16–32 MiB 的目标范围。Canvas 未裁剪时，不透明填充和透明黑清屏直接更新位图，预热阶段的整幅替换省去 Skia 光栅的全量上传和回读。
+
+在 Windows 11 ARM64 build 26300 上，以 N2 和 ANGLE D3D11 在 400×750 独立窗口运行公开的 MyAnime v1.9.9 APK。使用全新的 `--data-dir` 时，`fb7a172` 到日历首帧耗时 93.6 秒，两个优化构建分别实测得 20.5–21.2 秒。峰值工作集从 835.6 MiB 降到 700.9 MiB。分别复用数据根后，首帧耗时 11.7–12.1 秒，点击可进入文字正常的设置页。优化后的四次运行均退出 0。ART 跟踪显示，修改 Canvas 前每个早期预热帧的准备约耗时 410 毫秒，修改后的前两帧各约 19 毫秒。
+
+无缓存时，Framework 资源视图构建从 38.2 秒降到 8.8–9.2 秒。重复启动用 680–708 毫秒读回该视图。全量解析对照与磁盘缓存往返验证均匹配 1,343 个样式和 10,869 个值。T11 调整尺寸跨过资源限定阈值时，资源视图重建从此前约 38 秒降到 7.9 秒，并通过重建表面后的像素断言。基线运行记录了 82 次分配触发的 GC，累计 20.9 秒；优化后的空缓存运行记录了 5 次，累计 1.4–1.5 秒。GC 时间与资源处理和绘制阶段有重叠。应用 ART 专用 Canvas 优化前，同一 APK 在启动优化版 JVM 上以全新数据根运行时耗时 11.2 秒。
+
 Windows ART 为 Android libcore 提供 `remove`、64 位 `lseek` 和进程内 `setenv`。宿主在 ART 启动前创建应用包的数据目录，使 Framework 能创建 `files` 和 `cache` 目录。ART Activity 的 `onCreate` 抛出未捕获异常时，APK 进程报告 `APP_CRASHED`，退出码为 1。现有 ELF 与客体准入失败沿用原有类别。启动器在两个后端都将 APK 路径提供给 Framework 的呈现 SDK 选择逻辑。JVM 路径在 `Boot.run` 返回后最多等待 10 秒关闭虚拟机。若 JVM 挂起，进程报告 `APP_CRASHED`，退出码为 1。
 
 从 GitHub 下载公开的 MyAnime v1.9.9 Flutter APK，核对发布方 SHA-256 `aef366db96cc893a4628ce0aef7abc0696d0696ad1d15c4abf22d8365b0b8f7e` 一致。更新后的构建使用 `--vm=jvm --native=restricted --profile=N2 --graphics=d3d11`，在 Adreno 8cx Gen 3、D3D11 驱动 `30.0.4122.4000` 上呈现 API 36，并在 13.4 秒后显示日历首页。点击进入设置页面，已通过 Win32 客户区截图确认。旧构建关闭窗口后 25 秒仍在运行。新构建记录 JVM 关闭超时，在 10.2 秒后以退出码 1 结束。 [MyAnime v1.9.9](https://github.com/YuanZhe-99/MyAnime/releases/tag/v1.9.9)

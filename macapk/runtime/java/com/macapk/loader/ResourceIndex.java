@@ -1267,6 +1267,8 @@ public final class ResourceIndex {
     }
 
     private static File macapkFwViewCacheDir() {
+        String winCache = System.getenv("WINAPK_FWVIEW_CACHE_DIR");
+        if (winCache != null && !winCache.isEmpty()) return new File(winCache);
         String home = System.getProperty("user.home");
         if (home == null || home.isEmpty()) home = System.getenv("HOME");
         if (home == null || home.isEmpty()) return null;
@@ -1319,7 +1321,21 @@ public final class ResourceIndex {
         }
 
         macapkLastBuildThresholds = null;
-        MacapkFwView built = macapkBuildFwViewUncached(indexReader);
+        boolean useSlice = Boolean.getBoolean("winapk.art.bootstrap");
+        MacapkFwView built = macapkBuildFwViewUncached(indexReader, useSlice);
+        if (verify && useSlice && built != null) {
+            int[][] sliceThresholds = macapkLastBuildThresholds;
+            MacapkFwView reference = macapkBuildFwViewUncached(indexReader, false);
+            String difference = reference == null ? "full parse failed" : macapkFwViewDiff(built, reference);
+            if (difference == null && !java.util.Arrays.deepEquals(sliceThresholds, macapkLastBuildThresholds)) {
+                difference = "configuration thresholds differ";
+            }
+            if (difference == null) NativeLog.i(TAG, "framework slice verification PASS");
+            else {
+                NativeLog.e(TAG, "framework slice verification FAIL: " + difference);
+                built = reference;
+            }
+        }
         if (built != null) {
             // The build filled macapkLastBuildThresholds; recompute the key
             // against them (the lookup above may have used the raw key on the
@@ -1350,8 +1366,16 @@ public final class ResourceIndex {
      *  logic change to the builder invalidates the cache even without a
      *  FORMAT_VER bump. */
     private static String macapkFwIdHash(File fwApk) {
-        return macapkFwViewHash(fwApk.getAbsolutePath() + "|" + fwApk.length() + "|"
-            + fwApk.lastModified() + "|v" + MACAPK_FWVIEW_CACHE_FORMAT_VER);
+        return macapkFwViewHash(macapkFwBuildKey(fwApk));
+    }
+
+    /** Names one platform table independently of the APK's working directory. */
+    private static String macapkFwBuildKey(File fwApk) {
+        // The Windows launcher passes an absolute host path. ART's Unix File
+        // would prepend the current app directory to a drive-letter path.
+        String path = System.getenv("WINAPK_FWVIEW_CACHE_DIR") != null
+                ? fwApk.getPath() : fwApk.getAbsolutePath();
+        return path + "|" + fwApk.length() + "|" + fwApk.lastModified() + "|v" + MACAPK_FWVIEW_CACHE_FORMAT_VER;
     }
 
     /** ~/Library/Caches/MacApk/fwview/fw-<idHash>-<cfgHash>.fv. */
@@ -1374,8 +1398,7 @@ public final class ResourceIndex {
                                                   String cfgKey, ArscReader indexReader) throws Exception {
         File f = macapkFwViewDiskFile(dir, idHash, cfgKey);
         if (!f.isFile()) return null;
-        String wantHeader = fwApk.getAbsolutePath() + "|" + fwApk.length() + "|"
-            + fwApk.lastModified() + "|v" + MACAPK_FWVIEW_CACHE_FORMAT_VER + "|" + cfgKey;
+        String wantHeader = macapkFwBuildKey(fwApk) + "|" + cfgKey;
         try (java.io.DataInputStream in = new java.io.DataInputStream(
                 new java.io.BufferedInputStream(new java.io.FileInputStream(f), 1 << 16))) {
             if (in.readInt() != MACAPK_FWVIEW_CACHE_MAGIC) return null;
@@ -1434,8 +1457,7 @@ public final class ResourceIndex {
                                          String idHash, String cfgKey) throws Exception {
         File f = macapkFwViewDiskFile(dir, idHash, cfgKey);
         if (!dir.isDirectory()) dir.mkdirs();
-        String header = fwApk.getAbsolutePath() + "|" + fwApk.length() + "|"
-            + fwApk.lastModified() + "|v" + MACAPK_FWVIEW_CACHE_FORMAT_VER + "|" + cfgKey;
+        String header = macapkFwBuildKey(fwApk) + "|" + cfgKey;
         File tmp = new File(dir, f.getName() + ".tmp." + macapkFwPid());
         try (java.io.DataOutputStream out = new java.io.DataOutputStream(
                 new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp), 1 << 16))) {
@@ -1511,7 +1533,7 @@ public final class ResourceIndex {
     }
 
     private static int macapkFwPid() {
-        try { return (int) ProcessHandle.current().pid(); }
+        try { return android.os.Process.myPid(); }
         catch (Throwable t) { return (int) (System.nanoTime() & 0x7fffffff); }
     }
 
@@ -1568,7 +1590,7 @@ public final class ResourceIndex {
     /** Build the resolution view: full-parse the framework table, keep the
      *  config-selected slice. Returns null on ANY failure; the caller keeps
      *  the hand tables, never the text fallback (this view is additive). */
-    private MacapkFwView macapkBuildFwViewUncached(ArscReader indexReader) {
+    private MacapkFwView macapkBuildFwViewUncached(ArscReader indexReader, boolean sliced) {
         try {
             File apk = macapkFrameworkApkFile();
             if (apk == null) return null;
@@ -1581,15 +1603,20 @@ public final class ResourceIndex {
                     arsc = in.readAllBytes();
                 }
             }
-            // Full parse with NO injected maps: the framework table renders
-            // its own references and its own attr enum/flag symbol names.
-            ArscReader full = ArscReader.parse(arsc);
+            final Map<String, Integer> score = new HashMap<>();
+            ArscReader full = sliced ? ArscReader.parseFrameworkSlice(arsc, indexReader,
+                    cfg -> score.computeIfAbsent(cfg, this::macapkFwCfgScore) >= 0) : ArscReader.parse(arsc);
             MacapkFwView v = new MacapkFwView(apk, indexReader.publicMap());
             for (Map.Entry<Integer, String> en : v.publicMap.entrySet()) {
                 v.nameToId.put(en.getValue(), en.getKey());
             }
             java.util.LinkedHashMap<String, List<ArscReader.Row>> byCfg =
                 new java.util.LinkedHashMap<>();
+            if (sliced) {
+                for (String cfg : full.frameworkConfigs()) {
+                    if (score.get(cfg) >= 0) byCfg.put(cfg, new ArrayList<>());
+                }
+            }
             for (ArscReader.Row row : full.rows()) {
                 byCfg.computeIfAbsent(row.config, k -> new ArrayList<>()).add(row);
             }
@@ -1598,11 +1625,11 @@ public final class ResourceIndex {
             // MACAPK_RES_SIZECLASS the size classes / aspect it ships
             // (macapkFwBucketsFromConfigs). Stashed for the wrapper to name the
             // write file and the sidecar.
-            macapkLastBuildThresholds = macapkFwBucketsFromConfigs(byCfg.keySet());
+            java.util.Set<String> configs = sliced ? full.frameworkConfigs() : byCfg.keySet();
+            macapkLastBuildThresholds = macapkFwBucketsFromConfigs(configs);
             List<String> selected = new ArrayList<>();
-            final Map<String, Integer> score = new HashMap<>();
             for (String cfg : byCfg.keySet()) {
-                int s = macapkFwCfgScore(cfg);
+                int s = score.computeIfAbsent(cfg, this::macapkFwCfgScore);
                 if (s < 0) continue;
                 score.put(cfg, s);
                 selected.add(cfg);
@@ -1657,7 +1684,7 @@ public final class ResourceIndex {
             }
             NativeLog.i(TAG, "framework resolution view: " + v.styles.size()
                 + " styles, " + v.simple.size() + " values, "
-                + selected.size() + "/" + byCfg.size() + " configs, "
+                + selected.size() + "/" + configs.size() + " configs, "
                 + ((System.nanoTime() - t0) / 1_000_000) + "ms from "
                 + apk.getName());
             return v;

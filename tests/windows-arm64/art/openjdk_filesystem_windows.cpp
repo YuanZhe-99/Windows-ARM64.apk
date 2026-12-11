@@ -1,7 +1,10 @@
 #include <jni.h>
 #include <nativehelper/JNIHelp.h>
+#include <nativehelper/JNIPlatformHelp.h>
 #include <windows.h>
+#include <io.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -111,6 +114,42 @@ jboolean ReadOnly(JNIEnv* env, jobject, jobject file) {
     const DWORD old = path.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(path.c_str());
     return old != INVALID_FILE_ATTRIBUTES && SetFileAttributesW(path.c_str(), old | FILE_ATTRIBUTE_READONLY) ? JNI_TRUE : JNI_FALSE;
 }
+
+/// Estimates how many bytes a CRT file stream can read without advancing its position.
+jint Available(JNIEnv* env, jobject stream) {
+    static const jfieldID stream_fd = [&] {
+        jclass type = env->FindClass("java/io/FileInputStream");
+        const jfieldID result = type ? env->GetFieldID(type, "fd", "Ljava/io/FileDescriptor;") : nullptr;
+        if (type) env->DeleteLocalRef(type);
+        return result;
+    }();
+    if (!stream_fd) return 0;
+    const jobject descriptor = env->GetObjectField(stream, stream_fd);
+    const int fd = descriptor ? jniGetFDFromFileDescriptor(env, descriptor) : -1;
+    if (env->ExceptionCheck()) return 0;
+    const HANDLE handle = fd >= 0 ? reinterpret_cast<HANDLE>(_get_osfhandle(fd)) : INVALID_HANDLE_VALUE;
+    if (handle != INVALID_HANDLE_VALUE) {
+        switch (GetFileType(handle)) {
+            case FILE_TYPE_DISK: {
+                LARGE_INTEGER size{}, position{};
+                if (GetFileSizeEx(handle, &size) && SetFilePointerEx(handle, {}, &position, FILE_CURRENT)) {
+                    return static_cast<jint>(std::clamp<LONGLONG>(size.QuadPart - position.QuadPart, 0, INT32_MAX));
+                }
+                break;
+            }
+            case FILE_TYPE_PIPE: {
+                DWORD available{};
+                if (PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr))
+                    return static_cast<jint>(std::min<DWORD>(available, INT32_MAX));
+                if (GetLastError() == ERROR_BROKEN_PIPE) return 0;
+                break;
+            }
+            case FILE_TYPE_CHAR: return 0;
+        }
+    }
+    jniThrowException(env, "java/io/IOException", "Could not determine available stream bytes");
+    return 0;
+}
 }
 
 /// Registers the Windows implementations used by the r84 UnixFileSystem Java class.
@@ -126,4 +165,12 @@ void register_java_io_UnixFileSystem(JNIEnv* env) {
         {"setReadOnly0", "(Ljava/io/File;)Z", reinterpret_cast<void*>(ReadOnly)},
     };
     jniRegisterNativeMethods(env, "java/io/UnixFileSystem", methods, ARRAYSIZE(methods));
+}
+
+/// Binds FileInputStream's nonblocking byte-count query for buffered reads.
+void register_java_io_FileInputStream(JNIEnv* env) {
+    jclass type = env->FindClass("java/io/FileInputStream");
+    if (!type) return;
+    const JNINativeMethod method{"available0", "()I", reinterpret_cast<void*>(Available)};
+    env->RegisterNatives(type, &method, 1);
 }

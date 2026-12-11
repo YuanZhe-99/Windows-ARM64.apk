@@ -33,6 +33,8 @@ final class ArtRasterCanvas implements AutoCloseable {
     private final Allocation allocation;
     private final Object cleanable;
     private final long canvas;
+    private final int width;
+    private final int height;
     private final int pixelCount;
     private final ArrayDeque<State> states = new ArrayDeque<>();
     private State state;
@@ -79,6 +81,8 @@ final class ArtRasterCanvas implements AutoCloseable {
         if (width <= 0 || height <= 0 || count > MAX_PIXELS) {
             throw new IllegalArgumentException("Unsupported ART bitmap dimensions: " + width + "x" + height);
         }
+        this.width = width;
+        this.height = height;
         pixelCount = (int) count;
         state = new State(0, 0, 0, 0, width, height);
         allocation = new Allocation(pixelCount);
@@ -143,6 +147,22 @@ final class ArtRasterCanvas implements AutoCloseable {
 
     /** Fills the device clip with a straight-ARGB color using source replacement. */
     void drawColor(int[] target, int color) {
+        if (state.left == 0 && state.top == 0 && state.right == width && state.bottom == height) {
+            // A following Skia draw uploads the bitmap before blending. A full
+            // replacement here needs neither its old pixels nor Skia's output.
+            if ((color >>> 24) == 255) {
+                java.util.Arrays.fill(target, 0, pixelCount, color);
+                return;
+            }
+            if (color == 0) {
+                for (int i = 0; i < pixelCount; i++) {
+                    // Preserve the invisible channels of already transparent pixels,
+                    // as readBack does when the premultiplied value stays zero.
+                    if ((target[i] >>> 24) != 0) target[i] = 0;
+                }
+                return;
+            }
+        }
         upload(target);
         CanvasKt._nClear(canvas, color);
         readBack(target);

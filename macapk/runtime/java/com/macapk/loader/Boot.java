@@ -154,8 +154,10 @@ public final class Boot {
         try {
             long t0 = sBootT0Ms;
             if (t0 == Long.MIN_VALUE) {
-                t0 = ProcessHandle.current().info().startInstant()
-                        .map(java.time.Instant::toEpochMilli).orElse(-1L);
+                String winStart = System.getenv("WINAPK_BOOT_START_MS");
+                t0 = winStart != null ? Long.parseLong(winStart)
+                        : ProcessHandle.current().info().startInstant()
+                            .map(java.time.Instant::toEpochMilli).orElse(-1L);
                 sBootT0Ms = t0;
             }
             long now = System.currentTimeMillis();

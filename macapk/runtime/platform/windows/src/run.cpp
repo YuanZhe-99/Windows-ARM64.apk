@@ -156,6 +156,7 @@ JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const
     SetEnvironmentVariableW(L"ANDROID_TZDATA_ROOT", (apex + L"tzdata").c_str());
     std::vector<std::string> values{
         boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms128m", "-Xmx512m",
+        "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=32m",
         "-Djava.class.path=" + Utf8(stage.relative) + "/framework.jar", "-Djava.library.path=.",
         "-Dwinapk.art.bootstrap=true", "-Dwinapk.art.raster=true", "-Dwinapk.guestNative=" + Utf8(native),
         "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries), "-Dwinapk.graphics=" + Utf8(graphics),
@@ -524,6 +525,8 @@ int ConvertDex(const std::wstring& apk, const std::wstring& out, const std::wstr
 }
 
 int Run(const RunArgs& a) {
+    const auto started = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
     const bool art = a.vm == L"art";
     if (!art && a.vm != L"jvm") {
         Log("APK_UNSUPPORTED: --vm must be jvm or art");
@@ -689,6 +692,8 @@ int Run(const RunArgs& a) {
     // This process only. MACAPK_BUILD_JAVA_ID keys the app's own dynamic-DEX cache
     // (dalvik.system.MacApkDexConverter), as upstream's main.cpp exports it from build-id.txt.
     SetEnvironmentVariableW(L"MACAPK_FW_RES_APK", fwres.c_str());
+    SetEnvironmentVariableW(L"WINAPK_FWVIEW_CACHE_DIR", (root + L"\\fwview").c_str());
+    SetEnvironmentVariableW(L"WINAPK_BOOT_START_MS", std::to_wstring(started).c_str());
     SetEnvironmentVariableW(L"WINAPK_APK_PATH", apkPath.c_str());
     SetEnvironmentVariableW(L"MACAPK_APK_PATH", apkPath.c_str());
     if (!art) SetEnvironmentVariableW(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()).c_str());

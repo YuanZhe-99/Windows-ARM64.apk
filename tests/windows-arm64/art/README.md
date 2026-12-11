@@ -98,3 +98,5 @@ go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
 ```
 
 `test_guest_jni_art.ps1` uses the product's `hello-jni.apk`, the product bridge and its adjacent `guest` helpers. It extracts the three T09 ARM64 libraries, records their hashes and calls the existing N1 bridge with the ART app class loader. It checks one-time `JNI_OnLoad`, JNI registration, export binding, nested callbacks and unadmitted-library refusal. With the current product and ART bundle built and staged, `scripts/windows/test.ps1 -Suite ArtGuest` tests T03 libcore operations, Activity startup failure and the JVM shutdown timeout, T09 APK library loading and the T11 standalone ANGLE D3D11 path in a Windows desktop session.
+
+For startup comparisons, run the same APK, backend, data-root configuration and window size. Start with an unused `--data-dir` and repeat with that directory for cache replay. Measure to the first app frame and use `[boot-clock]` lines to time Framework resources and Activity startup. `MACAPK_FWVIEW_DISK_CACHE_VERIFY=1` builds both the ART slice and the complete Framework view and verifies disk replay. It adds work, so run it separately from timings.

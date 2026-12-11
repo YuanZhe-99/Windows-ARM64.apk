@@ -3627,6 +3627,7 @@ public final class ActivityHost {
         push(activity);
         sTaskAlive = true;
         NativeLog.i(TAG, "starting activity " + className);
+        Boot.bootClock("Activity launch " + className);
         // Tolerate exceptions in each lifecycle phase. Real Android crashes
         // the app on an onCreate exception; we'd rather see how far the
         // app gets even when one initializer (typically an SDK we don't
@@ -3690,6 +3691,7 @@ public final class ActivityHost {
         if (app != null) app.dispatchActivityPreCreated(activity, launchState);
         runTolerant(activity, "onCreate", new Class<?>[]{Bundle.class},
                 new Object[]{launchState});
+        Boot.bootClock("Activity onCreate completed " + className);
         // AOSP: AN ACTIVITY THAT CALLED finish() DURING onCreate IS NEVER STARTED
         // OR RESUMED. Both halves of the burst are explicitly guarded in
         // ActivityThread (android13-release core/java/android/app/ActivityThread.java):
@@ -3903,6 +3905,7 @@ public final class ActivityHost {
         }
         resumeFinalState(activity);
         runTolerant(activity, "onResume", new Class<?>[0], new Object[0]);
+        Boot.bootClock("Activity onResume completed " + className);
         driveLifecycleTo(activity, "RESUMED");
         // AOSP ActivityThread.handleResumeActivity calls onPostResume after
         // performResume (onResume) once the activity is resumed. AppCompat

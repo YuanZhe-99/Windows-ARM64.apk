@@ -7,6 +7,7 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.util.Log;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.util.concurrent.CountDownLatch;
@@ -92,6 +93,12 @@ public final class MainActivity extends Activity {
                     throw new AssertionError("lseek accepted an invalid origin");
                 } catch (ErrnoException e) {
                     if (e.errno != OsConstants.EINVAL) throw e;
+                }
+                handle.write(new byte[] { 42, 43 });
+            }
+            try (FileInputStream input = new FileInputStream(file)) {
+                if (input.available() != 2 || input.read() != 42 || input.available() != 1) {
+                    throw new AssertionError("FileInputStream.available");
                 }
             }
             try {

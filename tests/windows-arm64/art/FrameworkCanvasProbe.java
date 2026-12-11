@@ -31,7 +31,25 @@ public final class FrameworkCanvasProbe {
                 if (bitmap.getPixel(x, y) != expected) throw new AssertionError("Wrong pixel at " + x + "," + y);
             }
         }
+        bitmap.setPixels(new int[] { 0x00010203 }, 0, 1, 0, 0, 1, 1);
+        canvas.drawColor(0);
+        if (bitmap.getPixel(0, 0) != 0x00010203 || bitmap.getPixel(2, 2) != 0) {
+            throw new AssertionError("Full transparent clear changed its straight-ARGB semantics");
+        }
+        canvas.drawRect(2, 2, 3, 3, paint);
+        if (bitmap.getPixel(2, 2) != 0xffac6824 || bitmap.getPixel(3, 3) != 0) {
+            throw new AssertionError("Skia draw failed after the full transparent clear");
+        }
         canvas.setBitmap(null);
+        bitmap.setPixel(11, 7, 0xff011223);
+        bitmap.reconfigure(6, 4, Bitmap.Config.ARGB_8888);
+        canvas.setBitmap(bitmap);
+        canvas.drawColor(0xff2468ac);
+        canvas.setBitmap(null);
+        bitmap.reconfigure(12, 8, Bitmap.Config.ARGB_8888);
+        if (bitmap.getPixel(0, 0) != 0xff2468ac || bitmap.getPixel(11, 7) != 0xff011223) {
+            throw new AssertionError("Clear wrote outside the reconfigured bitmap dimensions");
+        }
         bitmap.recycle();
         System.out.println("framework.canvas.rect=PASS");
         System.out.println("framework.canvas.clip-transform=PASS");

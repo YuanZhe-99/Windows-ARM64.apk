@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 2026-12-10。优化 ART 启动时检查了 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`，均与当前工作区一致。
+
 - 2026-12-10。处理 Flutter 后端反馈时检查了 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`，均与当前工作区一致。MyGo 最新稳定标签为 `v0.11.1`。
 
 - 2026-12-10。Windows ARM64 ART 交接使用通过验收的 Mac.apk `93c0351`、Go `1.27.4` 和 MyGo `v0.10.0` 构建。上游检查得到 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo 稳定版 `v0.11.1`。本次交接暂缓更新依赖。 [ART 构建和验收](platform-notes.md#art-apk-framework-探针)

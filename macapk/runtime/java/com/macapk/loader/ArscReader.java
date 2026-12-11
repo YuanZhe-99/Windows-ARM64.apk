@@ -167,6 +167,9 @@ public final class ArscReader {
     boolean bytesReleased() { return d == RELEASED; }
     private String[] globalStrings = new String[0];
     private Span[][] globalStyles = new Span[0][];
+    private int frameworkStringOffsets;
+    private int frameworkStringData;
+    private boolean frameworkStringsUtf8;
     private final List<RawRow> raw = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
     // resId -> "type/name" (config-independent == public.xml)
@@ -237,6 +240,27 @@ public final class ArscReader {
         return r;
     }
 
+    /** Builds rows for matching framework configurations using the complete reference index. */
+    static ArscReader parseFrameworkSlice(byte[] arsc, ArscReader index,
+                                          java.util.function.Predicate<String> acceptsConfig) throws Exception {
+        ArscReader r = new ArscReader(arsc);
+        r.frameworkConfigFilter = acceptsConfig;
+        r.frameworkConfigs = new java.util.LinkedHashSet<>();
+        r.publicMap.putAll(index.publicMap);
+        r.pkgNames.putAll(index.pkgNames);
+        r.attrDefs.putAll(index.attrDefs);
+        r.run();
+        r.finish();
+        r.releaseBytes();
+        return r;
+    }
+
+    private java.util.function.Predicate<String> frameworkConfigFilter;
+    private java.util.Set<String> frameworkConfigs;
+
+    /** Returns configurations with entries in their original table order, including rejected ones. */
+    java.util.Set<String> frameworkConfigs() { return frameworkConfigs; }
+
     /** Index-only mode (parseFrameworkIndex): keep publicMap + attr bags,
      *  skip value formatting inputs. Never set by parse(). */
     private boolean indexOnly = false;
@@ -278,8 +302,15 @@ public final class ArscReader {
                 // is the value strings (the bulk of a framework table), so
                 // skipping it is most of that mode's saving.
                 if (!indexOnly) {
-                    globalStrings = readStringPool(off);
-                    globalStyles = readStylePool(off, globalStrings);
+                    if (frameworkConfigFilter != null) {
+                        globalStrings = new String[Math.max(0, i32(off + 8))];
+                        frameworkStringOffsets = off + u16(off + 2);
+                        frameworkStringData = off + i32(off + 20);
+                        frameworkStringsUtf8 = (i32(off + 16) & 0x100) != 0;
+                    } else {
+                        globalStrings = readStringPool(off);
+                        globalStyles = readStylePool(off, globalStrings);
+                    }
                 }
             } else if (type == RES_TABLE_PACKAGE_TYPE) {
                 parsePackage(off, chHeader, (int) size);
@@ -339,8 +370,10 @@ public final class ArscReader {
         int entryCount = i32(tOff + 12);                   // +12
         int entriesStart = i32(tOff + 16);                 // +16
         // config starts at +20; its first u32 is its size.
-        int configSize = i32(tOff + 20);
-        String config = configQualifiers(tOff + 20, configSize);
+        String config = indexOnly ? "" : configQualifiers(tOff + 20, i32(tOff + 20));
+        boolean keepConfig = frameworkConfigFilter == null || frameworkConfigFilter.test(config);
+        boolean recordConfig = frameworkConfigs != null && !frameworkConfigs.contains(config);
+        if (!keepConfig && !recordConfig) return;
 
         String typeName = (typeId - 1) >= 0 && (typeId - 1) < typeNames.length
             ? typeNames[typeId - 1] : ("type" + typeId);
@@ -367,6 +400,11 @@ public final class ArscReader {
             if (entryOffRel == NO_ENTRY) continue;
             int entryOff = entriesBase + (int) entryOffRel;
             if (entryOff + 4 > d.length) continue;
+            if (recordConfig) {
+                frameworkConfigs.add(config);
+                if (!keepConfig) return;
+                recordConfig = false;
+            }
             decodeEntry(entryOff, pkgId, pkgName, typeId, entryIndex, typeName,
                         keyNames, config);
         }
@@ -375,23 +413,31 @@ public final class ArscReader {
     private void decodeEntry(int entryOff, int pkgId, String pkgName, int typeId,
                              int entryIndex, String typeName, String[] keyNames,
                              String config) {
-        RawRow r = new RawRow();
-        r.resId = ((pkgId & 0xff) << 24) | ((typeId & 0xff) << 16)
+        int resId = ((pkgId & 0xff) << 24) | ((typeId & 0xff) << 16)
                 | (entryIndex & 0xffff);
-        r.pkgId = pkgId; r.pkg = pkgName; r.type = typeName; r.config = config;
         int eflags = u16(entryOff + 2);      // flags live at +2 in both forms
+        boolean compact = (eflags & ENTRY_FLAG_COMPACT) != 0;
+        boolean complex = !compact && (eflags & ENTRY_FLAG_COMPLEX) != 0;
+        if (frameworkConfigFilter != null && complex && !"attr".equals(typeName) && !"style".equals(typeName)) return;
+        boolean keepRow = !indexOnly || (complex && "attr".equals(typeName));
+        if (!keepRow && publicMap.containsKey(resId)) return;
+        String name = keyName(keyNames, compact ? u16(entryOff) : i32(entryOff + 4));
+        // Keep collapsed resource names consistent with apktool on both passes.
+        if ("(name removed)".equals(name)) name = String.format("APKTOOL_RENAMED_0x%08x", resId);
+        if (frameworkConfigFilter == null) publicMap.putIfAbsent(resId, typeName + "/" + name);
+        if (!keepRow) return;
 
-        if ((eflags & ENTRY_FLAG_COMPACT) != 0) {
+        RawRow r = new RawRow();
+        r.resId = resId; r.pkgId = pkgId; r.pkg = pkgName; r.type = typeName; r.config = config; r.name = name;
+        if (compact) {
             // Compact (platform >= U): u16 key; u16 flags; u32 data.
             // dataType = flags>>8; there is no separate Res_value.
-            r.name = keyName(keyNames, u16(entryOff));
             r.complex = false;
             r.dataType = (eflags >>> 8) & 0xff;
             r.data = i32(entryOff + 4);
         } else {
             int size = u16(entryOff);        // Full.size
-            r.name = keyName(keyNames, i32(entryOff + 4));   // Full.key
-            if ((eflags & ENTRY_FLAG_COMPLEX) != 0) {
+            if (complex) {
                 // ResTable_map_entry = Full(8) + u32 parent + u32 count, then
                 // `count` ResTable_map (u32 name + Res_value(8) = 12 bytes).
                 // AOSP starts the map array at entry + entry->size (normally
@@ -425,25 +471,7 @@ public final class ArscReader {
             }
         }
 
-        // aapt2 --collapse-resource-names keys EVERY collapsed entry with the
-        // one pool string "(name removed)". A name is a map key throughout
-        // ResourceIndex (and the text form of every reference that formatRef
-        // renders), so each such id gets apktool's own synthetic spelling,
-        // APKTOOL_RENAMED_0x<id>, HERE -- before the rows, the public map and
-        // the rendered references are built -- so the three agree. (An ingest
-        // that renamed only its key side left `@string/(name removed)` in
-        // every referencing value; 2026-09-20 review.)
-        if ("(name removed)".equals(r.name)) {
-            r.name = String.format("APKTOOL_RENAMED_0x%08x", r.resId);
-        }
-        // Index-only mode keeps raw rows solely for the attr bags that
-        // collectAttrDefs consumes; every other entry contributes only its
-        // publicMap line below.
-        if (!indexOnly || (r.complex && "attr".equals(r.type))) {
-            raw.add(r);
-        }
-        // public.xml is config-independent: first (type,name) per id wins.
-        publicMap.putIfAbsent(r.resId, r.type + "/" + r.name);
+        raw.add(r);
     }
 
     /** An <attr> whose bag carries enum or flag symbols: the int values a
@@ -487,6 +515,7 @@ public final class ArscReader {
                                  formatValue(r.dataType, r.data, r.pkgId), spans));
             }
         }
+        raw.clear();
     }
 
     private String keyName(String[] keyNames, int key) {
@@ -751,8 +780,12 @@ public final class ArscReader {
     private String formatValue(int dataType, int data, int fromPkgId) {
         switch (dataType) {
             case TYPE_STRING:
-                return (data >= 0 && data < globalStrings.length
-                        && globalStrings[data] != null) ? globalStrings[data] : "";
+                if (data < 0 || data >= globalStrings.length) return "";
+                if (globalStrings[data] == null && frameworkConfigFilter != null) {
+                    int relative = i32(frameworkStringOffsets + data * 4);
+                    globalStrings[data] = decodePoolString(frameworkStringData + relative, frameworkStringsUtf8);
+                }
+                return globalStrings[data] == null ? "" : globalStrings[data];
             case TYPE_INT_BOOLEAN:
                 return (data != 0) ? "true" : "false";
             case TYPE_INT_DEC:
@@ -891,13 +924,15 @@ public final class ArscReader {
         for (int i = 0; i < stringCount; ++i) {
             int rel = i32(idxBase + i * 4);
             int sOff = strBase + rel;
-            try {
-                pool[i] = utf8 ? readUtf8(sOff) : readUtf16(sOff);
-            } catch (Throwable t) {
-                pool[i] = "";
-            }
+            pool[i] = decodePoolString(sOff, utf8);
         }
         return pool;
+    }
+
+    /** Decodes a string-pool entry, treating malformed strings as empty. */
+    private String decodePoolString(int offset, boolean utf8) {
+        try { return utf8 ? readUtf8(offset) : readUtf16(offset); }
+        catch (Throwable t) { return ""; }
     }
 
     /** The pool's STYLE section: `styleCount` u32 offsets (immediately after

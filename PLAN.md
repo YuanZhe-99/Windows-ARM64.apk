@@ -522,6 +522,8 @@ ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心
 
 后端复测使用从 GitHub 下载并核对哈希的公开 MyAnime v1.9.9。两个后端均呈现 API 36。修复通知权限检查的 PID 查询和客体字体路径后，ART 在 ANGLE D3D11 下显示日历首页及文字，点击可进入设置，关窗约 1 秒退出 0。Win32 先执行 Activity 销毁后，JVM 同包完成相同交互，关窗约 0.8 秒退出 0。 [验收记录](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
 
+ART 启动优化覆盖 Framework 缓存、按配置解码资源、GC 堆余量和整幅清屏。MyAnime 空数据目录首帧从 93.6 秒降到 20.5–21.2 秒，复用缓存启动为 11.7–12.1 秒。验证了完整界面、设置页点击与退出 0。 [测量记录](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
+
 ## 21. 双后端 GPU 扩展
 
 GPU-P1–GPU-P6 已完成 ADR-0005 所列工作。ANGLE 随包分发与自动选择、Java 和客体 GLES、客体 Vulkan、N2 引擎运行库及 Skia/D3D12 合成见[图形能力](doc/zh-cn/graphics-capabilities.md)、[原生配置](doc/zh-cn/native-profiles.md)和[架构决策](doc/zh-cn/decisions.md)。T14 双后端稳定性、T16 和真实 Flutter Impeller APK 的真机范围见[平台验收记录](doc/zh-cn/platform-notes.md)。G4/G5 的剩余验收见 §19。

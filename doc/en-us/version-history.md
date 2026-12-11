@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-10. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.10` for the ART startup changes. All three match the checkout.
+
 - 2026-12-10. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.10` for the Flutter backend follow-up. All three match the checkout. The latest stable MyGo tag is `v0.11.1`.
 
 - 2026-12-10. The Windows ARM64 ART handoff uses the tested Mac.apk `93c0351`, Go `1.27.4` and MyGo `v0.10.0` build. Upstream checks found Mac.apk `86d4005`, Go `1.27.5` and MyGo stable `v0.11.1`. Dependency updates were deferred for this handoff. [ART build and acceptance](platform-notes.md#art-apk-framework-probe)

@@ -408,17 +408,19 @@ function Test-Java {
     }
 
     Send-Key $h 0x1B  # Escape is Back
-    Check 'T03.G1.2.back' ($null -ne (Wait-Log $log 'T03: lifecycle=onDestroy' 10) -and (Read-Log $log) -match 'T03: back=pressed') 'Back finished the activity'
-    # PLAN.md §8.3: the emptied task goes to the taskbar; restoring the window starts it again.
+    Check 'T03.G1.2.back' ($null -ne (Wait-Log $log 'task moved to back' 10) -and (Read-Log $log) -match 'T03: back=pressed') 'Back moved the launcher-root activity to the background'
+    # Android S+ keeps the launcher root alive when Back moves its task to the taskbar.
     $iconic = $false
     for ($i = 0; $i -lt 40 -and -not $iconic; $i++) { Start-Sleep -Milliseconds 250; $iconic = [WinApkTestWin]::IsIconic($h) }
-    Check 'T03.G1.3.back-hides' $iconic 'the emptied task minimised the window (moveTaskToBack)'
+    Check 'T03.G1.3.back-hides' $iconic 'the background task minimised the window'
     Send-SysCommand $h 0xF120
     $until = (Get-Date).AddSeconds(20)
     while ((Get-Date) -lt $until -and [regex]::Matches((Read-Log $log), 'T03: lifecycle=onResume').Count -lt 2) { Start-Sleep -Milliseconds 200 }
     $text = Read-Log $log
-    Check 'T03.G1.3.restore' ([regex]::Matches($text, 'T03: lifecycle=onResume').Count -ge 2 -and $text -match 'task brought back empty -> launching') 'restoring the window relaunched the activity (ActivityHost.macapkTaskToFront)'
-    Check 'T03.sqlite.persist' ($text.Contains((& $sql 2))) 'the relaunch found the first launch''s rows'
+    Check 'T03.G1.3.restore' ([regex]::Matches($text, 'T03: lifecycle=onResume').Count -ge 2 -and
+        [regex]::Matches($text, 'T03: lifecycle=onCreate').Count -eq 1 -and
+        $text -match 'task brought back to the front') 'restoring the window resumed the same activity'
+    Check 'T03.sqlite.persist' ($text.Contains((& $sql 1)) -and $text -notmatch 'T03: lifecycle=onDestroy') 'the launcher root stayed alive with its original SQLite write'
     Send-SysCommand $h 0xF020
     $min = Wait-Log $log '\[winapk\] window: minimised; drawing at 2 Hz' 10
     Start-Sleep -Milliseconds 1500
@@ -444,10 +446,10 @@ function Test-Java {
     Check 'T03.G1.4.cache' ($text2 -match '\[winapk\] stage dex-converted \(cached\)') 'hot: classes.jar reused from the cache'
     Check 'T03.G1.4.prefs' ($ok -and $text2 -match 'T03: restored\.prefs=3') 'SharedPreferences restored 3 taps'
     Check 'T03.G1.4.file' ($text2 -match 'T03: restored\.file=3') 'files/taps.txt restored 3'
-    Check 'T03.G1.4.sqlite' ($text2.Contains((& $sql 3))) 'databases/t03.db kept both launches of run 1'
+    Check 'T03.G1.4.sqlite' ($text2.Contains((& $sql 2))) 'databases/t03.db kept the row from run 1'
     # PLAN.md §8.3: a window call from the app's loop while the UI thread cannot run it is
     # reported, then abandoned, instead of hanging. Back (sent by the input driver, not the
-    # window) ends the task, whose moveTaskToBack must reach the suspended UI thread.
+    # window) moves the task to the background through the suspended UI thread.
     $tid = 0
     if ($h2 -ne [IntPtr]::Zero -and (Wait-Log $log2 'inject-driver watching' 10)) { $tid = [WinApkTestWin]::GetWindowThreadProcessId($h2, [ref]0) }
     $th = if ($tid) { [WinApkTestWin]::SuspendWhileWaiting($tid) } else { [IntPtr]::Zero }
@@ -1099,7 +1101,12 @@ function Test-ArtLifecycle {
     Check 'T03.art.lifecycle.hash' ($record.apkSha256 -eq (Get-FileHash $apk).Hash.ToLower()) 'APK source/build record'
     $logs = Join-Path $out 'test-data\logs'
     $data = Join-Path $out 'test-data\art-lifecycle'
-    $saved = $env:WINAPK_TEST_LIFECYCLE
+    $saved = @{
+        WINAPK_TEST_LIFECYCLE = $env:WINAPK_TEST_LIFECYCLE
+        MACAPK_FWVIEW_DISK_CACHE = $env:MACAPK_FWVIEW_DISK_CACHE
+        MACAPK_FWVIEW_DISK_CACHE_VERIFY = $env:MACAPK_FWVIEW_DISK_CACHE_VERIFY
+    }
+    Set-TestEnv @{ MACAPK_FWVIEW_DISK_CACHE = '1'; MACAPK_FWVIEW_DISK_CACHE_VERIFY = $null }
     try {
         foreach ($mode in 'libcore', 'crash', 'release-jvm', 'hold-jvm') {
             $log = Join-Path $logs "T03-$mode.log"
@@ -1113,6 +1120,7 @@ function Test-ArtLifecycle {
                     Check 'T03.art.onCreate-failure' ($exited -and $p.ExitCode -eq 1 -and
                         $text -match 'APP_CRASHED: Activity\.onCreate threw' -and
                         $text -match 'T03 missing native binding' -and $text -notmatch 'lifecycle=onResume') 'uncaught native binding error exits before resume'
+                    Check 'T03.art.framework-cache' ($text -match 'framework resolution view: replayed .* from disk cache') 'same configuration replays the Framework view across processes'
                 } else {
                     $ready = Wait-Log $log 'ARTLifecycle: lifecycle=onResume' 180 $p
                     $h = if ($ready) { Find-AppWindow $p.Id 'ART lifecycle' 5 $p } else { $null }
@@ -1134,7 +1142,7 @@ function Test-ArtLifecycle {
             }
         }
     } finally {
-        $env:WINAPK_TEST_LIFECYCLE = $saved
+        Set-TestEnv $saved
     }
 }
 
