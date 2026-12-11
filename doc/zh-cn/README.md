@@ -26,7 +26,7 @@ MyGo 前端在手机式窗格或独立窗口中打开每个应用，每个 APK �
 
 ## 项目状态
 
-版本 0.2.0 为当前 Windows 11 ARM64 实验版构建。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11 ARM64 机器上：
+版本 0.2.1 为当前 Windows 11 ARM64 实验版构建。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11 ARM64 机器上：
 G0–G3 已对 Java/Kotlin APK、N0 ELF/ABI、已声明 C/Bionic 子集与 `hello-jni` Activity 矩阵（含独立启用 CFG
 的构建）验证通过；T14 完成 20 次冷/热启动、100 次 resize/最小化恢复循环及完整 30 分钟连续稳定性运行；MyGo
 前端已按全部 17 张 `design/` 设计稿完成并接入真实 `winapk` 运行时（`--embed` 共享内存帧与双工 IPC）；P8
@@ -38,7 +38,7 @@ Mac.apk `86d4005`、Go 1.27.5、MyGo v1.0.0-beta.11。
 
 ## 上游版本
 
-Go、MyGo 与 Mac.apk 不固定版本：始终跟随各自的最新版本。下表为最近一次检查（2026-12-10）时的最新版本；
+Go、MyGo 与 Mac.apk 不固定版本：始终跟随各自的最新版本。下表为最近一次检查（2026-12-11）时的最新版本；
 其余依赖锁定在 `build-lock.json` 中，它也记录上次构建实际使用的这三者的版本。
 
 | 组件 | 策略 | 最近检查时的最新版本 |
@@ -48,5 +48,6 @@ Go、MyGo 与 Mac.apk 不固定版本：始终跟随各自的最新版本。下�
 | Mac.apk | 最新 `main`，作为 `macapk/` subtree | `86d4005`，已合并 |
 | OpenJDK（ARM64）、clang-cl、MSVC、Windows SDK、CMake、Ninja、vcpkg、Vulkan 头文件 | 锁定在 `build-lock.json` | Microsoft OpenJDK 21.0.13；clang-cl 22.1.3；MSVC 14.51；SDK 10.0.26100；CMake 4.3.1；Ninja 1.13.2；vcpkg 基线 `afa249f`；Vulkan 头文件 1.4.363；liblzma 5.8.4；Capstone 5.0.9 |
 | Android SDK/NDK、kotlinc、AOSP 框架资源 | 锁定在 `build-lock.json` | build-tools 36.0.0、android-36；NDK r30（30.0.16248370）；kotlinc 2.4.0；`android-16.0.0_r2` |
+| ART（实验性 ARM64 运行时） | 锁定在 `build-lock.json` | AOSP `android-13.0.0_r84`、`art-darwin` `763fab2`、SDK 33 `arm64-v8a-33_r02` APEX 输入（由 `tools/artprep` 与 `build.ps1 -Component Art` 按需拉取构建，随包发布在 `bin/art/`） |
 | ANGLE | 在 P5a 锁定 | `801a1a5`，ARM64 源码构建及宿主/客体 D3D11 + Vulkan 经 Dozen 受限 profile 验证通过 |
 | Skia | 在 P8 锁定 | JetBrains Skiko `0.150.2`（`skiko-windows-arm64.dll`，ARM64 Ganesh Direct3D 12，`T15` 11/11 通过）；Vulkan loader 使用 Windows 自带的 |
