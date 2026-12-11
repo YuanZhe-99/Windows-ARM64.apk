@@ -120,6 +120,13 @@ bool StageArt(const std::wstring& bundle, const std::wstring& apkPath, const std
     return !error && SetCurrentDirectoryW(appDir.c_str());
 }
 
+/// Updates both the Win32 environment block and UCRT's cached environment so
+/// Release builds sharing ucrtbase.dll observe values via both GetEnvironmentVariableW and getenv/_wdupenv_s.
+void SetProcessEnv(const wchar_t* name, const std::wstring& value) {
+    SetEnvironmentVariableW(name, value.c_str());
+    _wputenv_s(name, value.c_str());
+}
+
 /// Opens the native ARM64 ART runtime and creates the one interpreter VM for this process.
 JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const ArtStage& stage,
                   const std::wstring& native, const std::wstring& graphics, const std::wstring& guestLibraries, int densityDpi,
@@ -149,11 +156,11 @@ JNIEnv* CreateArt(const std::wstring& bundle, const std::wstring& android, const
         if (boot.back() != ':') boot += ';';
         boot += Utf8(path);
     }
-    SetEnvironmentVariableW(L"ANDROID_ROOT", (bundle + L"\\inputs").c_str());
-    SetEnvironmentVariableW(L"ANDROID_DATA", android.c_str());
-    SetEnvironmentVariableW(L"ANDROID_ART_ROOT", (apex + L"art").c_str());
-    SetEnvironmentVariableW(L"ANDROID_I18N_ROOT", (apex + L"i18n").c_str());
-    SetEnvironmentVariableW(L"ANDROID_TZDATA_ROOT", (apex + L"tzdata").c_str());
+    SetProcessEnv(L"ANDROID_ROOT", bundle + L"\\inputs");
+    SetProcessEnv(L"ANDROID_DATA", android);
+    SetProcessEnv(L"ANDROID_ART_ROOT", apex + L"art");
+    SetProcessEnv(L"ANDROID_I18N_ROOT", apex + L"i18n");
+    SetProcessEnv(L"ANDROID_TZDATA_ROOT", apex + L"tzdata");
     std::vector<std::string> values{
         boot, "-Xint", "-Xnoimage-dex2oat", "-Xusejit:false", "-Xuseprofiledjit:false", "-Xgc:SS", "-Xms128m", "-Xmx512m",
         "-XX:HeapMinFree=16m", "-XX:HeapMaxFree=32m",
@@ -587,9 +594,11 @@ int Run(const RunArgs& a) {
     const std::wstring artBundle = bin + L"\\art";
     std::vector<std::wstring> required{fwres, bin + L"\\winapk-bridge.dll"};
     if (art) {
+        const std::wstring localSkia = artBundle + L"\\skia\\skiko-windows-arm64.dll";
+        const std::wstring sharedSkia = bin + L"\\skia\\skiko-windows-arm64.dll";
         required.insert(required.end(), {artBundle + L"\\framework.jar", artBundle + L"\\libart-link-probe.dll",
             artBundle + L"\\libicu_jni.dll", artBundle + L"\\libjavacore.dll", artBundle + L"\\libopenjdk.dll",
-            artBundle + L"\\libjavacrypto.dll", artBundle + L"\\skia\\skiko-windows-arm64.dll"});
+            artBundle + L"\\libjavacrypto.dll", Exists(localSkia) ? localSkia : sharedSkia});
     } else {
         required.insert(required.end(), {lib + L"\\android-framework.jar", lib + L"\\macapk-loader.jar"});
     }
@@ -691,14 +700,14 @@ int Run(const RunArgs& a) {
 
     // This process only. MACAPK_BUILD_JAVA_ID keys the app's own dynamic-DEX cache
     // (dalvik.system.MacApkDexConverter), as upstream's main.cpp exports it from build-id.txt.
-    SetEnvironmentVariableW(L"MACAPK_FW_RES_APK", fwres.c_str());
-    SetEnvironmentVariableW(L"WINAPK_FWVIEW_CACHE_DIR", (root + L"\\fwview").c_str());
-    SetEnvironmentVariableW(L"WINAPK_BOOT_START_MS", std::to_wstring(started).c_str());
-    SetEnvironmentVariableW(L"WINAPK_APK_PATH", apkPath.c_str());
-    SetEnvironmentVariableW(L"MACAPK_APK_PATH", apkPath.c_str());
-    if (!art) SetEnvironmentVariableW(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()).c_str());
-    SetEnvironmentVariableW(L"WINAPK_GRAPHICS_MODE", a.graphics.c_str());
-    SetEnvironmentVariableW(L"WINAPK_APK_REQUIRES_VULKAN", apk.vulkanRequired ? L"1" : L"0");
+    SetProcessEnv(L"MACAPK_FW_RES_APK", fwres);
+    SetProcessEnv(L"WINAPK_FWVIEW_CACHE_DIR", root + L"\\fwview");
+    SetProcessEnv(L"WINAPK_BOOT_START_MS", std::to_wstring(started));
+    SetProcessEnv(L"WINAPK_APK_PATH", apkPath);
+    SetProcessEnv(L"MACAPK_APK_PATH", apkPath);
+    if (!art) SetProcessEnv(L"MACAPK_BUILD_JAVA_ID", Wide(id.JavaId()));
+    SetProcessEnv(L"WINAPK_GRAPHICS_MODE", a.graphics);
+    SetProcessEnv(L"WINAPK_APK_REQUIRES_VULKAN", apk.vulkanRequired ? L"1" : L"0");
     const std::string L = Utf8(lib);
     std::vector<std::string> opts = {
         "-Djava.class.path=" + L + "\\android-framework.jar;" + L + "\\macapk-loader.jar;" + L + "\\bcprov-jdk18on-1.79.jar",

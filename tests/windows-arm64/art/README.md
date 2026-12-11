@@ -10,7 +10,24 @@ The experimental Android 13 r84 interpreter runs one VM per Windows ARM64 proces
 
 The upstream source files retain their original notices. The AOSP ART files are Apache-2.0 and libcore includes GPL with the Classpath Exception. Refer to each public source archive for its license and notices. Generated text headers and the two ARM64 assembly leaves derive from the locked public sources. The APK, JAR, DEX and PE outputs live in the build directory. [Upstream provenance](https://github.com/tiann/art-darwin/blob/763fab2/docs/SOURCES.md)
 
-## Rebuild
+## Integrated product build (default)
+
+ART is built and bundled automatically as part of the standard product build and release packages
+(sharing `bin/skia/skiko-windows-arm64.dll` with the product runtime). No WSL, Python, `debugfs`,
+or manual `bin/art/` staging is required. `tools/artprep` fetches and SHA-256-verifies the locked
+public AOSP r84 archives (`aosp-tree-sha256.json`), `art-darwin` (`763fab2`), and Android 33 SDK
+ext4/APEX boot inputs (`sdk33-runtime.sha256.json`) on demand into git-ignored
+`build/windows-arm64/deps/art/`:
+
+```powershell
+.\scripts\windows\build.ps1 -Component All            # includes Java, Skia, Art, Host, ...
+.\scripts\windows\build.ps1 -Component Art            # rebuild/verify bin/art only
+.\scripts\windows\build.ps1 -Configuration Release -Component Host
+```
+
+The manual WSL/Python commands below remain available for standalone fixture experiments.
+
+## Rebuild (standalone fixture workflow)
 
 Run source preparation on a case-sensitive filesystem and use an unused destination path. `materialize_public_r84.py` checks all the archive hashes, applies the two high-heap patches and checks the 34 pre-Darwin file hashes. Then apply the Windows patch.
 

@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string] $ArtBin,
     [Parameter(Mandatory)][string] $FrameworkDex,
     [Parameter(Mandatory)][string] $RuntimeInputs,
-    [Parameter(Mandatory)][string] $SkiaDir,
+    [string] $SkiaDir,
     [Parameter(Mandatory)][string] $WinapkBin
 )
 
@@ -24,9 +24,11 @@ try {
     foreach ($dll in 'libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 'libopenjdk.dll', 'libjavacrypto.dll') {
         Copy-Item -LiteralPath (Join-Path $ArtBin $dll) -Destination $temp
     }
-    New-Item -ItemType Directory -Path "$temp/skia" | Out-Null
-    foreach ($file in 'skiko-windows-arm64.dll', 'icudtl.dat') {
-        Copy-Item -LiteralPath (Join-Path $SkiaDir $file) -Destination "$temp/skia"
+    if ($SkiaDir) {
+        New-Item -ItemType Directory -Path "$temp/skia" | Out-Null
+        foreach ($file in 'skiko-windows-arm64.dll', 'icudtl.dat') {
+            Copy-Item -LiteralPath (Join-Path $SkiaDir $file) -Destination "$temp/skia"
+        }
     }
     Copy-Item -LiteralPath $FrameworkDex -Destination "$temp/framework.jar"
     Rename-Item -LiteralPath $temp -NewName 'art'

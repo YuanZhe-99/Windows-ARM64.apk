@@ -25,10 +25,15 @@ go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 
 运行时的命令见下一节。
 
-### 独立 ART 回归
+### 集成 ART 运行时构建与回归
 
-ARM64 ART 夹具使用锁定的 Android 13 r84 公开源码和 SDK 启动输入。Release 构建执行宿主测试与 E0，
-并生成探针，与产品的 DEX → JVM 后端运行相同的 DEX 夹具。构建输入、命令及预期结果见
+ARM64 Android 13 r84 ART 运行时已直接整合入 `scripts/windows/build.ps1`（`-Component Art`，已包含在
+`-Component All` 中），并随每份 NSIS 安装包、便携 ZIP 与签名更新包发布在 `bin/art/` 下（复用
+`bin/skia/skiko-windows-arm64.dll`）。构建时由 `tools/artprep` 在原生 Windows 上按需拉取并经 SHA-256
+校验锁定的公开 AOSP r84 归档、`art-darwin`（`763fab2`）和 Android 33 SDK 系统镜像启动输入至 Git 忽略的
+`build/windows-arm64/deps/art/`（无需 WSL、Python 或 `debugfs`，也不会把大型 AOSP/SDK 文件提交进仓库）。
+ART 构建会先通过全部 23 项宿主 CTest 与 E0 移动 GC 探针，再暂存 5 个 Release ARM64 DLL、13 份经校验的
+SDK 33 APEX 输入以及经 D8 转换的 `framework.jar`。详细夹具探针与手动命令仍见
 [ART 夹具指南](../../tests/windows-arm64/art/README.md)。
 
 `test_apk_framework.ps1` 使用转为 DEX 的现有 Mac.apk Framework 与 loader JAR 检查生成的
@@ -49,8 +54,9 @@ Release 宿主产物与 Debug 测试二进制隔离。脚本使用已有产物�
 修改源码后须重新构建再打包：清单同时记录源码快照与产物哈希，但不证明构建可重现。
 不安装、不发布。需已有包含 `java.desktop` 的 ARM64 OpenJDK 21
 及 ARM64 Microsoft Visual C++ v14 Redistributable。可传入 `--java-home <绝对路径>`，
-或仅在当前 shell 设置 `WINAPK_JAVA_HOME`。`Bundle` 包（`-Target Bundle` 与 `stage-app-resources.ps1`）包含私有 ARM64 ANGLE（`bin\angle\`）及
-`licenses\ANGLE-LICENSE`；`-Target Cli` 默认不含 ANGLE，除非传入 `-IncludeAngle`。所有打包产物均不含
+或仅在当前 shell 设置 `WINAPK_JAVA_HOME`。`Bundle` 包（`-Target Bundle` 与 `stage-app-resources.ps1`）包含私有 ARM64 ANGLE（`bin\angle\`）、共用
+Skia（`bin\skia\`）、随包捆绑的 ARM64 ART 运行时（`bin\art\`）及其许可证声明（`licenses\ANGLE-LICENSE`、
+`licenses\ART-*.txt`）；`-Target Cli` 默认不含 ANGLE，除非传入 `-IncludeAngle`。所有打包产物均不含
 GPU 驱动、Vulkan loader、doctor JAR 之外的探测产物或夹具 APK。
 客体 Vulkan 清屏使用系统 loader，仍属实验。
 包测试使用全新的数据/配置根目录、中文和空格路径及仅含 Windows 目录的进程级 `PATH`；
@@ -63,8 +69,9 @@ Go 模块展开包通配符时忽略 `./build`。该生成/下载目录可能包
 
 ```powershell
 .\scripts\windows\check-requirements.ps1
-.\scripts\windows\build.ps1 -Component All          # or Java, FrameworkRes, Fixtures, Angle, Skia, Host, NativeProbe, JniProbe
+.\scripts\windows\build.ps1 -Component All          # or Java, FrameworkRes, Fixtures, Angle, Skia, Art, Host, NativeProbe, JniProbe
 .\scripts\windows\build.ps1 -Component Angle        # builds/verifies private ARM64 ANGLE DLLs (included in All)
+.\scripts\windows\build.ps1 -Component Art          # builds/verifies bundled ARM64 ART runtime into bin/art (included in All)
 .\scripts\windows\build.ps1 -Component AngleProbe
 .\scripts\windows\test.ps1 -Suite GraphicsHost      # host-only; not G4
 .\scripts\windows\build.ps1 -Component Host         # after Angle, to enable the Java GLES bridge

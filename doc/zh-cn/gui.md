@@ -91,7 +91,7 @@ MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的
 
 | 调用 | 运行时契约 |
 |---|---|
-| `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report`，包括找到的 Java 运行时（自带或选定、是否原生 ARM64）、机器信息、GPU/Vulkan/ANGLE 清单、Mac.apk 提交，以及每项功能的级别（`works`、`experimental`、`unavailable`） |
+| `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report`，包括找到的 Java 运行时（自带或选定、是否原生 ARM64）、机器信息、GPU/Vulkan/ANGLE/ART 清单、Mac.apk 提交，以及每项功能的级别（`works`、`experimental`、`unavailable`） |
 | `Inspect(ctx, path)` | `winapk inspect --json`：`APK`，包括包名、标签（`resources.arsc`）、版本、大小、SDK 级别、权限、ABI、原生库、GLES/Vulkan 使用、所需的最低 profile（`N0`–`N2`）、结论（`can-run`、`needs-native`、`not-yet`、`unsupported`）和启动器 PNG 图标；不运行任何东西 |
 | `Launch(spec, report)` | 启动 `winapk run --embed <token>`（当前用户的重叠双工命名管道 `\\.\pipe\winapk-<token>` 与双缓冲自上而下 `RGBA8` 共享内存 `Local\winapk-frame-<token>`），或在 `spec.RuntimeWindow` 为 true 时启动不带 `--embed` 的 `winapk run`（运行时自建 Win32 `WinApkAppWindow`，经窗口可见性与 `stderr` 跟踪状态）；持续推送 `State`（`starting`、`running`、`stopped`、带 `PLAN.md` §14.2 类别的 `failed`、图形后端、结构化日志条目）及嵌入式 `*image.RGBA` 帧；单份 `LogsDir` 日志限制为 4 MiB，并将归档清理至最多 10 个文件 / 20 MiB |
 | `Process.Stop`、`Kill`、`Focus`、`Back`、`Resize`、输入 | 发送优雅 `stop`（嵌入模式走双工管道 `WM_CLOSE`，`RuntimeWindow` 模式直接向 `WinApkAppWindow` 投递 `WM_CLOSE`）、立即 `Kill`、独立窗口前置 `Focus`、`back`、以 DIP 计的 `resize` 以及 `pointer`、`wheel`、`key`、`text`，不耦合 Win32 线程输入队列 |

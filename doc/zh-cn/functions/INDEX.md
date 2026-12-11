@@ -22,7 +22,8 @@
 | `tests/windows-arm64/guest-elf` | 客体 ELF 源码：`n0`（T05）、`negative`（T06）、`modules`（T07）、`threads`（T08）、`jni`（T09 基础）；构建参数、依赖及期望结果/拒绝 | `fixtures.psd1`、`root_value`、`t08_case`、`t09_case` |
 | `internal/version` | 产品版本 | `Version`、`Older` |
 | `tools/checkdocs` | 文档镜像检查 | `main` |
-| `tests/windows-arm64/art` | 独立 Android 13 r84 ARM64 ART 构建、Windows libcore 文件与环境操作、E0 移动 GC、双后端 DEX 夹具、APK Framework、Win32 呈现、Skia 光栅与客体 JNI 探针（[development.md](../development.md)） | `build_release.ps1`、`register_libcore_io_Linux`、`test_backends.ps1`、`test_apk_framework.ps1`、`test_win32_frames.ps1`、`test_skia_raster.ps1`、`test_guest_jni_art.ps1`、`stage_winapk_art.ps1` |
+| `tools/artprep` | 纯 Go 按需 ART 输入准备工具：原生 Windows 上完成经校验的 SDK 33 ext4/APEX 启动输入提取（`sdk33`）与 NTFS 安全的 AOSP r84 + `art-darwin` 源码装配（`aosp`），无需 WSL、Python 或 `debugfs` | `main`、`OpenExt4`、`runSDK33`、`runAOSP`、`findSystemExtent` |
+| `tests/windows-arm64/art` | 集成 Android 13 r84 ARM64 ART 构建（`build.ps1 -Component Art`）、Windows libcore 文件与环境操作、E0 移动 GC、双后端 DEX 夹具、APK Framework、Win32 呈现、Skia 光栅与客体 JNI 探针（[development.md](../development.md)） | `build_release.ps1`、`register_libcore_io_Linux`、`test_backends.ps1`、`test_apk_framework.ps1`、`test_win32_frames.ps1`、`test_skia_raster.ps1`、`test_guest_jni_art.ps1`、`stage_winapk_art.ps1` |
 | `macapk/runtime/java/android/graphics/ArtRasterCanvas.java` | 用于可写 ARGB_8888 位图的 Windows ART 实验性 Skia 光栅后备 | `Canvas.setBitmap`、`ArtRasterCanvas.drawRect`、`Bitmap.artRasterPixels` |
 | `macapk/runtime/java/android/os/Process.java` | ART 和 JVM 权限检查及异常报告使用的 Android 进程标识 | `Process.myPid`、`Process.myUid` |
 | `macapk/runtime/java/com/macapk/loader/ArscReader.java`、`ResourceIndex.java` | APK 资源解析、Framework 引用名称、按配置选择 Framework 资源视图及磁盘缓存读回 | `parseFrameworkIndex`、`parseFrameworkSlice`、`macapkBuildFwView`、`macapkLoadFwViewFromDisk` |

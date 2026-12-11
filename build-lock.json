@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "checked": "2026-12-10",
+  "checked": "2026-12-11",
   "notes": "PLAN.md §7: every dependency except Mac.apk, Go and MyGo is locked here. Those three follow their latest versions; their entries record what the last build used. 'status' is locked (in use and verified on the build machine), chosen (decided, not installed yet) or deferred (chosen in a later phase). doc/en-us/development.md explains how each is installed.",
   "followed": {
     "macapk": { "commit": "86d40053e18a748e629f858ec58031ecba6b69ef", "source": "https://github.com/kksimp/Mac.apk main", "license": "AGPL-3.0-or-later (dual-licensed upstream)" },
@@ -76,6 +76,20 @@
       "sha256": "17109a3d107b0877afc387050c7bca438b517c9dac746724b366dce616fad78d",
       "license": "Apache-2.0 (Skiko) AND BSD-3-Clause (Google Skia) AND ICU",
       "use": "P8 AGSL RuntimeShader and RenderEffect GPU execution over hardware Direct3D 12 (NativeSkiaD3D12 + skiko-windows-arm64.dll, T15)"
+    },
+    "art": {
+      "status": "locked",
+      "name": "Android 13 r84 ARM64 ART (Windows interpreter)",
+      "aospBase": "android-13.0.0_r84",
+      "aospTreeLock": "tests/windows-arm64/art/aosp-tree-sha256.json",
+      "upstreamCommit": "763fab2da2e8609485bc877d2f5c88183a5e1b79",
+      "upstreamUrl": "https://github.com/tiann/art-darwin/archive/763fab2da2e8609485bc877d2f5c88183a5e1b79.tar.gz",
+      "windowsPatch": "tests/windows-arm64/art/r84-windows.patch",
+      "sdk33Url": "https://dl.google.com/android/repository/sys-img/android/arm64-v8a-33_r02.zip",
+      "sdk33Sha256": "55ba9a20d473dd5351c77342016956342c40375f3e073b65a43dc9db13ccc5c6",
+      "sdk33Lock": "tests/windows-arm64/art/sdk33-runtime.sha256.json",
+      "license": "Apache-2.0 (AOSP ART/Conscrypt/art-darwin) AND GPL-2.0-only WITH Classpath-exception-2.0 (libcore ojluni) AND Unicode/ICU AND OpenSSL/ISC (BoringSSL) AND MIT (Expat/BouncyCastle) AND BSD-2-Clause (lz4) AND Zlib",
+      "use": "Bundled Windows ARM64 ART runtime (bin\\art\\: 5 ARM64 DLLs, D8-converted framework.jar, and 13 SDK 33 APEX boot JARs/ICU/tzdata), sharing bin\\skia\\skiko-windows-arm64.dll"
     }
   },
   "guest": {

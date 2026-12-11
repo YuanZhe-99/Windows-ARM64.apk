@@ -92,6 +92,7 @@ struct Report {
     JvmInfo jvm;
     VulkanInfo vulkan;
     bool angleFilesArm64 = false; ///< private EGL/GLES PE files found
+    bool artFilesArm64 = false;   ///< bundled ARM64 ART DLLs, framework.jar, boot inputs and Skiko found
     std::vector<AngleBackend> angleBackends; ///< hardware backends verified via headless 1x1 Pbuffer
     std::vector<std::string> guestNativeProfiles; ///< restricted profiles whose helpers are present
     /// Stable identifiers of what this build cannot do yet (PLAN.md §14.2 style), each with

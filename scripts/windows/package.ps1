@@ -66,6 +66,26 @@ if ($bundleAngle -or (Test-Path -LiteralPath (Join-Path $angleBin 'libEGL.dll'))
     }
     Copy-Payload $angleBin 'angle.json' 'bin\angle\angle.json'
 }
+$skikoDir = Join-Path $build 'bin\skia'
+foreach ($file in 'skiko-windows-arm64.dll','icudtl.dat') {
+    Copy-Payload $skikoDir $file "bin\skia\$file"
+}
+$artDir = Join-Path $build 'bin\art'
+foreach ($dll in 'libart-link-probe.dll','libicu_jni.dll','libjavacore.dll','libopenjdk.dll','libjavacrypto.dll') {
+    Copy-Payload $artDir $dll "bin\art\$dll"
+}
+foreach ($artFile in 'framework.jar','art.json') {
+    Copy-Payload $artDir $artFile "bin\art\$artFile"
+}
+$sdk33Lock = Get-Content -LiteralPath (Join-Path $repo $lock.host.art.sdk33Lock) -Raw | ConvertFrom-Json -AsHashtable
+foreach ($artInput in ($sdk33Lock.Keys | Sort-Object)) {
+    $relInput = "inputs\$($artInput.Replace('/', '\'))"
+    Copy-Payload $artDir $relInput "bin\art\$relInput"
+    $stagedInput = Join-Path $stage "bin\art\$relInput"
+    if ((Get-FileHash -LiteralPath $stagedInput -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sdk33Lock[$artInput].sha256) {
+        throw "ART SDK 33 input SHA-256 mismatch: $artInput"
+    }
+}
 # Reject a mixed Debug/Release build tree, including Debug CRT imports in dependency DLLs.
 $readobj = Join-Path (Split-Path (Find-AndroidNdk)) 'llvm-readobj.exe'
 foreach ($file in Get-ChildItem $stage -File -Recurse | Where-Object Extension -in '.dll','.exe') {
@@ -77,13 +97,6 @@ foreach ($file in Get-ChildItem $stage -File -Recurse | Where-Object Extension -
 
 foreach ($file in 'android-framework.jar','macapk-loader.jar','bcprov-jdk18on-1.79.jar') {
     Copy-Payload $build "lib\$file" "lib\$file"
-}
-$skikoDir = Join-Path $build 'bin\skia'
-if (Test-Path -LiteralPath (Join-Path $skikoDir 'skiko-windows-arm64.dll')) {
-    Copy-Payload $skikoDir 'skiko-windows-arm64.dll' 'bin\skia\skiko-windows-arm64.dll'
-    if (Test-Path -LiteralPath (Join-Path $skikoDir 'icudtl.dat')) {
-        Copy-Payload $skikoDir 'icudtl.dat' 'bin\skia\icudtl.dat'
-    }
 }
 foreach ($module in 'java_base_patch','jdk_unsupported_patch') {
     $root = Join-Path $build "lib\$module"
@@ -125,6 +138,9 @@ foreach ($dep in @('zlib','sqlite3','capstone','vulkan-headers','liblzma')) {
 if (Test-Path -LiteralPath (Join-Path $stage 'bin\angle\libEGL.dll')) {
     Copy-Payload $build 'deps\angle\LICENSE' 'licenses\ANGLE-LICENSE'
 }
+Copy-Payload $repo 'tests\windows-arm64\art\LICENSE-APACHE' 'licenses\ART-APACHE-2.0.txt'
+Copy-Payload $repo 'tests\windows-arm64\art\LICENSE-libcore' 'licenses\ART-libcore-GPL2-CE.txt'
+Copy-Payload $repo 'tests\windows-arm64\art\NOTICE-art-darwin' 'licenses\ART-darwin-NOTICE.txt'
 if ($lock.guest.frameworkRes.source -notmatch 'tag (\S+),') { throw 'Missing framework resource source tag' }
 Copy-Payload $build "framework-res\work-$($Matches[1])\src\NOTICE" 'licenses\AOSP-framework-res-NOTICE'
 foreach ($lang in 'en-us','zh-cn') {

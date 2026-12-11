@@ -1,0 +1,20 @@
+{
+  "art": "70cb156fe006aed64d965dbf6f9d54e6c69658d2cbde351fe974d5a0e9625ae9",
+  "external/boringssl": "128d1378ae0285b7a1d043595b6d05f8ecd0f794ab550addbe7a384a0218721e",
+  "external/conscrypt": "bcf4ffe5704e6b5957c6161ef64796a9c5afacdef10c2ec285f6bcb007a10b77",
+  "external/cpu_features": "bede165bedfba1bb6474f27cacae803358ba82cf94de9b984aeddf8b05cf17f9",
+  "external/dlmalloc": "64b3c2a762c3d7b75208728cb006489461670d9873f054c3172f08b0a3f5b765",
+  "external/expat": "2a949a8de45501f760cac4a2fd17606e0ee993b8e32a83a38e290b3b67d2481a",
+  "external/googletest": "85ddb7faa22e7e50b72ccd70a36a90032b5c7090e935b9913b5ff2d22169a2e4",
+  "external/icu": "56dfd74b9ddedb6896609bbc02d72e9e2084798a1c7d6cd1340d68ba86609f17",
+  "external/lz4": "088f38023d2f7e6b65461fe036b03a82d4190393c7a3c9f5e7142db1dab0c468",
+  "external/lzma": "d2d99875be84eca4bd913b42444e724ef8a09595f5643ea1633910190d6c2000",
+  "external/zlib": "2a763bbe01ca8d6c6491a47a5e3479718df453af17b77d4737e294b2aa3959b2",
+  "libcore": "8726ebcda529e97dd7e6ba28e3600c1f98290446bbee5afde0486c4c749a0634",
+  "libnativehelper": "8aadf9e23e72bcbd2c462aad1dc3e0999ec1255d26e5680f66b18b3372e563b5",
+  "system/core": "192f2b216428fd419747efb9858e0232d098f033116606b38a13eaa0c453340d",
+  "system/libbase": "d11ac20b8c28b4550c3dedc0fd0e148e3060879ced6ff4e4c91c829020bed60b",
+  "system/libziparchive": "8f0d6820339e7e38d58a5b51ae8ce0583cd78a455281da79bd913dd0d8cbbe47",
+  "system/logging": "0560fddb528bc9735fde211447f2cecea9023bfd9c0769177c8c6a4c39286cc5",
+  "system/unwinding": "f7bac54aeabb7a8b9fdd64452e063bbd6c84b55c37762cf3558d548350072b08"
+}

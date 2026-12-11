@@ -453,3 +453,16 @@ JVM 产品的 G0 至 G3 保持已记录的 `PASS` 状态。独立的 ART 启动�
 | Go、MyGo 与嵌入套件 | PASS | `gofmt`、`go vet`、`go test`（含 `CGO_ENABLED=0`）、`mygo vet`、`mygo i18n check`（429 条消息）、`checkdocs`、`TestRealARTRuntimeEmbed`（30.9 秒）和 `TestRealRuntimeEmbed`（19.7 秒）全部通过 |
 
 此前启动 `winapk.exe` 使用了 `HideWindow: true`（`STARTF_USESHOWWINDOW` / `SW_HIDE`），导致 Windows 抑制运行时独立窗口的首次 `ShowWindow`；将 `hideConsole` 改为 `CREATE_NO_WINDOW` 后修复该问题并保持无控制台窗口。改动前对 `hello-jni.apk` 做拒绝测试时，复现过一次已知的 MyGo `v1.0.0-beta.10` 原生弹出菜单后局部重绘缺陷（仅脏区绘制、控件仍可通过 UIA 响应）；改动后重跑与 MyAnime 运行中未再出现。本轮范围之外：ART 嵌入式 GLES、MyAnime 视频/WebView、客体 Vulkan/G4（`BLOCKED`）、G5（`NOT_RUN`）、D 层（`NOT_RUN`）和 macOS 回归（`NOT_RUN`）。
+
+## 集成 ART 运行时打包验收
+
+2026-12-11，Windows 11 ARM64 build 26300、Snapdragon Compute Platform、Adreno 8cx Gen 3、JDK 21.0.13.0.2（`WINAPK_JAVA_HOME`）、clang-cl 22.1.3、MSVC 14.51.36231、Go `1.27.5`、MyGo `v1.0.0-beta.11`、Mac.apk `86d4005`。ARM64 Android 13 r84 ART 运行时已从独立手动暂存整合入产品构建（`build.ps1 -Component Art` / `-Component All`）、`stage-app-resources.ps1`、`package.ps1` 与 GitHub Actions CI，由纯 Go 工具 `tools/artprep` 按需拉取并校验 AOSP r84（`tests/windows-arm64/art/aosp-tree-sha256.json`）、`art-darwin`（`763fab2`）与 Android 33 SDK ext4/APEX 启动输入，无需 WSL、Python 或 `debugfs`。
+
+| 检查 | 状态 | 证据 |
+|---|---|---|
+| `tools/artprep` 纯 Go 提取与源码装配 | PASS | 直接从 `system.img`（`ext4`）提取全部 13 份锁定 SDK 33 APEX 文件并校验 SHA-256；在原生 NTFS 上拉取并校验全部 18 个必需 AOSP r84 仓库 + 34 个 Darwin 前置哈希，顺利应用 `r84-windows.patch`；`go test ./tools/artprep`（CGO 与 `CGO_ENABLED=0`）通过 |
+| `build.ps1 -Component Art` 与 `-Component All` | PASS | 编译 5 个 Release ARM64 ART DLL（`libart-link-probe.dll`、`libicu_jni.dll`、`libjavacore.dll`、`libjavacrypto.dll`、`libopenjdk.dll`），通过 23/23 宿主 CTest 与 E0 移动 GC 探针，经 D8 转换 `framework.jar`，复用 `bin/skia/skiko-windows-arm64.dll`（节省 22.2 MB）并镜像至 Debug 与 Release 宿主目录 |
+| `test.ps1 -Suite Host`、`Native`、`Bionic`、`Jni`、`DexJob`、`ArtGuest` | PASS | `T01.art.inventory`（`files=True`，18 个 ARM64 PE）、全部 `T03.art.*` / `T09.art.*` / `T11.art-d3d11` 检查以及 `TestRealARTRuntimeEmbed`（32.5 秒）全部通过 |
+| NSIS 安装包与便携 Bundle ZIP（`T14.package.*`） | PASS | `mygo build -platform windows/arm64` 生成 `windows-arm64-apk-setup-*.exe`（73.3 MB）；`package.ps1 -Target Bundle` 生成 113.4 MB ZIP（143 个载荷文件、16 个 ARM64 PE）；`T14.package.art` 在无 Java 环境的全新中文解压目录中运行 `hello-art-view.apk`，渲染 100% 非零位图帧并正常退出 0 |
+
+首次运行 `T14.package.art` 捕获到一个仅在 Release 构建复现的 UCRT 缺陷：Release `winapk.exe` 与 `libicu_jni.dll`/`libjavacore.dll` 共用 `ucrtbase.dll`，其缓存的 `_wdupenv_s` 环境未同步 `SetEnvironmentVariableW(L"ANDROID_I18N_ROOT", ...)`。修改 `run.cpp`（`SetProcessEnv` 同时调用 `SetEnvironmentVariableW` 与 `_wputenv_s`）并将 `icu_jni_entry_windows.cpp`、`javacore_entry_windows.cpp` 改为 `GetEnvironmentVariableW` 后问题修复，并由 `T14.package.art`、`ArtGuest` 与 `TestRealARTRuntimeEmbed` 复验通过。本机 GPU 的 Dozen 转译 Vulkan 驱动上客体 Vulkan / G4 仍为 `BLOCKED`；macOS 回归为 `NOT_RUN`。

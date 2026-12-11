@@ -117,6 +117,8 @@ function Test-Host {
                     elseif ($env:GITHUB_ACTIONS) { $true }
                     else { $probedNames -contains 'd3d11' }
     Check 'T01.angle.inventory' ($r.graphics.angleFilesArm64 -eq $privateAngle -and $angleProbeOk) "files=$privateAngle backends=$($probedNames -join ',')"
+    $bundledArt = (Test-Path (Join-Path $out 'bin\art\libart-link-probe.dll')) -and (Test-Path (Join-Path $out 'bin\art\framework.jar'))
+    Check 'T01.art.inventory' ($r.runtime.artFilesArm64 -eq $bundledArt) "files=$bundledArt"
     Check 'T01.guestVulkan.off' ($r.runtime.guestVulkan -eq $false) 'guest Vulkan is not reported as available'
     Check 'T01.runtime.inventory' ($r.runtime.frameworkCommit -match '^[0-9a-f]{7}$' -and @($r.runtime.guestNativeProfiles) -contains 'N0') "macapk=$($r.runtime.frameworkCommit) profiles=$(@($r.runtime.guestNativeProfiles) -join ',')"
 
@@ -1431,8 +1433,12 @@ function Test-Package {
     $badPe = @($pe | Where-Object { (Get-PeMachine $_.FullName) -ne 'ARM64' })
     $isBundle = $manifest.PSObject.Properties['target'] -and $manifest.target -eq 'bundle'
     $frontendOk = if ($isBundle) { Test-Path -LiteralPath (Join-Path $install 'Windows-ARM64.apk.exe') } else { $true }
-    $minPe = if ($isBundle) { 6 } else { 5 }
-    $archived = $manifest.arch -eq 'arm64' -and $manifest.configuration -eq 'Release' -and $frontendOk -and
+    $artBundled = $hashes.ContainsKey('bin/art/libart-link-probe.dll') -and $hashes.ContainsKey('bin/art/framework.jar') -and
+        $hashes.ContainsKey('bin/art/art.json') -and $hashes.ContainsKey('bin/skia/skiko-windows-arm64.dll') -and
+        $hashes.ContainsKey('licenses/ART-APACHE-2.0.txt') -and $hashes.ContainsKey('licenses/ART-libcore-GPL2-CE.txt') -and
+        $hashes.ContainsKey('licenses/ART-darwin-NOTICE.txt')
+    $minPe = if ($isBundle) { 12 } else { 11 }
+    $archived = $manifest.arch -eq 'arm64' -and $manifest.configuration -eq 'Release' -and $frontendOk -and $artBundled -and
         $hashes.Count -eq $listed.Count -and $bad.Count -eq 0 -and $badPe.Count -eq 0 -and $pe.Count -ge $minPe -and
         (Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant() -eq $manifest.source.sha256
     if ($archived) {
@@ -1462,11 +1468,26 @@ function Test-Package {
         $missing = & $winapk run $fixture --native=restricted --data-dir (Join-Path $root '缺少 JVM') 2>&1
         Check 'T14.package.dependencies' ($inspectExit -eq 0 -and ($inspect -join "`n") -match 'org\.winapk\.fixture\.jni' -and
             $LASTEXITCODE -eq 69 -and ($missing -join "`n") -match 'DEPENDENCY_MISSING: no JVM found') 'inspect works without Java; run refuses missing JVM before boot'
+        $artFixture = Join-Path $root '样例 ART.apk'
+        Copy-Item -LiteralPath (Join-Path $repo 'tests\fixtures\hello-art-view.apk') -Destination $artFixture
+        $script:appSize = '200x280'
+        $artLog = Join-Path $root 'art-run.log'
+        $artProc = Start-App $artFixture (Join-Path $root 'ART 数据') $artLog 'off' 'off' '' 'art'
+        try {
+            $ah = Find-AppWindow $artProc.Id 'ART View fixture' 60 $artProc
+            $aFrame = Wait-Log $artLog 'ViewCanvasDriver: macapkDrawFrame fire #1 present \d+x\d+ nonzero=[1-9]\d*/' 60 $artProc
+            $aCode = if ($ah) { Close-App $ah $artProc }
+            $aText = Read-Log $artLog
+            Check 'T14.package.art' ($ah -and $aFrame -and $aCode -eq 0 -and $aText -match 'stage art-created') 'bundled ART renders real bitmap frame and exits 0 from unpacked Unicode ZIP without Java'
+        } finally {
+            if (!$artProc.HasExited) { $artProc.Kill(); $artProc.WaitForExit() }
+            $artProc.Dispose()
+        }
         $env:WINAPK_JAVA_HOME = $jdk
         $doctor = & $winapk doctor --json | ConvertFrom-Json
         Check 'T14.package.doctor' ($LASTEXITCODE -eq 0 -and $doctor.jvm.started -eq 'ok' -and
             $doctor.jvm.arch -eq 'arm64' -and $doctor.jvm.source -eq 'WINAPK_JAVA_HOME' -and
-            $doctor.graphics.angleFilesArm64) 'external ARM64 JVM; bundled native ARM64 ANGLE verified'
+            $doctor.graphics.angleFilesArm64 -and $doctor.runtime.artFilesArm64) 'external ARM64 JVM; bundled native ARM64 ANGLE and ART verified'
         $script:appSize = '360x720'
         $log = Join-Path $root 'run.log'
         $p = Start-App $fixture (Join-Path $root '应用 数据') $log 'restricted'

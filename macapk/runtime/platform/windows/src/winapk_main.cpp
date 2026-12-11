@@ -59,6 +59,8 @@ void Limitations(Report& r) {
     add("GUEST_ABI_UNSUPPORTED", "guest native defaults off; restricted C/JNI profile only, not arbitrary NDK/C++/ELF TLS or graphics compatibility");
     if (!r.angleFilesArm64)
         add("ANGLE_DLLS_MISSING", "private ARM64 libEGL.dll/libGLESv2.dll not found; the Java bitmap path is independent");
+    if (!r.artFilesArm64)
+        add("ART_BUNDLE_MISSING", "bundled ARM64 ART runtime (bin/art) not found; the default Java runtime is independent");
     if (r.vulkan.loader != "available") {
         add("GRAPHICS_CAPABILITY_MISSING", "Vulkan loader: " + r.vulkan.loader);
     } else if (r.vulkan.devices.empty()) {
@@ -121,6 +123,7 @@ void PrintJson(const Report& r) {
         o += (i ? ", " : "") + Json(r.guestNativeProfiles[i]);
     const bool vkPoc = r.vulkan.loader == "available" && r.vulkan.win32SurfaceExtension && !r.vulkan.devices.empty();
     o += "], \"guestVulkan\": false, \"guestVulkanProfile\": " + Json(vkPoc ? "T13-fixture-poc" : "") +
+         ", \"artFilesArm64\": " + Bool(r.artFilesArm64) +
          ", \"frameworkCommit\": " + Json(r.frameworkCommit) + " },\n  \"limitations\": [";
     for (size_t i = 0; i < r.limitations.size(); ++i) {
         o += std::string(i ? "," : "") + "\n    { \"id\": " + Json(r.limitations[i].first) + ", \"reason\": " + Json(r.limitations[i].second) + " }";
@@ -157,6 +160,7 @@ void PrintText(const Report& r) {
         printf("          %s%s: %s (%s)\n", ab.backend.c_str(), ab.translated ? " (translated)" : "",
                ab.gles.c_str(), ab.renderer.c_str());
     }
+    printf("ART       bundled ARM64 runtime %s\n", r.artFilesArm64 ? "found" : "not found");
     printf("Not yet:\n");
     for (const auto& [id, why] : r.limitations) printf("  %s: %s\n", id.c_str(), why.c_str());
 }
@@ -241,6 +245,29 @@ int wmain(int argc, wchar_t** argv) {
     ProbeVulkan(r, present);
     r.angleFilesArm64 = PeArch(dir + L"\\angle\\libEGL.dll") == "arm64" &&
                         PeArch(dir + L"\\angle\\libGLESv2.dll") == "arm64";
+    {
+        auto fileExists = [](const std::wstring& p) {
+            const DWORD a = GetFileAttributesW(p.c_str());
+            return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
+        };
+        const std::wstring artDir = dir + L"\\art";
+        const std::wstring apex = artDir + L"\\inputs\\apex\\com.android.";
+        bool ok = fileExists(artDir + L"\\framework.jar") &&
+                  fileExists(apex + L"i18n\\etc\\icu\\icudt70l.dat");
+        for (const auto* dll : {L"libart-link-probe.dll", L"libicu_jni.dll", L"libjavacore.dll",
+                                L"libopenjdk.dll", L"libjavacrypto.dll"}) {
+            ok = ok && PeArch(artDir + L"\\" + dll) == "arm64";
+        }
+        for (const auto* jar : {L"art\\javalib\\core-oj.jar", L"art\\javalib\\core-libart.jar",
+                                L"art\\javalib\\okhttp.jar", L"art\\javalib\\bouncycastle.jar",
+                                L"art\\javalib\\apache-xml.jar", L"i18n\\javalib\\core-icu4j.jar",
+                                L"conscrypt\\javalib\\conscrypt.jar"}) {
+            ok = ok && fileExists(apex + jar);
+        }
+        const bool skikoOk = PeArch(dir + L"\\skia\\skiko-windows-arm64.dll") == "arm64" ||
+                             PeArch(artDir + L"\\skia\\skiko-windows-arm64.dll") == "arm64";
+        r.artFilesArm64 = ok && skikoOk;
+    }
     if (r.angleFilesArm64 && r.host.processArch == "arm64") {
         bool vkTranslated = !r.vulkan.devices.empty();
         for (const VulkanDevice& d : r.vulkan.devices) {

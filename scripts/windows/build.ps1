@@ -14,19 +14,21 @@ NativeProbe builds native-probe.exe, the guest formatting helper and ELF fixture
 with the NDK.
 JniProbe builds the real-JVM JNI probe, Android JNI/Bionic helpers and T09 fixture recipes.
 Angle builds pinned ARM64 ANGLE DLLs; AngleProbe builds only the optional host experiment.
+Art builds and verifies the bundled ARM64 Android 13 r84 ART runtime (5 ARM64 DLLs, SDK 33
+boot inputs and D8-converted framework.jar) into build/windows-arm64/bin/art/.
 
 Output goes to build/windows-arm64/ (lib/ and bin/). Nothing outside the
 repository is changed, and nothing is installed.
 
 .PARAMETER Component
-Java, FrameworkRes, Fixtures (the APKs), Host, NativeProbe, JniProbe, Angle, AngleProbe, or All.
+Java, FrameworkRes, Fixtures (the APKs), Host, NativeProbe, JniProbe, Angle, AngleProbe, Skia, Art, or All.
 
 .PARAMETER Configuration
 Debug or Release (Host only).
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Java', 'FrameworkRes', 'Fixtures', 'Host', 'NativeProbe', 'JniProbe', 'Angle', 'AngleProbe', 'Skia', 'All')]
+    [ValidateSet('Java', 'FrameworkRes', 'Fixtures', 'Host', 'NativeProbe', 'JniProbe', 'Angle', 'AngleProbe', 'Skia', 'Art', 'All')]
     [string]$Component = 'All',
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Debug'
@@ -841,6 +843,20 @@ function Build-Host([string]$Target = '') {
             Copy-Item -LiteralPath $gf.FullName -Destination (Join-Path $relGuest $gf.Name) -Force
         }
     }
+    $skiaStaged = Join-Path $out 'bin\skia'
+    if ($Configuration -eq 'Release' -and (Test-Path (Join-Path $skiaStaged 'skiko-windows-arm64.dll'))) {
+        $relSkia = Join-Path $bin 'skia'
+        New-Item -ItemType Directory -Force $relSkia | Out-Null
+        foreach ($sf in Get-ChildItem $skiaStaged -File) {
+            Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $relSkia $sf.Name) -Force
+        }
+    }
+    $artStaged = Join-Path $out 'bin\art'
+    if ($Configuration -eq 'Release' -and (Test-Path (Join-Path $artStaged 'libart-link-probe.dll'))) {
+        $relArt = Join-Path $bin 'art'
+        if (Test-Path -LiteralPath $relArt) { Remove-Item -LiteralPath $relArt -Recurse -Force }
+        Copy-Item -LiteralPath $artStaged -Destination $relArt -Recurse -Force
+    }
     foreach ($f in Get-ChildItem $bin -Include *.exe, *.dll -Recurse) {
         $m = Get-PeMachine $f.FullName
         if ($m -ne 'ARM64') { throw "$($f.Name) is $m, not ARM64 (AGENTS.md: native means native)" }
@@ -895,6 +911,267 @@ function Build-Skia {
     Write-Step "skiko-windows-arm64.dll ($($skia.version)): ARM64 staged at $destDir"
 }
 
+<# Computes a deterministic SHA-256 over all native ART build inputs, lock entries and compiler metadata. #>
+function Get-ArtSourceHash($Lock) {
+    $artSrc = Join-Path $repo 'tests\windows-arm64\art'
+    $buildScripts = @('CMakeLists.txt', 'build_release.ps1', 'check_runtime_headers.ps1', 'link_runtime_probe.ps1', 'start_linked_e0.ps1', 'run_art_e0.ps1')
+    $buildExts = @('.h', '.c', '.cc', '.cpp', '.S', '.cmake', '.def', '.inc', '.patch', '.json')
+    $files = @(Get-ChildItem -LiteralPath $artSrc -File -Recurse | Where-Object {
+        ($_.Extension -in $buildExts) -or ($_.Name -in $buildScripts)
+    } | Sort-Object FullName)
+    $sb = [Text.StringBuilder]::new()
+    $lockChunk = ([ordered]@{
+        art        = $Lock.host.art
+        clangCl    = $Lock.host.'clang-cl'
+        msvc       = $Lock.host.msvc
+        windowsSdk = $Lock.host.windowsSdk
+    } | ConvertTo-Json -Depth 10 -Compress)
+    [void]$sb.AppendLine("LOCK=$lockChunk")
+    foreach ($f in $files) {
+        $rel = [IO.Path]::GetRelativePath($artSrc, $f.FullName).Replace('\', '/')
+        $bytes = [IO.File]::ReadAllBytes($f.FullName)
+        # Normalize CRLF -> LF so checkouts with different line endings share one cache key.
+        $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+        $h = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+        [void]$sb.AppendLine("$rel=$h")
+    }
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sb.ToString()))).ToLowerInvariant()
+}
+
+<#
+Builds and verifies the bundled Windows ARM64 ART runtime into build\windows-arm64\bin\art\.
+Inputs come from build-lock.json (host.art) and are fetched/extracted on demand via tools/artprep
+into git-ignored build\windows-arm64\deps\art\ (never committed). Reuses cached native DLLs and
+SDK 33 inputs when hashes match, and always rebuilds framework.jar via D8 when Mac.apk's Java JARs change.
+#>
+function Build-Art {
+    $lock = Get-Content (Join-Path $repo 'build-lock.json') -Raw | ConvertFrom-Json
+    $artLock = $lock.host.art
+    $jdk = Find-Jdk
+    $sdk = Find-AndroidSdk
+    $d8 = Join-Path $sdk.BuildTools 'lib\d8.jar'
+    if (-not (Test-Path -LiteralPath $d8)) { throw "Missing d8.jar at $d8" }
+
+    $fwJar = Join-Path $out 'lib\android-framework.jar'
+    $loaderJar = Join-Path $out 'lib\macapk-loader.jar'
+    if (-not (Test-Path -LiteralPath $fwJar) -or -not (Test-Path -LiteralPath $loaderJar)) {
+        throw 'Missing android-framework.jar or macapk-loader.jar: run build.ps1 -Component Java first'
+    }
+
+    $artDeps = Join-Path $out 'deps\art'
+    $inputsDir = Join-Path $artDeps 'inputs'
+    $artBinCache = Join-Path $artDeps 'art-bin'
+    $dllNames = @('libart-link-probe.dll', 'libicu_jni.dll', 'libjavacore.dll', 'libopenjdk.dll', 'libjavacrypto.dll')
+    $sdk33LockPath = Join-Path $repo $artLock.sdk33Lock
+    $sdk33Lock = Get-Content -LiteralPath $sdk33LockPath -Raw | ConvertFrom-Json -AsHashtable
+    $sourceHash = Get-ArtSourceHash $lock
+
+    # 1. Ensure verified SDK 33 APEX boot JARs and ICU/tzdata inputs (pure Go, zero WSL/debugfs).
+    $sdkArgs = @(
+        'run', './tools/artprep', 'sdk33',
+        '-url', $artLock.sdk33Url,
+        '-zip-sha256', $artLock.sdk33Sha256,
+        '-zip-cache', (Join-Path $artDeps 'downloads\arm64-v8a-33_r02.zip'),
+        '-lock', $sdk33LockPath,
+        '-out', $inputsDir
+    )
+    $legacyZip = Join-Path $repo 'build\art-study\android-33-default-arm64-r02.zip'
+    if (Test-Path -LiteralPath $legacyZip) { $sdkArgs += @('-extra-zip', $legacyZip) }
+    if ($env:GITHUB_ACTIONS) { $sdkArgs += '-delete-zip' }
+    Push-Location $repo
+    try { Invoke-Checked 'go' $sdkArgs } finally { Pop-Location }
+
+    # 2. Ensure compiled Release ARM64 ART native DLLs (reused when sourceHash + PE hashes match).
+    $nativeMetaPath = Join-Path $artBinCache 'art-native.json'
+    $nativeReady = $false
+    $dllHashes = [ordered]@{}
+    if (Test-Path -LiteralPath $nativeMetaPath) {
+        try {
+            $meta = Get-Content -LiteralPath $nativeMetaPath -Raw | ConvertFrom-Json
+            $ok = ($meta.sourceHash -eq $sourceHash)
+            if ($ok) {
+                foreach ($dll in $dllNames) {
+                    $p = Join-Path $artBinCache $dll
+                    if (-not (Test-Path -LiteralPath $p) -or (Get-PeMachine $p) -ne 'ARM64' -or
+                        (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $meta.sha256.$dll) {
+                        $ok = $false; break
+                    }
+                    $dllHashes[$dll] = $meta.sha256.$dll
+                }
+            }
+            $nativeReady = $ok
+        } catch {
+            $nativeReady = $false
+        }
+    }
+
+    if ($nativeReady) {
+        Write-Step "ART native DLLs already built and verified: $artBinCache"
+    } else {
+        Write-Step 'Preparing patched Android 13 r84 AOSP tree for Windows ARM64 ART'
+        $upstreamOut = Join-Path $artDeps 'art-darwin'
+        $aospOut = Join-Path $artDeps 'aosp'
+        $aospArgs = @(
+            'run', './tools/artprep', 'aosp',
+            '-upstream-commit', $artLock.upstreamCommit,
+            '-upstream-url', $artLock.upstreamUrl,
+            '-upstream-out', $upstreamOut,
+            '-archives', (Join-Path $artDeps 'archives'),
+            '-tree-lock', (Join-Path $repo $artLock.aospTreeLock),
+            '-win-patch', (Join-Path $repo $artLock.windowsPatch),
+            '-out', $aospOut
+        )
+        $legacyArchives = Join-Path $repo 'build\art-study\aosp-archives'
+        if (Test-Path -LiteralPath $legacyArchives) { $aospArgs += @('-extra-archives', $legacyArchives) }
+        Push-Location $repo
+        try { Invoke-Checked 'go' $aospArgs } finally { Pop-Location }
+
+        $vs = Find-VisualStudio
+        $artBuildOut = Join-Path $artDeps 'build-release'
+        if (Test-Path -LiteralPath $artBuildOut) { Remove-Item -LiteralPath $artBuildOut -Recurse -Force }
+        $jobs = [Math]::Max(2, [Math]::Min(12, [Environment]::ProcessorCount))
+        Write-Step "Building Release ARM64 ART DLLs, 23 host CTests and E0 moving-GC probe (-Jobs $jobs)"
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = "$($vs.CMakeDir);$($vs.NinjaDir);$savedPath"
+            Invoke-InDevShell $vs @(
+                'pwsh', '-NoProfile', '-File', (Join-Path $repo 'tests\windows-arm64\art\build_release.ps1'),
+                '-AospRoot', $aospOut,
+                '-UpstreamRoot', $upstreamOut,
+                '-RuntimeInputs', $inputsDir,
+                '-JdkRoot', $jdk,
+                '-D8', $d8,
+                '-Output', $artBuildOut,
+                '-Jobs', "$jobs"
+            )
+        } finally {
+            $env:PATH = $savedPath
+        }
+
+        $readobj = Join-Path (Split-Path (Find-AndroidNdk)) 'llvm-readobj.exe'
+        New-Item -ItemType Directory -Force $artBinCache | Out-Null
+        $dllHashes = [ordered]@{}
+        foreach ($dll in $dllNames) {
+            $srcDll = Join-Path $artBuildOut "bin\$dll"
+            if (-not (Test-Path -LiteralPath $srcDll)) { throw "Missing compiled ART DLL: $srcDll" }
+            if ((Get-PeMachine $srcDll) -ne 'ARM64') { throw "ART DLL is not ARM64 PE: $dll" }
+            $imports = & $readobj --coff-imports $srcDll
+            if ($LASTEXITCODE -or $imports -match '(?i)Name: (?:ucrtbased|(?:msvcp|vcruntime)\d+(?:_\d+)?d)\.dll') {
+                throw "Debug CRT import detected in ART DLL: $dll"
+            }
+            $dstDll = Join-Path $artBinCache $dll
+            Copy-Item -LiteralPath $srcDll -Destination $dstDll -Force
+            $dllHashes[$dll] = (Get-FileHash -LiteralPath $dstDll -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        [ordered]@{
+            schemaVersion  = 1
+            aospBase       = $artLock.aospBase
+            upstreamCommit = $artLock.upstreamCommit
+            compiler       = $lock.host.'clang-cl'.version
+            windowsSdk     = $lock.host.windowsSdk.version
+            sourceHash     = $sourceHash
+            sha256         = $dllHashes
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $nativeMetaPath -Encoding utf8NoBOM
+
+        if ($env:GITHUB_ACTIONS) {
+            foreach ($tmpDir in $artBuildOut, $aospOut, (Join-Path $artDeps 'archives')) {
+                if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue }
+            }
+        }
+        Write-Step "Built and verified 5 ARM64 Release ART DLLs: $artBinCache"
+    }
+
+    # 3. Assemble build\windows-arm64\bin\art\ (rebuilding framework.jar via D8 whenever Java JARs change).
+    $fwJarSha = (Get-FileHash -LiteralPath $fwJar -Algorithm SHA256).Hash.ToLowerInvariant()
+    $loaderJarSha = (Get-FileHash -LiteralPath $loaderJar -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sdk33LockSha = (Get-FileHash -LiteralPath $sdk33LockPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $fwInputsHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes("$fwJarSha|$loaderJarSha|$sdk33LockSha"))).ToLowerInvariant()
+
+    $dest = Join-Path $out 'bin\art'
+    $destMetaPath = Join-Path $dest 'art.json'
+    $stagedOk = $false
+    if (Test-Path -LiteralPath $destMetaPath) {
+        try {
+            $sm = Get-Content -LiteralPath $destMetaPath -Raw | ConvertFrom-Json
+            $ok = ($sm.sourceHash -eq $sourceHash) -and ($sm.frameworkInputsHash -eq $fwInputsHash) -and
+                  (Test-Path -LiteralPath (Join-Path $dest 'framework.jar')) -and
+                  ((Get-FileHash -LiteralPath (Join-Path $dest 'framework.jar') -Algorithm SHA256).Hash.ToLowerInvariant() -eq $sm.frameworkJarSha256)
+            if ($ok) {
+                foreach ($dll in $dllNames) {
+                    $p = Join-Path $dest $dll
+                    if (-not (Test-Path -LiteralPath $p) -or (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $dllHashes[$dll]) {
+                        $ok = $false; break
+                    }
+                }
+            }
+            if ($ok) {
+                foreach ($name in $sdk33Lock.Keys) {
+                    $p = Join-Path $dest "inputs\$name"
+                    if (-not (Test-Path -LiteralPath $p) -or (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sdk33Lock[$name].sha256) {
+                        $ok = $false; break
+                    }
+                }
+            }
+            $stagedOk = $ok
+        } catch {
+            $stagedOk = $false
+        }
+    }
+    if ($stagedOk) {
+        Write-Step "ART runtime already staged and verified: $dest"
+        return
+    }
+
+    $binRoot = Join-Path $out 'bin'
+    New-Item -ItemType Directory -Force $binRoot | Out-Null
+    $temp = Join-Path $binRoot ('.art-stage-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force $temp | Out-Null
+    try {
+        foreach ($dll in $dllNames) {
+            Copy-Item -LiteralPath (Join-Path $artBinCache $dll) -Destination (Join-Path $temp $dll) -Force
+        }
+        $bootLibArgs = [System.Collections.Generic.List[string]]::new()
+        foreach ($name in ($sdk33Lock.Keys | Sort-Object)) {
+            $srcInput = Join-Path $inputsDir $name
+            $dstInput = Join-Path $temp "inputs\$name"
+            New-Item -ItemType Directory -Force (Split-Path -Parent $dstInput) | Out-Null
+            Copy-Item -LiteralPath $srcInput -Destination $dstInput -Force
+            if ((Get-FileHash -LiteralPath $dstInput -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sdk33Lock[$name].sha256) {
+                throw "SDK 33 ART input hash mismatch: $name"
+            }
+            if ($name.EndsWith('.jar')) {
+                $bootLibArgs.Add('--lib')
+                $bootLibArgs.Add($dstInput)
+            }
+        }
+        Write-Step 'Converting Mac.apk Framework and loader JARs to ART DEX (framework.jar)'
+        $fwDexOut = Join-Path $temp 'framework.jar'
+        Invoke-Checked (Join-Path $jdk 'bin\java.exe') (
+            @('-Xmx2048m', '-cp', $d8, 'com.android.tools.r8.D8', '--release', '--min-api', '33') +
+            @($bootLibArgs) +
+            @('--output', $fwDexOut, $fwJar, $loaderJar)
+        )
+        $fwDexSha = (Get-FileHash -LiteralPath $fwDexOut -Algorithm SHA256).Hash.ToLowerInvariant()
+        [ordered]@{
+            schemaVersion       = 1
+            aospBase            = $artLock.aospBase
+            upstreamCommit      = $artLock.upstreamCommit
+            sourceHash          = $sourceHash
+            frameworkInputsHash = $fwInputsHash
+            frameworkJarSha256  = $fwDexSha
+            sdk33LockSha256     = $sdk33LockSha
+            dllSha256           = $dllHashes
+        } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $temp 'art.json') -Encoding utf8NoBOM
+
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+        Rename-Item -LiteralPath $temp -NewName 'art'
+        Write-Step "ART runtime staged at $dest (5 ARM64 DLLs, framework.jar, 13 verified SDK 33 inputs)"
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 switch ($Component) {
     'Java' { Build-Java }
     'FrameworkRes' { Build-FrameworkRes }
@@ -905,5 +1182,6 @@ switch ($Component) {
     'Angle' { Build-Angle }
     'AngleProbe' { Build-Host 'angle-probe' }
     'Skia' { Build-Skia }
-    'All' { Build-Java; Build-FrameworkRes; Build-Fixtures; Build-Angle; Build-Skia; Build-Host; Build-GuestBionic; Build-GuestJni; Build-ElfFixtures }
+    'Art' { Build-Art }
+    'All' { Build-Java; Build-FrameworkRes; Build-Fixtures; Build-Angle; Build-Skia; Build-Art; Build-Host; Build-GuestBionic; Build-GuestJni; Build-ElfFixtures }
 }

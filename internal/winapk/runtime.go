@@ -129,6 +129,7 @@ type doctorJSON struct {
 	Runtime struct {
 		GuestNativeProfiles []string `json:"guestNativeProfiles"`
 		GuestVulkan         bool     `json:"guestVulkan"`
+		ArtFilesArm64       bool     `json:"artFilesArm64"`
 		FrameworkCommit     string   `json:"frameworkCommit"`
 	} `json:"runtime"`
 	Limitations []Limitation `json:"limitations"`
@@ -291,6 +292,7 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 			Win32Surface:     raw.Graphics.Win32SurfaceExtension,
 			Win32Present:     raw.Graphics.Win32Present,
 			AngleArm64:       raw.Graphics.AngleFilesArm64,
+			ArtArm64:         raw.Runtime.ArtFilesArm64,
 			FrameworkCommit:  raw.Runtime.FrameworkCommit,
 		},
 		Features: []Feature{

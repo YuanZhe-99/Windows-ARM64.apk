@@ -52,13 +52,45 @@ jobs:
             [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($s))).Substring(0, 16).ToLower()
           }
           $lockObj = Get-Content build-lock.json -Raw | ConvertFrom-Json
-          $lockedRaw = ([ordered]@{ host = $lockObj.host; guest = $lockObj.guest } | ConvertTo-Json -Depth 10 -Compress)
+          $lockedDeps = ([ordered]@{
+            host  = [ordered]@{
+              angle      = $lockObj.host.angle
+              jdk        = $lockObj.host.jdk
+              visualStudio = $lockObj.host.visualStudio
+              'clang-cl' = $lockObj.host.'clang-cl'
+              msvc       = $lockObj.host.msvc
+              windowsSdk = $lockObj.host.windowsSdk
+              cmake      = $lockObj.host.cmake
+              ninja      = $lockObj.host.ninja
+              vcpkg      = $lockObj.host.vcpkg
+              skia       = $lockObj.host.skia
+            }
+            guest = $lockObj.guest
+          } | ConvertTo-Json -Depth 10 -Compress)
           $vcpkgRaw = Get-Content macapk/runtime/platform/windows/vcpkg.json -Raw
           $bootHash = (Get-FileHash scripts/windows/ci-bootstrap.ps1).Hash
           $angleArgsHash = (Get-FileHash scripts/windows/angle-args.gn).Hash
           $anglePatchHash = (Get-FileHash scripts/windows/angle-toolchain.patch).Hash
-          "deps=winapk-deps-arm64-$(ShortHash "$bootHash|$lockedRaw|$angleArgsHash|$anglePatchHash")" >> $env:GITHUB_OUTPUT
-          "vcpkg=winapk-vcpkg-arm64-$(ShortHash "$vcpkgRaw|$lockedRaw")" >> $env:GITHUB_OUTPUT
+          "deps=winapk-deps-arm64-$(ShortHash "$bootHash|$lockedDeps|$angleArgsHash|$anglePatchHash")" >> $env:GITHUB_OUTPUT
+          "vcpkg=winapk-vcpkg-arm64-$(ShortHash "$vcpkgRaw|$lockedDeps")" >> $env:GITHUB_OUTPUT
+
+          $artSrc = Join-Path $PWD 'tests\windows-arm64\art'
+          $artBuildScripts = @('CMakeLists.txt', 'build_release.ps1', 'check_runtime_headers.ps1', 'link_runtime_probe.ps1', 'start_linked_e0.ps1', 'run_art_e0.ps1')
+          $artBuildExts = @('.h', '.c', '.cc', '.cpp', '.S', '.cmake', '.def', '.inc', '.patch', '.json')
+          $artSb = [Text.StringBuilder]::new()
+          $artLockChunk = ([ordered]@{
+            art        = $lockObj.host.art
+            clangCl    = $lockObj.host.'clang-cl'
+            msvc       = $lockObj.host.msvc
+            windowsSdk = $lockObj.host.windowsSdk
+          } | ConvertTo-Json -Depth 10 -Compress)
+          [void]$artSb.AppendLine("LOCK=$artLockChunk")
+          foreach ($f in (Get-ChildItem -LiteralPath $artSrc -File -Recurse | Where-Object { ($_.Extension -in $artBuildExts) -or ($_.Name -in $artBuildScripts) } | Sort-Object FullName)) {
+            $rel = [IO.Path]::GetRelativePath($artSrc, $f.FullName).Replace('\', '/')
+            $txt = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($f.FullName)).Replace("`r`n", "`n")
+            [void]$artSb.AppendLine("$rel=$(ShortHash $txt)")
+          }
+          "art=winapk-art-arm64-$(ShortHash $artSb.ToString())" >> $env:GITHUB_OUTPUT
 
       - name: Restore SDK/JDK cache
         id: deps-cache
@@ -84,6 +116,17 @@ jobs:
           restore-keys: |
             winapk-vcpkg-arm64-
 
+      - name: Restore ART cache
+        id: art-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/windows-arm64/deps/art/inputs
+            build/windows-arm64/deps/art/art-bin
+          key: ${{ steps.keys.outputs.art }}
+          restore-keys: |
+            winapk-art-arm64-
+
       - name: Bootstrap toolchains
         run: ./scripts/windows/ci-bootstrap.ps1 -Prefix $env:DEPS
 
@@ -92,9 +135,9 @@ jobs:
           $bad = gofmt -l cmd internal tools
           if ($bad) { $bad; throw 'gofmt reported unformatted files' }
           go vet ./...;             if ($LASTEXITCODE) { throw 'go vet failed' }
-          go test ./internal/version ./internal/gui; if ($LASTEXITCODE) { throw 'go test failed' }
+          go test ./internal/version ./internal/gui ./tools/artprep; if ($LASTEXITCODE) { throw 'go test failed' }
           $env:CGO_ENABLED = '0'
-          go test ./internal/version ./internal/gui; if ($LASTEXITCODE) { throw 'CGO_ENABLED=0 go test failed' }
+          go test ./internal/version ./internal/gui ./tools/artprep; if ($LASTEXITCODE) { throw 'CGO_ENABLED=0 go test failed' }
           Remove-Item env:CGO_ENABLED -ErrorAction SilentlyContinue
           go tool mygo vet .;       if ($LASTEXITCODE) { throw 'mygo vet failed' }
           go tool mygo i18n check;  if ($LASTEXITCODE) { throw 'mygo i18n check failed' }
@@ -125,6 +168,15 @@ jobs:
           path: build/windows-arm64/vcpkg_installed
           key: ${{ steps.keys.outputs.vcpkg }}
 
+      - name: Save ART cache
+        if: steps.art-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/windows-arm64/deps/art/inputs
+            build/windows-arm64/deps/art/art-bin
+          key: ${{ steps.keys.outputs.art }}
+
       - name: Native ARM64 headless runtime suites
         run: |
           foreach ($s in 'Host', 'Native', 'Bionic', 'Jni', 'DexJob') {
@@ -132,6 +184,11 @@ jobs:
             ./scripts/windows/test.ps1 -Suite $s
             if ($LASTEXITCODE) { throw "Suite $s failed" }
           }
+          Write-Host "=== Running headless bundled ART embed check ==="
+          $env:WINAPK_CLI = (Resolve-Path 'build\windows-arm64\bin\winapk.exe').Path
+          $env:WINAPK_ART_TEST_APK = (Resolve-Path 'tests\fixtures\hello-art-view.apk').Path
+          go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
+          if ($LASTEXITCODE) { throw 'TestRealARTRuntimeEmbed failed' }
 
       - name: Package installer, bundle, source archive and signed update
         if: inputs.package

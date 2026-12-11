@@ -32,12 +32,18 @@ go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 
 The runtime's commands are in the next section.
 
-### Standalone ART regression
+### Integrated ART runtime build and regression
 
-The ARM64 ART fixture uses pinned public Android 13 r84 sources and SDK boot inputs. Its release
-build runs the host tests and E0, then produces a probe for running the same DEX fixtures as the
-product's DEX-to-JVM backend. Build inputs, commands and expected results are listed in the
-[ART fixture guide](../../tests/windows-arm64/art/README.md).
+The ARM64 Android 13 r84 ART runtime is integrated directly into `scripts/windows/build.ps1`
+(`-Component Art`, included in `-Component All`) and bundled into every NSIS installer, portable
+ZIP and signed update archive under `bin/art/` (sharing `bin/skia/skiko-windows-arm64.dll`).
+`tools/artprep` fetches and SHA-256-verifies the locked public AOSP r84 archives, `art-darwin`
+(`763fab2`) and Android 33 SDK system image boot inputs on demand into git-ignored
+`build/windows-arm64/deps/art/` natively on Windows (no WSL, Python or `debugfs` needed, and no
+large AOSP/SDK files are ever committed to the repository). The ART build runs all 23 CTest host
+checks and the E0 moving-GC probe before staging the 5 Release ARM64 DLLs, 13 verified SDK 33
+APEX inputs and D8-converted `framework.jar`. Detailed fixture probes and manual commands remain
+in the [ART fixture guide](../../tests/windows-arm64/art/README.md).
 
 `test_apk_framework.ps1` also checks the generated `hello-java.apk` against the actual
 Mac.apk framework and loader JARs converted to DEX. It uses the existing Win32 bridge and
@@ -63,9 +69,10 @@ It does not install or publish anything. It requires an existing ARM64 OpenJDK 2
 `java.desktop` and the ARM64 Microsoft Visual C++ v14 Redistributable. Pass
 `--java-home <absolute-path>` or set `WINAPK_JAVA_HOME` for the current shell only.
 `Bundle` packages (`-Target Bundle` and `stage-app-resources.ps1`) include private ARM64 ANGLE
-(`bin\angle\`) and `licenses\ANGLE-LICENSE`; `-Target Cli` omits ANGLE unless `-IncludeAngle` is
-passed. Every package omits GPU drivers, the Vulkan loader, probes other than the doctor JAR, and
-fixture APKs.
+(`bin\angle\`), shared Skia (`bin\skia\`), the bundled ARM64 ART runtime (`bin\art\`) and their
+license notices (`licenses\ANGLE-LICENSE`, `licenses\ART-*.txt`); `-Target Cli` omits ANGLE unless
+`-IncludeAngle` is passed. Every package omits GPU drivers, the Vulkan loader, probes other than
+the doctor JAR, and fixture APKs.
 Guest Vulkan transfer-clear uses the system loader and remains experimental.
 The package test uses a fresh data/profile root, Chinese/space paths and a process-local
 Windows-only `PATH`; it does not disable networking system-wide or stand in for a second PC.
@@ -78,8 +85,9 @@ tree can contain large third-party checkouts; it is not product Go source. Root 
 
 ```powershell
 .\scripts\windows\check-requirements.ps1
-.\scripts\windows\build.ps1 -Component All          # or Java, FrameworkRes, Fixtures, Angle, Skia, Host, NativeProbe, JniProbe
+.\scripts\windows\build.ps1 -Component All          # or Java, FrameworkRes, Fixtures, Angle, Skia, Art, Host, NativeProbe, JniProbe
 .\scripts\windows\build.ps1 -Component Angle        # builds/verifies private ARM64 ANGLE DLLs (included in All)
+.\scripts\windows\build.ps1 -Component Art          # builds/verifies bundled ARM64 ART runtime into bin/art (included in All)
 .\scripts\windows\build.ps1 -Component AngleProbe
 .\scripts\windows\test.ps1 -Suite GraphicsHost      # host-only; not G4
 .\scripts\windows\build.ps1 -Component Host         # after Angle, to enable the Java GLES bridge

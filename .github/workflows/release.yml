@@ -103,7 +103,7 @@ jobs:
           cat > notes.md <<EOF
           **Experimental native Windows 11 ARM64 build.** Windows-ARM64.apk $version runs selected Android APKs as native Windows 11 ARM64 processes (no emulator, VM, WSA or WSL), based on [Mac.apk](https://github.com/kksimp/Mac.apk).
 
-          - **Per-user installer:** \`windows-arm64-apk-setup-$version-arm64.exe\` (native ARM64 front end + \`winapk\` runtime, Skia D3D12, Android Framework JARs and AOSP platform resources).
+          - **Per-user installer:** \`windows-arm64-apk-setup-$version-arm64.exe\` (native ARM64 front end + \`winapk\` runtime, bundled ARM64 ART runtime, ANGLE, Skia D3D12, Android Framework JARs and AOSP platform resources).
           - **Portable bundle:** \`Windows-ARM64.apk-$version-arm64.zip\`.
           - **Complete corresponding source (AGPL-3.0):** \`Windows-ARM64.apk-$version-arm64-source.zip\`.
 

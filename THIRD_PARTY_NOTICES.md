@@ -28,7 +28,8 @@ Go, Java and native dependencies with their license texts.
 | Android's `org.apache.http.legacy` (through Mac.apk) | Apache-2.0 (AOSP `platform/external/apache-http`, Apache HttpComponents' NOTICE) | Apache HttpClient for apps, inside `android-framework.jar` |
 | ANGLE `801a1a5` | BSD-3-Clause (The ANGLE Project Authors); public DEPS retain their licenses | private ARM64 EGL/GLES runtime (`bin\angle\libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`); linked-dependency notices below |
 | OpenJDK and AOSP resources | see `doc/en-us/third-party.md` | private JVM and framework resources |
-| JetBrains Skiko 0.150.2 (`skiko-windows-arm64.dll` + `icudtl.dat`) | Apache-2.0 (JetBrains s.r.o.), BSD-3-Clause (Google LLC Skia), Unicode/ICU | AGSL `RuntimeShader` and `RenderEffect` GPU post-processing over Direct3D 12 (`T15`) |
+| JetBrains Skiko 0.150.2 (`skiko-windows-arm64.dll` + `icudtl.dat`) | Apache-2.0 (JetBrains s.r.o.), BSD-3-Clause (Google LLC Skia), Unicode/ICU | AGSL `RuntimeShader` and `RenderEffect` GPU post-processing over Direct3D 12 (`T15`), and ART raster canvas backing (`bin\skia\`) |
+| Bundled Windows ARM64 ART runtime (`bin\art\`: Android 13 r84 AOSP ART, libcore, Conscrypt, BoringSSL, ICU, Expat, zlib, lz4, lzma, dlmalloc; `art-darwin` `763fab2` high-heap patches; SDK 33 ARM64 APEX boot JARs & ICU/tzdata) | Apache-2.0 (`licenses\ART-APACHE-2.0.txt`), GPL-2.0-only WITH Classpath-exception-2.0 (`licenses\ART-libcore-GPL2-CE.txt`), `art-darwin` notice (`licenses\ART-darwin-NOTICE.txt`), Unicode/ICU, OpenSSL/ISC (BoringSSL), MIT (Expat/BouncyCastle), BSD-2-Clause (lz4), Zlib | bundled experimental ARM64 Android runtime (`--vm=art`) |
 
 The Vulkan loader and GPU drivers are system components, never copied into the package.
 

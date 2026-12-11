@@ -54,10 +54,23 @@ foreach ($dll in 'libEGL.dll','libGLESv2.dll','d3dcompiler_47.dll') {
 }
 Copy-Staged $angleDir 'angle.json' 'bin\angle\angle.json'
 $skikoDir = Join-Path $build 'bin\skia'
-if (Test-Path -LiteralPath (Join-Path $skikoDir 'skiko-windows-arm64.dll')) {
-    Copy-Staged $skikoDir 'skiko-windows-arm64.dll' 'bin\skia\skiko-windows-arm64.dll'
-    if (Test-Path -LiteralPath (Join-Path $skikoDir 'icudtl.dat')) {
-        Copy-Staged $skikoDir 'icudtl.dat' 'bin\skia\icudtl.dat'
+foreach ($file in 'skiko-windows-arm64.dll','icudtl.dat') {
+    Copy-Staged $skikoDir $file "bin\skia\$file"
+}
+$artDir = Join-Path $build 'bin\art'
+foreach ($dll in 'libart-link-probe.dll','libicu_jni.dll','libjavacore.dll','libopenjdk.dll','libjavacrypto.dll') {
+    Copy-Staged $artDir $dll "bin\art\$dll"
+}
+foreach ($artFile in 'framework.jar','art.json') {
+    Copy-Staged $artDir $artFile "bin\art\$artFile"
+}
+$sdk33Lock = Get-Content -LiteralPath (Join-Path $repo $lock.host.art.sdk33Lock) -Raw | ConvertFrom-Json -AsHashtable
+foreach ($artInput in ($sdk33Lock.Keys | Sort-Object)) {
+    $relInput = "inputs\$($artInput.Replace('/', '\'))"
+    Copy-Staged $artDir $relInput "bin\art\$relInput"
+    $stagedInput = Join-Path $stage "bin\art\$relInput"
+    if ((Get-FileHash -LiteralPath $stagedInput -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sdk33Lock[$artInput].sha256) {
+        throw "ART SDK 33 input SHA-256 mismatch: $artInput"
     }
 }
 
@@ -101,6 +114,9 @@ foreach ($dep in @('zlib','sqlite3','capstone','vulkan-headers','liblzma')) {
     }
 }
 Copy-Staged $build 'deps\angle\LICENSE' 'licenses\ANGLE-LICENSE'
+Copy-Staged $repo 'tests\windows-arm64\art\LICENSE-APACHE' 'licenses\ART-APACHE-2.0.txt'
+Copy-Staged $repo 'tests\windows-arm64\art\LICENSE-libcore' 'licenses\ART-libcore-GPL2-CE.txt'
+Copy-Staged $repo 'tests\windows-arm64\art\NOTICE-art-darwin' 'licenses\ART-darwin-NOTICE.txt'
 if ($lock.guest.frameworkRes.source -match 'tag (\S+),') {
     $notice = "framework-res\work-$($Matches[1])\src\NOTICE"
     if (Test-Path -LiteralPath (Join-Path $build $notice)) {

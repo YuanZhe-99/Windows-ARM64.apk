@@ -1,5 +1,9 @@
 # Version history
 
+## Unreleased
+
+- 2026-12-11: integrated the ARM64 Android 13 r84 ART runtime directly into the product build (`scripts/windows/build.ps1 -Component Art` / `-Component All`), GitHub Actions CI (`.github/workflows/build.yml` with dedicated `art` cache and headless `TestRealARTRuntimeEmbed`), NSIS installer (`stage-app-resources.ps1`), portable bundle (`package.ps1`), and Ed25519-signed update archives — no separate manual `bin/art/` staging is required. Added pure-Go `tools/artprep` to fetch and SHA-256-verify locked public AOSP r84 sources (`tests/windows-arm64/art/aosp-tree-sha256.json`), `art-darwin` (`763fab2`) and Android 33 SDK ext4/APEX boot inputs on demand into git-ignored `build/windows-arm64/deps/art/` natively on Windows (no WSL, Python or `debugfs`, and no large upstream archives committed). Deduplicated Skiko (`bin/skia/skiko-windows-arm64.dll` shared between Skia D3D12 and ART raster), added `runtime.artFilesArm64` to `winapk doctor`, bundled ART notices (`licenses/ART-*.txt`), and extended `test.ps1 -Suite Host` and `-Suite Package` to verify packaged ART runs from a fresh Unicode bundle without Java. Checked Mac.apk `86d4005`, Go `1.27.5` and MyGo `v1.0.0-beta.11` (unchanged).
+
 ## 0.2.0 (2026-12-10)
 
 - 2026-12-10: upgraded the native front end to MyGo 1.0 (`v1.0.0-beta.11`) and Go `1.27.5` with signal-driven views, fixed pane first-frame sizing (`TestPaneFrameSizedOnFirstShow`), fixed App logs toolbar state (`TestAppLogsToolbarFollowsShownRun`), and added per-app managed runtime selection (default JVM, optional experimental ART with safe refusal and one-click `Use Java & reopen`) plus explicit runtime-window launching (`LaunchSpec.RuntimeWindow`, `Process.Focus`, **Open in runtime window**, `CREATE_NO_WINDOW` spawning, `WM_CLOSE` stop, status and Diagnostics integration).

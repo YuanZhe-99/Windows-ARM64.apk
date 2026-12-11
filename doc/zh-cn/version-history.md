@@ -1,5 +1,9 @@
 # 版本历史
 
+## 未发布
+
+- 2026-12-11：将 ARM64 Android 13 r84 ART 运行时直接整合入产品构建（`scripts/windows/build.ps1 -Component Art` / `-Component All`）、GitHub Actions CI（`.github/workflows/build.yml` 独立 `art` 缓存与无头 `TestRealARTRuntimeEmbed`）、NSIS 安装包（`stage-app-resources.ps1`）、便携包（`package.ps1`）与 Ed25519 签名更新包，不再需要单独手动构建与暂存 `bin/art/`。新增纯 Go 工具 `tools/artprep`，在原生 Windows 上按需拉取并经 SHA-256 校验锁定的公开 AOSP r84 源码（`tests/windows-arm64/art/aosp-tree-sha256.json`）、`art-darwin`（`763fab2`）及 Android 33 SDK ext4/APEX 启动输入至 Git 忽略的 `build/windows-arm64/deps/art/`（无需 WSL、Python 或 `debugfs`，不向仓库提交大型上游归档）。去重 Skiko（ART 光栅画布与 Skia D3D12 共用 `bin/skia/skiko-windows-arm64.dll`），为 `winapk doctor` 增加 `runtime.artFilesArm64`，随包附带 ART 许可证声明（`licenses/ART-*.txt`），并扩展 `test.ps1 -Suite Host` 与 `-Suite Package` 验证打包后的 ART 可在无 Java 环境的全新中文路径下直接运行。检查 Mac.apk `86d4005`、Go `1.27.5` 与 MyGo `v1.0.0-beta.11`（均未变更）。
+
 ## 0.2.0（2026-12-10）
 
 - 2026-12-10：原生前端升级至 MyGo 1.0（`v1.0.0-beta.11`）与 Go `1.27.5`（信号驱动视图），修复窗格首帧尺寸比例（`TestPaneFrameSizedOnFirstShow`）与应用日志工具栏状态（`TestAppLogsToolbarFollowsShownRun`），新增每应用托管运行时选择（默认 JVM、可选实验性 ART，带安全拒绝与一键“改用 Java 并重新打开”）以及显式的运行时独立窗口启动支持（`LaunchSpec.RuntimeWindow`、`Process.Focus`、“在运行时独立窗口中打开”、`CREATE_NO_WINDOW` 启动、`WM_CLOSE` 停止、状态与诊断衔接）。

@@ -18,10 +18,10 @@ Windows 11 ARM64 硬件之间明确分工：
 
 | 检查 / 套件 | `windows-11-arm` CI | 物理 ARM64 桌面 + GPU |
 |---|---|---|
-| `gofmt`、`go vet`、`go test ./internal/version ./internal/gui`、`CGO_ENABLED=0`、`mygo vet`、`mygo i18n check`、`checkdocs` | 每次推送 / PR 执行 | 发布前执行 |
-| `Build-Java`、`Build-FrameworkRes`、`Build-Angle`、`Build-Skia`、`Build-Fixtures`、`Build-Host`（`Debug` 与 `Release`）、`Build-GuestBionic`、`Build-GuestJni`、`Build-ElfFixtures` | 每次推送 / PR 执行 | 发布前执行 |
-| `Host`、`Native`、`Bionic`、`Jni`、`DexJob` | 在 `windows-11-arm` 上原生执行 | 发布前执行 |
-| `HostServices`、`Audio`（硬件 WASAPI）、`Agsl`（`T15` D3D12）、`Java`、`ApkJni`、`Surface`、`GraphicsHost`、`GraphicsJava`、`GraphicsGuest`、`VulkanWsi`、`Package`、`Stability`（`T14`） | 产物构建与 PE 架构审计（`Package` 清单） | 完整交互式窗口、GPU 与 30 分钟稳定性门禁（[platform-notes.md](platform-notes.md)） |
+| `gofmt`、`go vet`、`go test ./internal/version ./internal/gui ./tools/artprep`、`CGO_ENABLED=0`、`mygo vet`、`mygo i18n check`、`checkdocs` | 每次推送 / PR 执行 | 发布前执行 |
+| `Build-Java`、`Build-FrameworkRes`、`Build-Angle`、`Build-Skia`、`Build-Art`（构建时运行 23 项宿主 CTest 与 E0 移动 GC）、`Build-Fixtures`、`Build-Host`（`Debug` 与 `Release`）、`Build-GuestBionic`、`Build-GuestJni`、`Build-ElfFixtures` | 每次推送 / PR 执行（含独立 `art` 缓存） | 发布前执行 |
+| `Host`、`Native`、`Bionic`、`Jni`、`DexJob`、`TestRealARTRuntimeEmbed` | 在 `windows-11-arm` 上原生执行 | 发布前执行 |
+| `HostServices`、`Audio`（硬件 WASAPI）、`Agsl`（`T15` D3D12）、`Java`、`ApkJni`、`ArtGuest`、`Surface`、`GraphicsHost`、`GraphicsJava`、`GraphicsGuest`、`VulkanWsi`、`Package`、`Stability`（`T14`） | 产物构建与 PE 架构审计（`Package` 清单） | 完整交互式窗口、GPU 与 30 分钟稳定性门禁（[platform-notes.md](platform-notes.md)） |
 
 ## 发布产物与 Ed25519 更新签名
 
@@ -30,7 +30,7 @@ Windows 11 ARM64 硬件之间明确分工：
 
 - `windows-arm64-apk-setup-<version>-arm64.exe` —— 单用户 NSIS 安装程序，经
   `scripts/windows/stage-app-resources.ps1` 一并打包 `Windows-ARM64.apk.exe` 与完整 Release
-  `winapk` 运行时（`bin/`、`lib/`、`licenses/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`）。
+  `winapk` 运行时（`bin/` 含随包捆绑的 `bin/art/`、`bin/angle/`、`bin/skia/`、`bin/guest/` 与 `bin/tools/`、`lib/`、`licenses/`、`LICENSE`、`THIRD_PARTY_NOTICES.md`）。
 - `Windows-ARM64.apk-<version>-arm64.zip` —— 由 `scripts/windows/package.ps1` 生成的免安装便携包。
 - `Windows-ARM64.apk-<version>-arm64-source.zip` —— 完整的 AGPL-3.0 对应源码快照（不含上游 macOS
   `.dylib` 预编译文件）。

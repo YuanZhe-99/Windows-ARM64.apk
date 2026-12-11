@@ -95,6 +95,7 @@ type Machine struct {
 	Win32Surface     bool   `json:"win32Surface,omitempty"`
 	Win32Present     string `json:"win32Present,omitempty"`
 	AngleArm64       bool   `json:"angleArm64,omitempty"`
+	ArtArm64         bool   `json:"artArm64,omitempty"`
 	FrameworkCommit  string `json:"frameworkCommit,omitempty"`
 }
 
