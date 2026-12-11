@@ -337,6 +337,7 @@ Profile `N2`（`winapk run --native=restricted --profile=N2`）在保持 `N0` �
   Winsock2 TCP/UDP/DNS（`getaddrinfo`）、基于 `WaitOnAddress` 的 `SYS_futex`、
   `pthread_cond_timedwait`/`rwlock`/`sem`/`once`、跨 `NativeLooper` 回调的持久宿主线程上下文复用，以及只读
   `/system/etc/fonts.xml` + `/fonts/` 回退字体映射（任何对宿主字体路径的写/创建/删除均以 `EACCES` 拒绝）。
+  客体环境初始设置 `ANDROID_ROOT=/system`，使字体管理器通过此映射解析 `/system/fonts`。ART 仍通过宿主环境读取引导输入。
 - **NDK 平台库（`ndk_platform.cpp`）**：提供 `libjnigraphics.so`（`AndroidBitmap_*`）、`libandroid.so`
   （与 Java `com.macapk.loader.NativeLooper` 统一的 `ALooper_*`、`AChoreographer_*`、直读 APK 的
   `AAssetManager_*`）、`libOpenSLES.so`（WASAPI 共享模式 PCM 缓冲队列），以及在 `libaaudio.so` 中诚实返回

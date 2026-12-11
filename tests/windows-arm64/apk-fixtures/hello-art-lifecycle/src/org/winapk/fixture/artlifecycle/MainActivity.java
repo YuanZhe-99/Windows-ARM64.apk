@@ -9,10 +9,13 @@ import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.concurrent.CountDownLatch;
 
 /** Verifies APK resources and the real Framework lifecycle independently of Canvas. */
 public final class MainActivity extends Activity {
     private boolean created;
+    private final CountDownLatch shutdown = new CountDownLatch(1);
+    private boolean releaseOnDestroy;
 
     /** Verifies that the installed APK supplies its compiled string resource. */
     @Override protected void onCreate(Bundle state) {
@@ -21,11 +24,11 @@ public final class MainActivity extends Activity {
         if (!"ART lifecycle".equals(title)) throw new AssertionError("Wrong APK resource: " + title);
         String mode = System.getenv("WINAPK_TEST_LIFECYCLE");
         if ("crash".equals(mode)) throw new UnsatisfiedLinkError("T03 missing native binding");
-        if ("hold-jvm".equals(mode)) {
+        releaseOnDestroy = "release-jvm".equals(mode);
+        if (releaseOnDestroy || "hold-jvm".equals(mode)) {
             Thread blocker = new Thread(new Runnable() {
                 @Override public void run() {
-                    java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
-                    try { hold.await(); }
+                    try { shutdown.await(); }
                     catch (InterruptedException e) { Thread.currentThread().interrupt(); }
                 }
             }, "T03-shutdown-blocker");
@@ -35,6 +38,13 @@ public final class MainActivity extends Activity {
         if ("libcore".equals(mode)) checkLibcore();
         created = true;
         Log.i("ARTLifecycle", "resource=" + title + " lifecycle=onCreate-return");
+    }
+
+    /** Releases the fixture worker once the host delivers Activity destruction. */
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (releaseOnDestroy) shutdown.countDown();
+        Log.i("ARTLifecycle", "lifecycle=onDestroy");
     }
 
     /** Checks that the same instance receives onResume after onCreate returns. */
@@ -48,6 +58,12 @@ public final class MainActivity extends Activity {
     private void checkLibcore() {
         final String key = "WINAPK_T03_ENV";
         try {
+            int pid = android.os.Process.myPid();
+            if (pid <= 0 || pid != Os.getpid()) throw new AssertionError("Android process ID");
+            String permission = android.Manifest.permission.INTERNET;
+            if (checkSelfPermission(permission) != getPackageManager().checkPermission(permission, getPackageName())) {
+                throw new AssertionError("self permission check");
+            }
             Os.setenv(key, "界", true);
             Os.setenv(key, "changed", false);
             if (!"界".equals(Os.getenv(key))) throw new AssertionError("setenv overwrite or UTF-16");
@@ -84,7 +100,12 @@ public final class MainActivity extends Activity {
             } catch (ErrnoException e) {
                 if (e.errno != OsConstants.ENOTEMPTY) throw e;
             }
-            if (!file.delete() || !directory.delete() || file.delete()) throw new AssertionError("File.delete");
+            File target = new File(directory, "renamed.dat");
+            if (!target.exists() && !target.createNewFile()) throw new AssertionError("create replacement target");
+            if (!file.renameTo(target) || file.exists() || !target.isFile() || file.renameTo(target)) {
+                throw new AssertionError("File.renameTo");
+            }
+            if (!target.delete() || !directory.delete() || target.delete()) throw new AssertionError("File.delete");
             Log.i("ARTLifecycle", "T03 libcore PASS");
         } catch (IOException | ErrnoException e) {
             throw new AssertionError("libcore operation failed", e);

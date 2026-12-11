@@ -40,7 +40,11 @@ public class Process {
     public static final int SIGNAL_KILL = 9;
     public static final int SIGNAL_USR1 = 10;
 
-    public static int  myPid()  { return (int) ProcessHandle.current().pid(); }
+    /** Returns the current process ID through the active boot library. */
+    public static int myPid() {
+        if (Boolean.getBoolean("winapk.art.bootstrap")) return android.system.Os.getpid();
+        return (int) ProcessHandle.current().pid();
+    }
     public static int  myTid()  { return (int) Thread.currentThread().getId(); }
     /** This app's uid. With the Mac.apk system broker on, each package has its
      *  own (com.macapk.loader.AppUids, as PMS assigns them) so another process

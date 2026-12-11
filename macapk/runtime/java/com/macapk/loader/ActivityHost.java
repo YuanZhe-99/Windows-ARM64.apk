@@ -203,6 +203,16 @@ public final class ActivityHost {
         return macapkTerminate(timeoutMs, true);
     }
 
+    /** Tears down Activities on their Looper while the Win32 thread keeps dispatching graphics. */
+    public static boolean macapkRequestWindowsClose(long window) {
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        if (main == null || android.os.Looper.macapkMainLooperQuit()) return false;
+        return H().post(() -> {
+            try { macapkTerminate(0, false); }
+            finally { NativeCocoa.finishWindowsClose(window); }
+        });
+    }
+
     /** @param processExits true when the caller leaves the process as soon as
      *         this returns (macapk_terminate_now: window close, Cmd-Q, Dock
      *         Quit, an app's System.exit). Only then may the wait take the

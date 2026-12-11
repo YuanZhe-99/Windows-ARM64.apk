@@ -106,6 +106,25 @@ void Remove(JNIEnv* env, jobject, jstring path) {
     ThrowErrno(env, "remove", error);
 }
 
+/// Renames a file on the same Windows volume and atomically replaces an existing file.
+void Rename(JNIEnv* env, jobject, jstring from, jstring to) {
+    std::wstring source, destination;
+    if (!ReadWide(env, from, source) || !ReadWide(env, to, destination)) {
+        ThrowErrno(env, "rename", 22);
+        return;
+    }
+    if (MoveFileExW(source.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    int error = 5;
+    switch (GetLastError()) {
+        case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: error = 2; break;
+        case ERROR_ACCESS_DENIED: case ERROR_SHARING_VIOLATION: error = 13; break;
+        case ERROR_NOT_SAME_DEVICE: error = 18; break;
+        case ERROR_INVALID_NAME: error = 22; break;
+        case ERROR_DIR_NOT_EMPTY: error = 39; break;
+    }
+    ThrowErrno(env, "rename", error);
+}
+
 /// Seeks a CRT descriptor by a signed 64-bit offset using Android SEEK_* values.
 jlong Lseek(JNIEnv* env, jobject, jobject descriptor, jlong offset, jint whence) {
     const int fd = jniGetFDFromFileDescriptor(env, descriptor);
@@ -405,6 +424,7 @@ void register_libcore_io_Linux(JNIEnv* env) {
         {"getenv", "(Ljava/lang/String;)Ljava/lang/String;", reinterpret_cast<void*>(Getenv)},
         {"setenv", "(Ljava/lang/String;Ljava/lang/String;Z)V", reinterpret_cast<void*>(Setenv)},
         {"remove", "(Ljava/lang/String;)V", reinterpret_cast<void*>(Remove)},
+        {"rename", "(Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void*>(Rename)},
         {"lseek", "(Ljava/io/FileDescriptor;JI)J", reinterpret_cast<void*>(Lseek)},
         {"getpid", "()I", reinterpret_cast<void*>(Getpid)},
         {"gettid", "()I", reinterpret_cast<void*>(Gettid)},

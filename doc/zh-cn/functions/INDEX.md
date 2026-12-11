@@ -10,7 +10,7 @@
 | `internal/winapk` | 运行时 ↔ 前端契约：真实 `winapk.exe` 客户端、`--embed` 共享内存帧/IPC 监管、私有 ARM64 OpenJDK 21 安装器、存储辅助函数及 `Mock` | `Client`、`Runtime`、`Process`、`Report`、`APK`、`State`、`InstallJava`、`CopyAPK`、`MoveDataDir`、`Mock` |
 | `locales` | 界面的 ARB 目录（en、zh-Hans）及生成的访问函数 | `en.json` |
 | `macapk/runtime/platform/windows` | Windows ARM64 宿主：`winapk.exe`（`doctor`、`inspect`、`run`、`dex`）、APK/ARSC/ELF 静态读取器、JVM 和 Vulkan 探测、`windows.cmake`、`vcpkg.json`、`winapk.manifest` | `wmain`、`Run`、`ConvertDex`、`StageCode`、`BuildId`、`InspectApk`、`ResolveResources`、`InspectArm64Elf`、`FindJvm`、`CreateJvm`、`ProbeVulkan` |
-| `macapk/runtime/platform/windows/src/bridge` | `winapk-bridge.dll`：Java 宿主 native、窗口/输入/呈现、`--embed` 共享内存/管道 IPC、SQLite 及进程私有受限客体命名空间 | `winapk_bridge_register`、`winapk_bridge_connect_embed`、`RegisterGuest`、`GuestRuntime`、`Open`、`BindExports`、`RunOnUi`、`PresentBitmap` |
+| `macapk/runtime/platform/windows/src/bridge` | `winapk-bridge.dll`：Java 宿主 native、窗口/输入/呈现、关窗时销毁 Android Activity、`--embed` 共享内存/管道 IPC、SQLite 及进程私有受限客体命名空间 | `winapk_bridge_register`、`winapk_bridge_connect_embed`、`RegisterGuest`、`GuestRuntime`、`Open`、`BindExports`、`RunOnUi`、`RequestActivityClose`、`PresentBitmap` |
 | `macapk/runtime/java/com/macapk/loader/GuestNativeLoader.java` | 仅 Windows 的客体调用点服务及应用类导出绑定 hook；宿主/JDK 加载不变 | `loadLibrary`、`load`、`defined`、`bind`、`openNative` |
 | `macapk/runtime/guest/loader` | N0/P3 ELF 依赖图、逻辑提供方、导入版本及故障范围；JNI 自身映像 hook 查询及命名空间执行准入（[native-profiles.md](../native-profiles.md)） | `Load`、`ModuleSet::Open`、`ModuleSet::FindOwn`、`ModuleSet::Executable`、`BuiltinLibrary`、`GuestFault` |
 | `macapk/runtime/guest/bionic` | 宿主线程/TLS、持久宿主线程绑定、同步、内存、文件/时间/dl/日志、客体 CRT 生命周期及 Profile N2 POSIX/数学/epoll/套接字/futex 运行时（`bionic_n2.cpp`、`libwinapk-bionic-n2.so`）（[native-profiles.md](../native-profiles.md)） | `ThreadRuntime`、`ThreadBinding`、`GuestThreadContext`、`N2BionicExtension::Install`、`BionicLibraries::Load`、`vsnprintf` |
@@ -24,6 +24,7 @@
 | `tools/checkdocs` | 文档镜像检查 | `main` |
 | `tests/windows-arm64/art` | 独立 Android 13 r84 ARM64 ART 构建、Windows libcore 文件与环境操作、E0 移动 GC、双后端 DEX 夹具、APK Framework、Win32 呈现、Skia 光栅与客体 JNI 探针（[development.md](../development.md)） | `build_release.ps1`、`register_libcore_io_Linux`、`test_backends.ps1`、`test_apk_framework.ps1`、`test_win32_frames.ps1`、`test_skia_raster.ps1`、`test_guest_jni_art.ps1`、`stage_winapk_art.ps1` |
 | `macapk/runtime/java/android/graphics/ArtRasterCanvas.java` | 用于可写 ARGB_8888 位图的 Windows ART 实验性 Skia 光栅后备 | `Canvas.setBitmap`、`ArtRasterCanvas.drawRect`、`Bitmap.artRasterPixels` |
+| `macapk/runtime/java/android/os/Process.java` | ART 和 JVM 权限检查及异常报告使用的 Android 进程标识 | `Process.myPid`、`Process.myUid` |
 | `build-lock.json` | 跟随的上游记录及锁定的后端依赖；ANGLE P5a 宿主路径分别验证 | `followed`、`host.angle.hostVerification`、`deferred` |
 | `go.mod` | 前端/工具依赖；从 Go 通配符包发现中排除生成的后端下载目录 | `ignore ./build`、`tool`、`require` |
 | `scripts/windows/angle-args.gn` | P5a ARM64 ANGLE DLL 配方：Vulkan 与 D3D11、系统 loader，不启用可选软件/WebGPU/OpenCL 后端 | `Build-Angle`、`target_cpu`、`angle_enable_vulkan`、`angle_use_custom_libvulkan` |

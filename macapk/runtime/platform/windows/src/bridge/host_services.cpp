@@ -141,9 +141,13 @@ std::unordered_map<std::string, std::string> g_sysProps;
 std::string g_systemFontsDir;
 std::string g_sharedStorageRoot;
 
+/// Seeds the process-private guest environment with Android paths and inherited host values.
 void EnsureEnvSeededLocked() {
     if (g_envSeeded) return;
     g_envSeeded = true;
+    // ART needs a host directory for its boot inputs. Guest libraries resolve
+    // ANDROID_ROOT against the Android namespace, including /system/fonts.
+    g_envMap.emplace("ANDROID_ROOT", std::make_unique<std::string>("/system"));
     LPWCH block = GetEnvironmentStringsW();
     if (!block) return;
     for (const wchar_t* p = block; *p; p += std::wcslen(p) + 1) {
@@ -151,6 +155,7 @@ void EnsureEnvSeededLocked() {
         const wchar_t* eq = std::wcschr(p, L'=');
         if (!eq) continue;
         std::string k = FromWide(p, static_cast<size_t>(eq - p));
+        if (k == "ANDROID_ROOT") continue;
         std::string v = FromWide(eq + 1, std::wcslen(eq + 1));
         g_envMap[k] = std::make_unique<std::string>(std::move(v));
     }

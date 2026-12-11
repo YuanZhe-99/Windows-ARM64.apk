@@ -49,6 +49,8 @@ namespace {
 
 constexpr UINT kCallMessage = WM_APP + 1;  // wParam 0, lParam: std::shared_ptr<UiCall>*
 constexpr UINT_PTR kFrameTimer = 1;
+constexpr UINT_PTR kCloseTimer = 2;
+constexpr UINT kFinishCloseMessage = WM_APP + 3;
 constexpr int kActionDown = 0, kActionUp = 1, kActionMove = 2, kActionCancel = 3;  // MotionEvent actions
 constexpr ULONGLONG kHiddenFrameMs = 500;   // a minimised window draws at 2 Hz (upstream's hidden rate)
 constexpr int kUiWaitLogMs = 2000, kUiAbandonMs = 10000;
@@ -83,6 +85,8 @@ struct Window {
     uint64_t graphicsRevision = 0;
     bool inGraphicsFrame = false;
     bool closingGraphics = false;
+    bool closeRequested = false;
+    bool closeReady = false;
     bool graphicsExposed = false;
 };
 
@@ -339,6 +343,23 @@ void TaskToFront() {
     if (!mid) { env->ExceptionClear(); return; }
     env->CallStaticVoidMethod(cls, mid);
     CheckCallback(env, "ActivityHost.macapkTaskToFront");
+}
+
+/// Queues Activity teardown on its Java Looper before the window and its graphics are retired.
+bool RequestActivityClose(HWND hwnd) {
+    JNIEnv* env = Env();
+    jclass cls = env->FindClass("com/macapk/loader/ActivityHost");
+    jmethodID request = cls ? env->GetStaticMethodID(cls, "macapkRequestWindowsClose", "(J)Z") : nullptr;
+    const bool queued = request && env->CallStaticBooleanMethod(cls, request, reinterpret_cast<jlong>(hwnd));
+    const bool failed = env->ExceptionCheck();
+    CheckCallback(env, "ActivityHost.macapkRequestWindowsClose");
+    if (cls) env->DeleteLocalRef(cls);
+    return queued && !failed;
+}
+
+/// Posts completion back to the Win32 message thread.
+void JNICALL FinishWindowsClose(JNIEnv*, jclass, jlong window) {
+    PostMessageW(reinterpret_cast<HWND>(window), kFinishCloseMessage, 0, 0);
 }
 
 /// Closes the app on a graphics error rather than pretending a bitmap fallback drew it.
@@ -627,7 +648,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_PAINT: Paint(w); return 0;
         case WM_ERASEBKGND: return 1;
-        case WM_TIMER: if (wp == kFrameTimer) Tick(w); return 0;
+        case WM_TIMER:
+            if (wp == kFrameTimer) Tick(w);
+            if (wp == kCloseTimer) {
+                LogLine("UI_CALL_TIMEOUT: Activity teardown before window close");
+                SendMessageW(hwnd, kFinishCloseMessage, 0, 0);
+            }
+            return 0;
         case kEmbedWindowMessage: PumpEmbedCommands(); return 0;
         case WM_LBUTTONDOWN:
             SetCapture(hwnd);
@@ -722,6 +749,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             LogLine("[winapk] window: dpi changed to " + std::to_string(newDpi) + " (scale " + std::to_string(newDpi / 96.0f) + ")");
             return 0;
         }
+        case kFinishCloseMessage:
+            if (!w->closeRequested) return 0;
+            KillTimer(hwnd, kCloseTimer);
+            w->closeReady = true;
+            [[fallthrough]];
         case WM_CLOSE:
             // The person closed the app: end the loop; Boot.run returns and the process exits.
             if (g_guestGraphicsCommand) {
@@ -732,6 +764,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 w->closingGraphics = true;
                 return 0;
             }
+            if (!w->closeReady && !g_graphicsFailed && g_loop == 1) {
+                if (w->closeRequested) return 0;
+                w->closeRequested = true;
+                if (SetTimer(hwnd, kCloseTimer, 2000, nullptr) && RequestActivityClose(hwnd)) return 0;
+                KillTimer(hwnd, kCloseTimer);
+            }
             w->closingGraphics = true;
             RetireGuestGraphics(hwnd, true);
             RetireGuestVulkan(hwnd, true);
@@ -740,6 +778,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, kFrameTimer);
+            KillTimer(hwnd, kCloseTimer);
             RetireSurface(hwnd);
             RetireGuestGraphics(hwnd, true);
             RetireGuestVulkan(hwnd, true);
@@ -1348,6 +1387,7 @@ const JNINativeMethod kMethods[] = {
     M("setContentView", "(JJ)V", SetContentView),
     M("showWindow", "(J)V", ShowWindowNative),
     M("closeWindow", "(J)V", CloseWindowNative),
+    M("finishWindowsClose", "(J)V", FinishWindowsClose),
     M("setWindowTitle", "(JLjava/lang/String;)V", SetWindowTitle),
     M("setStartingWindowColor", "(I)V", SetStartingWindowColor),
     M("setRenderer", "(JLcom/macapk/loader/MetalSurfaceCallbacks;)V", SetRenderer),

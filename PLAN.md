@@ -458,9 +458,10 @@ Next blocking issue:
 - [ ] G5：在第二台 Windows ARM64 设备复现实验包、A/B/C 测试及失败诊断，保存版本、日志和夹具哈希（§14）。
 - [ ] macOS：在 Apple Silicon 上构建并运行 smoke（§14.3）。
 - [x] JVM：`Boot.run` 返回后最多等待 HotSpot 关闭 10 秒，超时报 `APP_CRASHED` 并结束进程。T03 非守护线程夹具和公开 MyAnime APK 已验证退出。
-- [ ] JVM：定位 MyAnime 关闭后仍存活的客体线程，验证其能正常结束并分离 JVM（§20 交接第 5 项）。
+- [x] JVM：关窗先分派 Android Activity 销毁。MyAnime 完成 Flutter 表面和引擎销毁，退出码 0（§20 交接第 5 项）。
 - [x] ART：补齐 `libcore.io.Linux` 的 `remove`、64 位 `lseek`、`setenv`，由宿主创建应用数据目录。`onCreate` 失败时报告稳定错误类别。T03 正向和错误路径已通过（§20 交接第 1–2 项）。
-- [ ] ART：公开 MyAnime v1.9.9 已走过 `onCreate` 并创建 Impeller GLES 表面，定位首帧黑屏阻塞（§20 试跑记录）。
+- [x] ART：修复 `Process.myPid()` 中缺失 `ProcessHandle` 导致的通知权限回调中断。公开 MyAnime v1.9.9 真机出帧，能从首页切到设置页。
+- [x] ART：客体使用 Android 的 `ANDROID_ROOT=/system`。真机截图确认 MyAnime 日历首页和设置页文字均已恢复。
 - [ ] 前端：修复“Change how … opens…”后主窗口空白、添加首个应用后文字和图标显示为黑块，以及以 APK 路径再次启动时未打开添加界面（§20 交接第 6 项）。
 
 ## 20. 独立 ART 移植实验
@@ -519,7 +520,7 @@ ART 的 Framework `Canvas` 已通过可写 ARGB_8888 `Bitmap` 的背景和实心
 
 未覆盖：libllama、WebView 页面、视频播放，以及嵌入窗格中的 ART GLES。
 
-后端复测使用从 GitHub 下载并核对哈希的公开 MyAnime v1.9.9。两个后端均呈现 API 36。JVM 在 ANGLE D3D11 下显示日历首页，点击进入设置，关闭后在 10.2 秒报超时并退出 1。ART 越过原先的 `onCreate` 失败，成功读取 APK 签名并创建 Impeller OpenGLES 表面；300 秒内未读回应用画面，关闭后 0.9 秒退出 0。首帧阻塞仍待定位。 [验收记录](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
+后端复测使用从 GitHub 下载并核对哈希的公开 MyAnime v1.9.9。两个后端均呈现 API 36。修复通知权限检查的 PID 查询和客体字体路径后，ART 在 ANGLE D3D11 下显示日历首页及文字，点击可进入设置，关窗约 1 秒退出 0。Win32 先执行 Activity 销毁后，JVM 同包完成相同交互，关窗约 0.8 秒退出 0。 [验收记录](doc/zh-cn/platform-notes.md#art-apk-framework-探针)
 
 ## 21. 双后端 GPU 扩展
 

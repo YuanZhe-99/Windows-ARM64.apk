@@ -20,6 +20,7 @@
 #include <SLES/OpenSLES_Android.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
@@ -299,7 +300,13 @@ Java_org_winapk_fixture_n2_MainActivity_runChecks(JNIEnv* env, jclass cls, jobje
         return (*env)->NewStringUTF(env, "FAIL:aaudio-must-refuse");
     }
 
-    /* 8. /system/etc/fonts.xml + /fonts/segoeui.ttf read-only positive + write/W^X negative refusals */
+    /* 8. Resolve fonts using the same guest ANDROID_ROOT as Skia. */
+    const char* android_root = getenv("ANDROID_ROOT");
+    if (!android_root || strcmp(android_root, "/system") != 0) {
+        return (*env)->NewStringUTF(env, "FAIL:fonts-android-root");
+    }
+    char font_path[128];
+    snprintf(font_path, sizeof(font_path), "%s/fonts/segoeui.ttf", android_root);
     int fxml = open("/system/etc/fonts.xml", O_RDONLY);
     struct stat st;
     if (fxml < 0 || fstat(fxml, &st) != 0 || st.st_size < 100) {
@@ -313,12 +320,12 @@ Java_org_winapk_fixture_n2_MainActivity_runChecks(JNIEnv* env, jclass cls, jobje
     }
     munmap(xml_map, (size_t)st.st_size);
 
-    int fttf = open("/fonts/segoeui.ttf", O_RDONLY);
+    int fttf = open(font_path, O_RDONLY);
     if (fttf < 0) return (*env)->NewStringUTF(env, "FAIL:fonts-ttf-read");
     close(fttf);
 
     errno = 0;
-    if (open("/fonts/segoeui.ttf", O_WRONLY) != -1 || errno != EACCES) {
+    if (open(font_path, O_WRONLY) != -1 || errno != EACCES) {
         return (*env)->NewStringUTF(env, "FAIL:fonts-write-refusal");
     }
     errno = 0;

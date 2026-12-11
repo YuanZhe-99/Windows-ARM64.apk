@@ -414,6 +414,7 @@ verifies that `N1` still refuses `N2` imports with `GUEST_SYMBOL_UNRESOLVED`):
   `WaitOnAddress`-backed `SYS_futex`, `pthread_cond_timedwait`/`rwlock`/`sem`/`once`, persistent
   host-thread context reuse across `NativeLooper` callbacks, and read-only `/system/etc/fonts.xml` +
   `/fonts/` fallback font mapping (write/create/unlink attempts on host font paths fail with `EACCES`).
+  The guest environment starts with `ANDROID_ROOT=/system` so font managers resolve `/system/fonts` through this mapping. ART still reads its boot inputs through the host environment.
 - **NDK platform libraries (`ndk_platform.cpp`)**: provides `libjnigraphics.so` (`AndroidBitmap_*`),
   `libandroid.so` (`ALooper_*` unified with Java `com.macapk.loader.NativeLooper`, `AChoreographer_*`,
   direct APK `AAssetManager_*`), `libOpenSLES.so` (shared-mode WASAPI PCM buffer queues), and

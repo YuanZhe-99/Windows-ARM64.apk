@@ -1101,10 +1101,10 @@ function Test-ArtLifecycle {
     $data = Join-Path $out 'test-data\art-lifecycle'
     $saved = $env:WINAPK_TEST_LIFECYCLE
     try {
-        foreach ($mode in 'libcore', 'crash', 'hold-jvm') {
+        foreach ($mode in 'libcore', 'crash', 'release-jvm', 'hold-jvm') {
             $log = Join-Path $logs "T03-$mode.log"
             $env:WINAPK_TEST_LIFECYCLE = $mode
-            $vm = if ($mode -eq 'hold-jvm') { 'jvm' } else { 'art' }
+            $vm = if ($mode -like '*-jvm') { 'jvm' } else { 'art' }
             $p = Start-App $apk $data $log 'off' 'off' '' $vm
             try {
                 if ($mode -eq 'crash') {
@@ -1120,6 +1120,9 @@ function Test-ArtLifecycle {
                     $text = Read-Log $log
                     if ($mode -eq 'libcore') {
                         Check 'T03.art.libcore' ($ready -and $code -eq 0 -and $text -match 'T03 libcore PASS') 'Unicode removal, 64-bit seek and environment checks, then normal close'
+                    } elseif ($mode -eq 'release-jvm') {
+                        Check 'T03.jvm.shutdown-lifecycle' ($ready -and $code -eq 0 -and
+                            $text -match '(?s)lifecycle=onDestroy.*stage exit') 'Activity destruction releases worker before JVM shutdown'
                     } else {
                         Check 'T03.jvm.shutdown-timeout' ($ready -and $code -eq 1 -and
                             $text -match 'APP_CRASHED: JVM shutdown timed out') 'non-daemon worker cannot leave APK process running after close'
@@ -1670,7 +1673,10 @@ function Test-EngineN2 {
     $logPos = Join-Path $logs 'T16-n2-pos.log'
     $dataPos = Join-Path $out 'test-data\n2-pos'
     if (Test-Path $dataPos) { Remove-Item $dataPos -Recurse -Force }
-    $p = Start-App $apk $dataPos $logPos 'restricted' 'off' 'N2'
+    $savedRoot = [Environment]::GetEnvironmentVariable('ANDROID_ROOT')
+    Set-TestEnv @{ ANDROID_ROOT = (Join-Path $out 'host-android-root') }
+    try { $p = Start-App $apk $dataPos $logPos 'restricted' 'off' 'N2' }
+    finally { Set-TestEnv @{ ANDROID_ROOT = $savedRoot } }
     try {
         $h = Find-AppWindow $p.Id 'Hello N2 Engine' 20 $p
         $hit = Wait-Log $logPos 'T16\.n2: PASS:all-n2 bitmap=PASS' 25 $p

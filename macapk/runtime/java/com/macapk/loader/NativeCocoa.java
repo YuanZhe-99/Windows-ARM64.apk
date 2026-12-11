@@ -197,6 +197,8 @@ public final class NativeCocoa {
     public static native void setContentView(long window, long view);
     public static native void showWindow(long window);
     public static native void closeWindow(long window);
+    /** Lets the Win32 owner release its window after Android Activity teardown. */
+    public static native void finishWindowsClose(long window);
     public static native void setRenderer(long metalView, MetalSurfaceCallbacks callbacks);
     public static native void setWindowTitle(long window, String title);
     /** Hook the touch dispatcher: Cocoa mouseDown/Dragged/Up will call

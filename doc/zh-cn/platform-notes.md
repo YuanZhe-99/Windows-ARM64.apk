@@ -345,7 +345,15 @@ Windows ART 为 Android libcore 提供 `remove`、64 位 `lseek` 和进程内 `s
 
 从 GitHub 下载公开的 MyAnime v1.9.9 Flutter APK，核对发布方 SHA-256 `aef366db96cc893a4628ce0aef7abc0696d0696ad1d15c4abf22d8365b0b8f7e` 一致。更新后的构建使用 `--vm=jvm --native=restricted --profile=N2 --graphics=d3d11`，在 Adreno 8cx Gen 3、D3D11 驱动 `30.0.4122.4000` 上呈现 API 36，并在 13.4 秒后显示日历首页。点击进入设置页面，已通过 Win32 客户区截图确认。旧构建关闭窗口后 25 秒仍在运行。新构建记录 JVM 关闭超时，在 10.2 秒后以退出码 1 结束。 [MyAnime v1.9.9](https://github.com/YuanZhe-99/MyAnime/releases/tag/v1.9.9)
 
-同一设备使用 `--vm=art --native=restricted --profile=N2 --graphics=d3d11` 时，MyAnime 呈现 API 36，初始化 Impeller OpenGLES，加载 `libmpv.so`，读取了 APK 签名块，Activity 启动推进到 `SurfaceView.surfaceCreated`。300 秒内 400×750 客户区一直为黑屏，关闭后 0.9 秒以退出码 0 结束。首帧阻塞仍待定位。日志仍记录 Framework 持久化设置时无法使用 `java.nio.file` 默认提供者。T03 libcore 与失败报告、T09 受限 JNI、T11 独立窗口 GLES 和 `TestRealARTRuntimeEmbed` 已在同一构建通过。
+首次 ART 复测使用 `--vm=art --native=restricted --profile=N2 --graphics=d3d11`，MyAnime 呈现 API 36，初始化 Impeller OpenGLES，加载 `libmpv.so`，读取了 APK 签名块，Activity 启动推进到 `SurfaceView.surfaceCreated`。300 秒内 400×750 客户区一直为黑屏，关闭后 0.9 秒以退出码 0 结束。日志记录 Framework 持久化设置时无法使用 `java.nio.file` 默认提供者。T03 libcore 与失败报告、T09 受限 JNI、T11 独立窗口 GLES 和 `TestRealARTRuntimeEmbed` 已在该构建通过。
+
+Win32 关窗现在给 Android Activity 销毁预留最多两秒，同时继续分派图形与窗口消息。使用同一 MyAnime APK，JVM 路径执行了 Flutter 的原生表面与引擎销毁，并在 1.7 秒后以退出码 0 结束。旧关窗流程的线程转储显示，`Boot.run` 返回后，客体仍有附着到 JVM 的非守护线程。关闭超时继续处理 Activity 销毁后仍有线程存活的应用。
+
+ART libcore 适配层为 `File.renameTo` 提供同卷文件重命名与替换。Framework 的 `SharedPreferences` 写入新值前使用该操作保留旧文件。
+
+ART 下的 `android.os.Process.myPid()` 通过 Android 引导类库的 `Os.getpid()` 获取 Windows 进程 ID。原先对 `ProcessHandle` 的调用在 Flutter 请求通知权限时失败，同时导致 Framework 的未捕获异常处理器无法记录该异常。修复后，Skia 仍会去宿主 ART 引导目录找字体。客体现在以 `ANDROID_ROOT=/system` 启动，通过现有只读映射解析字体。
+
+最终在同一台 Windows ARM64 设备上使用 N2 和 ANGLE D3D11，分别以全新数据目录运行 MyAnime。两个后端的 Win32 客户区截图均可见日历首页、系统字体，以及点击后进入的设置页。ART 在 122.9 秒显示日历，关窗后 1.0 秒退出 0。JVM 在 12.4 秒显示日历，关窗后 0.8 秒退出 0。这次验证覆盖独立窗口启动、绘制、输入和退出。视频播放与嵌入式 ART GLES 未纳入本次运行。 [MyAnime v1.9.9](https://github.com/YuanZhe-99/MyAnime/releases/tag/v1.9.9)
 
 2026-12-03，同一台 Windows ARM64 主机。`test_apk_framework.ps1` 使用转为 DEX 的产品 Framework 与 loader JAR，以及自有 `hello-java.apk`，验证通过。ART 注册 `winapk-bridge.dll`，复用 Mac.apk 的二进制 Manifest 和 ARSC 读取器，并通过以 Framework 为父加载器的 ART `PathClassLoader` 构造入口 Activity。资源读取覆盖含空格和中文的路径，缺失 APK 返回 `FileNotFoundException`。接入新的 r84 核心库注册后，E0 与 23 项 ART 宿主测试通过。
 
