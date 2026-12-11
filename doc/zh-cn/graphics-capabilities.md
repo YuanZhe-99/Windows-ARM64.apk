@@ -1,7 +1,10 @@
 # 图形能力
 
-G3 之后 P5/P6 进行中，尚无图形关卡通过。Java 位图路径保持独立；
-启用客体原生不等于启用 GLES 或客体 Vulkan。
+受限 Java/客体 GLES（ANGLE D3D11 与 Vulkan 经 Dozen）、Dozen 上的客体 Vulkan 1.0–1.3（ADR-0004）、
+D3D11/DXGI 多层硬件合成器（ADR-0005）、独立窗口与嵌入式 ART + N2 ANGLE D3D11 以及 Skia Direct3D 12
+AGSL/RenderEffect（`T15`）均已在 Windows 11 ARM64（Adreno 8cx Gen 3）上通过。由于本机未安装厂商原生
+ARM64 Vulkan ICD（且 `VK_LAYER_KHRONOS_validation` 为 `NOT_RUN`），关卡 G4 仍为 `BLOCKED`。Java 位图
+路径与 ART Skia 光栅路径保持独立；启用客体原生不等于启用 GLES 或客体 Vulkan。
 
 ## 验证路径
 
@@ -12,7 +15,7 @@ G3 之后 P5/P6 进行中，尚无图形关卡通过。Java 位图路径保持�
 | Java GLES 进入 ANGLE | PASS（`GLES10/11/20/30/31/32` + `EGL14/15/EGLExt`） | 真实 APK `GLSurfaceView` ES 2.0 与 ES 3.0（VAO/UBO/`glTexStorage2D`/FBO MRT/实例化/blit）、工作线程 `EGL14` `SurfaceTexture`（`MacApkGlWindow`）、resize、恢复、销毁及 Dozen 下 ES3 显式拒绝 |
 | 受管理的 native window | 下述引用 profile PASS | 真实受限 APK、客户区尺寸、换挂载及引用拒绝；不绘制 |
 | 客体 GLES/N2 | PASS（`libEGL.so` + `libGLESv1_CM/v2/v3.so`） | 普通 NDK APK（`DT_NEEDED` ES2 + ES3）；多线程 `pthread` `share_context`、`Pbuffer`、`KHR_surfaceless_context`、`EGLImageKHR`（`glEGLImageTargetTexture2DOES`）、D3D11 ES 3.0 VAO + Dozen ES 3.0 拒绝、resize、最小化/恢复、表面替换与显式 Vulkan 拒绝 |
-| ART 客体 GLES/N2 | 独立窗口 T11 在 ANGLE/D3D11 上 PASS | 使用 `--vm=art --native=restricted --profile=N2 --graphics=d3d11` 启动普通 NDK APK。启动、恢复及 EGL 表面重建后均回读像素。硬件和调整尺寸耗时见 ART 平台备注。 |
+| ART 客体 GLES/N2 | 独立窗口与嵌入式 `--embed` T11 在 ANGLE/D3D11 上 PASS | 使用 `--vm=art --native=restricted --profile=N2 --graphics=d3d11` 启动普通 NDK APK（`ArtGuest` 12/12，热启动 2.82 秒；以及 `TestRealARTGuestGLESEmbed` 共享内存 RGBA8 回读与双向 `Reattach`）。显式 Vulkan 在 ART 启动前即被拒绝。 |
 | 客体 Vulkan 实例/WSI | T13.wsi 在 Dozen 上 PASS | 真实 APK、Android→Win32 surface、实际支持与 capabilities、resize、换挂载及拒绝；不绘制 |
 | 客体 Vulkan 交换链清屏 | Dozen 上受限 T13 profile PASS | 真实客体设备/队列、命令缓冲区及交换链，resize 前后共三次呈现 |
 | 客体 Vulkan 传输缓冲区 | Dozen 上受限 T13 profile PASS | 一致内存分配及 GPU 填充，16 个字精确回读及生命周期拒绝 |

@@ -26,7 +26,7 @@ Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 | `bionic_shim.cpp` 将 Bionic、系统调用和线程绑定到 Darwin 机制 | 按能力拆分，绝不整文件移植 | 已阅读 |
 | `bionic_shim_vulkan.cpp` 将客体 Vulkan 适配到 MoltenVK 与 Metal Surface | 复用其扩展处理；新增 Win32 后端 | 已阅读 |
 | `angle_glue.cpp` 与 `gles_bridge.cpp` 是 GLES/ANGLE 桥入口 | 分离宿主表面、后端选择和客体 ABI | 已阅读 |
-| `NativeLoaderShim.java` 依赖与 ClassLoader 关联的宿主动态库；应用自己调用的 `System.load(path)` 直接到达 JVM | 把 `.dylib` 改名为 `.dll` 不够；客体库经客体加载器处理，APK 库的 `System.load` 也必须转到那里（未完成，[port-audit.md](port-audit.md)） | 已阅读 |
+| `NativeLoaderShim.java` 依赖与 ClassLoader 关联的宿主动态库；应用自己调用的 `System.load(path)` 直接到达 JVM | 把 `.dylib` 改名为 `.dll` 不够；客体库经客体加载器处理，APK 库的 `System.load` 已通过 `GuestNativeLoader.java` 与 DEX 调用点重定向转到客体命名空间（[native-profiles.md](native-profiles.md)） | 已验证（G3 / P4） |
 | 基础 Canvas 是 Java2D；AGSL 与 RenderEffect 在 Skia 的 Metal 后端上执行并回读（`BUILDING.md`） | Canvas、GLES、Vulkan、AGSL 是独立工作项，不是一次 Metal 替换 | 已阅读 |
 | 构建需要 macOS 26.4 的 `x18` ABI entitlement，并提交了 macOS 的 ANGLE、MoltenVK、Skia `.dylib` 预编译产物 | 这些在 Windows 上都不适用、不分发；依赖为 ARM64 Windows 构建或获取 | 已阅读 |
 | 启动器是 Swift（`launcher/`），构建与发行脚本是 bash（`scripts/`、`runtime/scripts/`） | Windows 上由 MyGo 前端取代启动器；脚本步骤重新表达，而非改名 | 已阅读 |
@@ -44,9 +44,8 @@ Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 | [精确 unbiased interrupt time](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttimeprecise) 单位为 100 ns，不计挂起；SDK 导入库为 mincore | 显式 timespec 转换及相对 monotonic 期限；不使用墙钟 sleep | 已阅读；T08 io 检查单位、墙钟 epoch 及最短 sleep 期限；挂起 NOT_RUN |
 | [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) 的两个 OVERLAPPED offset 均为 `0xFFFFFFFF` 时写入 EOF；同步句柄等待并更新文件指针 | 追加不使用先 seek 后 write，不向客体暴露 OVERLAPPED 对象 | 已阅读；T08 io 验证 seek 到开头后追加 |
 | [AddVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler) 的 First=1 先于现有处理器；未知故障必须继续搜索 | 只处理已注册客体可执行 PC；JVM/JIT 及所有其他 PC 仍走正常链；不替换 HotSpot 处理器 | T08 宿主 SEH 及 T09 Java/JIT 异常、客体 trap：PASS；First=0 在锁定的 Microsoft JVM 中未收到客体 trap，由 JVM 退出 1 |
-
 | JVM 只在 `System.loadLibrary` 加载的库中查找 `Java_*` native，不在嵌入它的程序中查找 | 宿主 native 用 `RegisterNatives` 注册（[decisions.md](decisions.md)） | 已验证（T01） |
-| 在这台电脑上（Adreno 8cx Gen 3），Vulkan loader 只提供 Mesa Dozen，即转换到 Direct3D 12 的 Vulkan 1.2 | `doctor` 报告 `VULKAN_DRIVER_TRANSLATED`；图形关卡需要厂商驱动或一项已记录的决定 | 已验证（`doctor`） |
+| 在这台电脑上（Adreno 8cx Gen 3），Vulkan loader 只提供 Mesa Dozen，即转换到 Direct3D 12 的 Vulkan 1.2 | `doctor` 报告 `VULKAN_DRIVER_TRANSLATED`；Dozen 实验已明确标示（ADR-0004）且 `auto` 优先硬件 D3D11（ADR-0005），但关卡 G4 仍需厂商原生驱动 | 已验证（`doctor`、P5/P6） |
 
 ## Android NDK
 
@@ -77,6 +76,6 @@ Windows 11 ARM64 上构建或运行过（[port-audit.md](port-audit.md)）。
 |---|---|---|
 | MyGo 的发行说明支持 `windows/arm64` | 前端可以是原生 ARM64 | 已阅读；Go 模块在 Windows 11 ARM64 上构建并通过测试 |
 | MyGo 是 Go 工具依赖（`go tool mygo …`） | 其版本随 `go.mod` 变化 | 已构建 |
-| `ui.Bitmap.Update` 不复制地直接使用从原点排布的 `*image.RGBA`，直到下一次 `Update`；须在主线程或通过 `Window.Update` 调用 | 前端把运行时的每一帧复制到自有的缓冲区，从不把运行时会复用的缓冲区交给位图 | 在 v1.0.0-beta.10 中阅读；`TestFramesShowTheNewestCopy` |
-| 自 v1.0 起，视图只构建一次并跟随信号：`ui.Dynamic` 在其读取的信号变化时重新生成其区域；视图构建过程中写入的信号会被报告（`Tester.OwnedWrites`） | 模型仍是普通的 Go 状态，由一个修订信号驱动；视图在构建时从不写入模型（[gui.md](gui.md#视图如何跟随模型)） | 在 v1.0.0-beta.10 中阅读；`TestScreensRender` 用 `Untracked`、`OwnedWrites` 和 `StaticEffects` 检查每个屏幕；`TestAppLogsToolbarFollowsShownRun` |
-| `Element.Size()` 在调整元素尺寸的布局之后一帧才变化 | 窗格在得知自身空间后才显示手机外框 | 在 v1.0.0-beta.10 中阅读；`TestPaneFrameSizedOnFirstShow` |
+| `ui.Bitmap.Update` 不复制地直接使用从原点排布的 `*image.RGBA`，直到下一次 `Update`；须在主线程或通过 `Window.Update` 调用 | 前端把运行时的每一帧复制到自有的缓冲区，从不把运行时会复用的缓冲区交给位图 | 在 v1.0.0-beta.10 / v1.0.0-beta.11 中阅读；`TestFramesShowTheNewestCopy` |
+| 自 v1.0 起，视图只构建一次并跟随信号：`ui.Dynamic` 在其读取的信号变化时重新生成其区域；视图构建过程中写入的信号会被报告（`Tester.OwnedWrites`） | 模型仍是普通的 Go 状态，由一个修订信号驱动；视图在构建时从不写入模型（[gui.md](gui.md#视图如何跟随模型)） | 在 v1.0.0-beta.10 / v1.0.0-beta.11 中阅读；`TestScreensRender` 用 `Untracked`、`OwnedWrites` 和 `StaticEffects` 检查每个屏幕；`TestAppLogsToolbarFollowsShownRun` |
+| `Element.Size()` 在调整元素尺寸的布局之后一帧才变化 | 窗格在得知自身空间后才显示手机外框 | 在 v1.0.0-beta.10 / v1.0.0-beta.11 中阅读；`TestPaneFrameSizedOnFirstShow` |

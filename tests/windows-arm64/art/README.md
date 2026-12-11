@@ -1,6 +1,12 @@
-# Standalone Windows ARM64 ART
+# Windows ARM64 ART runtime
 
-The experimental Android 13 r84 interpreter runs one VM per Windows ARM64 process, with SemiSpace GC, no boot image, no JIT and no read barrier. The Windows build and semantic fixtures are independent of the product APK launcher. [Project plan](../../../PLAN.md)
+The bundled experimental Android 13 (`r84`) ART interpreter runs one VM per Windows ARM64 process,
+with SemiSpace moving GC (`-Xgc:SS`), no boot image, no JIT and no read barrier, keeping Windows
+`x18` and `TPIDR_EL0` untouched. It is integrated into the product build (`build.ps1 -Component
+Art`), bundled under `bin/art/` in releases, and runnable via `winapk run --vm=art` or the MyGo
+front end (in panes, MyGo windows and standalone runtime windows, including N1 JNI and N2 + ANGLE
+D3D11) without Java installed. Standalone semantic and probe workflows remain available below for
+focused ART development. [Project plan](../../../PLAN.md) · [ADR-0006](../../../doc/en-us/decisions.md#adr-0006-bundled-arm64-android-13-r84-art-runtime---vmart-alongside-jvm)
 
 ## Build inputs
 
@@ -105,13 +111,14 @@ $frameworkDex = "$build/framework.dex.zip"
 & "$product/bin/winapk.exe" run $helloArtViewApk --vm=art --graphics=off --native=off
 ```
 
-`winapk run` inspects the APK, caches a verified copy of the APK and Framework DEX under the package's code directory, and starts ART in-process. The Go client selects this path through `LaunchSpec.VM = VMART`. The existing pipe and shared frame transport are used for software-rendered APKs. The default backend is `jvm`. To run guest libraries, explicitly pass `--native=restricted` and the matching profile. For standalone guest GLES, select `--profile=N2 --graphics=d3d11`.
+`winapk run` inspects the APK, caches a verified copy of the APK and Framework DEX under the package's code directory, caches both the config-independent Framework reference index (`fw-<idHash>.idx`) and configuration-sliced views (`fw-*.fv`) under `<data-dir>/fwview/`, and starts ART in-process. The Go client selects this path through `LaunchSpec.VM = VMART`. Both software-rendered APKs (backed by native ARM64 `ArtRasterCanvas` pixel sync) and restricted guest GLES APKs (`--native=restricted --profile=N2 --graphics=d3d11`) share the `--embed` shared-memory frame and duplex pipe transport (with `Resize` coalescing) in panes and MyGo windows as well as standalone runtime windows. The default backend is `jvm`. To run guest libraries, explicitly pass `--native=restricted` and the matching profile; explicit Vulkan under ART fails fast before startup.
 
-Run the Go integration test on Windows ARM64 after staging the bundle. It uses pixel changes to verify the reattachment API, pointer input, resize, Unicode text and Back, then checks that `Stop` exits zero.
+Run the Go integration tests on Windows ARM64 after building (`build.ps1 -Component All`). `TestRealARTRuntimeEmbed` uses pixel changes to verify the reattachment API, pointer input, burst resize, Unicode text and Back, then checks that `Stop` exits zero; `TestRealARTGuestGLESEmbed` verifies embedded ART + N2 + ANGLE D3D11 shared-memory RGBA8 rendering and bidirectional `Reattach`.
 
 ```powershell
+$env:WINAPK_CLI = (Resolve-Path 'build\windows-arm64\bin\winapk.exe').Path
 $env:WINAPK_ART_TEST_APK = (Resolve-Path $helloArtViewApk).Path
-go test ./internal/winapk -run '^TestRealARTRuntimeEmbed$' -v -count=1
+go test ./internal/winapk -run '^(TestRealARTRuntimeEmbed|TestRealARTGuestGLESEmbed)$' -v -count=1
 ```
 
 `test_guest_jni_art.ps1` uses the product's `hello-jni.apk`, the product bridge and its adjacent `guest` helpers. It extracts the three T09 ARM64 libraries, records their hashes and calls the existing N1 bridge with the ART app class loader. It checks one-time `JNI_OnLoad`, JNI registration, export binding, nested callbacks and unadmitted-library refusal. With the current product and ART bundle built and staged, `scripts/windows/test.ps1 -Suite ArtGuest` tests T03 libcore operations, Activity startup failure and the JVM shutdown timeout, T09 APK library loading and the T11 standalone ANGLE D3D11 path in a Windows desktop session.

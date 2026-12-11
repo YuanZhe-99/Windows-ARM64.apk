@@ -9,7 +9,7 @@ Windows-ARM64.apk 以 AGPL-3.0 授权。本清单列出它复用或嵌入的每�
 |---|---|---|---|---|---|
 | MyGo | `egoist/mygo`，最新标签 | 界面框架、打包 | MIT | 无 | 保留版权声明；其内嵌的 Kage 编译器和 MingCute 图标为 Apache-2.0 |
 | Kyokai、Easytier-MyGo 与 Nextcloud-MyGo 的文件 | `YuanZhe-99/Kyokai`、`YuanZhe-99/Easytier-MyGo`、`YuanZhe-99/Nextcloud-MyGo` | `tools/checkdocs`、`internal/version` 模式、MyGo 维护 skill、工作规范；Kyokai 是设计参考 | AGPL-3.0 / GPL-3.0，由其作者以 AGPL-3.0 重新授权 | 调整了名称和注释 | 除 Windows-ARM64.apk 自身许可证外无其他义务 |
-| Microsoft Build of OpenJDK 21 | 21.0.13，`build-lock.json` | 构建 Java 侧；`winapk` 嵌入的 JVM | GPL-2.0 附 Classpath Exception | 无 | 本地 CLI 包的外部依赖，不捆绑 |
+| Microsoft Build of OpenJDK 21 | 21.0.13，`build-lock.json` | 构建 Java 侧；`winapk` 为 `--vm=jvm` 嵌入的 JVM | GPL-2.0 附 Classpath Exception | 无 | 默认 Java 运行时的外部依赖，不随包捆绑；前端可按需在私有目录内安装；随包捆绑的 ART 无需 Java |
 | Vulkan-Headers | 1.4.363.0，经 vcpkg，`build-lock.json` | 编译 `winapk` 的 Vulkan 探测 | Apache-2.0 | 无 | 仅构建时使用；不随包发布 |
 | zlib | 1.3.2，经 vcpkg，`build-lock.json` | 在 `winapk` 中解压 APK 条目（`apk.cpp`） | zlib | 无 | 以 DLL 形式随 `winapk.exe` 发布；保留其声明 |
 | liblzma（XZ Utils） | 5.8.4，经 vcpkg，`build-lock.json` | 在 `winapk-bridge.dll` 中提供 `.xz` 资源解压 `NativeOs.xzDecompress`（`host_services.cpp`） | 0BSD | 无 | 以 `liblzma.dll` 形式随 `winapk.exe` 发布；保留其声明 |
@@ -29,10 +29,12 @@ Windows-ARM64.apk 以 AGPL-3.0 授权。本清单列出它复用或嵌入的每�
 “Mac.apk”及其标志用于标识官方 Mac.apk 项目，不随代码授权（上游 `TRADEMARKS.md`）：分支必须使用不同的名称和图标，
 可以说明“基于 Mac.apk”，不得自称官方或暗示获得认可。Windows-ARM64.apk 据此使用自己的名称和图标。Android 是 Google LLC 的商标。
 
-## 计划中的组件
+## 外部前置依赖与排除项
 
-本地 CLI 包依赖外部 ARM64 Microsoft Visual C++ v14 Redistributable。
-包内包含仓库声明、vcpkg 声明、AOSP 资源声明，另附源码快照。不等于完成公开分发审核或发布。
+发布包与本地打包产物依赖外部 ARM64 Microsoft Visual C++ v14 Redistributable；默认 `--vm=jvm` 运行时
+还依赖包含 `java.desktop` 的 ARM64 OpenJDK 21（前端可按需下载、校验并安装至自有私有目录）。每次发布均包含
+`LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 下暂存的各类许可证声明（vcpkg、AOSP 资源、ANGLE、
+Skia/Skiko 与随包 ART），以及独立的 AGPL-3.0 对应源码压缩包。
 
-Skia 在某个阶段首次用它构建时加入本清单。
-Vulkan loader 是 Windows 自带的，绝不随包发布。Mac.apk 的 macOS 预编译产物（ANGLE、MoltenVK、Skia `.dylib`）绝不进入 Windows 包。
+Vulkan loader（`vulkan-1.dll`）与 GPU 驱动属于 Windows 系统组件，绝不随包发布。Mac.apk 的 macOS 预编译产物
+（ANGLE、MoltenVK、Skia `.dylib`）绝不进入 Windows 包。

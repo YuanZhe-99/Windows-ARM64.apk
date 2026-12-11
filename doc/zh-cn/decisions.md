@@ -125,3 +125,34 @@ Java UI 叠加，跨渲染/IO 线程创建共享 `EGLContext`，且在 `--embed`
 
 **重新讨论：** 若未来 MyGo `ui` 原生开放跨进程 DXGI 共享 `HANDLE` 纹理合成接口，`--embed` 可在不改动
 `WinApkCompositor` 之上任何 Java 或客体渲染层的前提下，进一步升级为零 CPU Staging 拷贝的共享纹理直传。
+
+## ADR-0006：与 JVM 并行随包捆绑 ARM64 Android 13 r84 ART 运行时（`--vm=art`）
+
+2026-12-11，`v0.2.1`–`v0.2.3`。状态：已采纳。
+
+**决定。**
+1. **双托管后端：** 保持 ARM64 OpenJDK 21 JVM（`--vm=jvm`）为默认后端，确保 Java MVP 路径始终独立可交付；
+   同时在 `bin/art/` 下随包捆绑原生 Windows ARM64 Android 13（`r84`）ART 运行时（`--vm=art`，含 5 个 ARM64
+   DLL、经 D8 转换的 `framework.jar` 与 13 份经校验的 SDK 33 APEX 启动 JAR 及 ICU/时区数据，并与产品共用
+   `bin/skia/skiko-windows-arm64.dll`）。ART 无需安装 Java 即可开箱即用，可按应用选择或在“设置 › 运行时”
+   设为新应用默认值。
+2. **按需校验构建，不向 Git 提交 AOSP 源码：** 纯 Go 工具 `tools/artprep`（不依赖 WSL、Python 或 `debugfs`）
+   按需下载并 SHA-256 校验锁定的公开 AOSP `r84` 归档、`art-darwin`（`763fab2`）high-heap 补丁与 Google SDK 33
+   `arm64-v8a` ext4/APEX 启动输入至 Git 忽略的 `build/windows-arm64/deps/art/`。`build.ps1 -Component Art`
+   （纳入 `-Component All` 与 `windows-11-arm` CI）先通过全部 23 项宿主 CTest 与 E0 移动 GC 探针，再暂存 `bin/art/`。
+3. **严格遵守宿主 ABI 不变量的纯解释器模式：** ART 运行 AOSP C++ switch 解释器（`-Xint -Xusejit:false`）
+   配合 SemiSpace 移动 GC（`-Xgc:SS`，调优堆余量 `-Xms192m -Xmx768m -XX:HeapMinFree=32m -XX:HeapMaxFree=128m`），
+   无 boot image、无读屏障，严格不触碰 Windows `x18`（TEB）与 `TPIDR_EL0`，也不在运行时生成 RWX 代码。
+4. **复用宿主/客体桥接并缓存热点：** ART 复用既有 Win32 桥、`--embed` 共享内存/管道 IPC（含
+   `EmbedCmdKind::Resize` 合并及前端 150 ms 拖动防抖与加载遮罩）、N1/N2 客体 ELF/JNI 加载器与 ANGLE D3D11
+   合成器（ART 下显式选择 Vulkan 在启动前快速拒绝）。通过与配置无关的 Framework 引用索引原子磁盘缓存
+   （`fw-<idHash>.idx`）、按配置切片的 `fw-*.fv` 视图以及 `ArtRasterCanvas` 原生 ARM64 C++ 裁剪区像素同步
+   （`RegisterArtRaster`）加速启动与 View 渲染。
+
+**原因。** 部分 Android APK 依赖与桌面 OpenJDK HotSpot 不同的 Android `libcore`、Conscrypt 或 DEX 语义，
+且未安装 Java 的用户也可以借助内置 Android 运行时直接运行应用。经 `tools/artprep` 从公开已校验源按需构建，
+既保持 Git 仓库干净可审计，又让 ARM64 发行包开箱即用。
+
+**重新讨论：** 当重度解释执行的 Java/Kotlin 负载需要移植 ARM64 `nterp` 或 ART JIT 时，将其作为独立的后续
+运行时里程碑推进，且必须在严格不触碰 `x18` 与 `TPIDR_EL0` 的前提下补齐 quick-code ABI、Windows
+`.pdata`/`.xdata` SEH 展开元数据以及 W^X/CFG 代码缓存集成。

@@ -2,13 +2,13 @@
 
 | 平台 | 状态 |
 |---|---|
-| Windows 11 ARM64 | G0–G3 在本机为已声明的 Java/N0/C/JNI profile 通过，包含真实 hello-jni Activity 矩阵、Profile N2 Bionic/NDK 引擎运行时（`T16`，`EngineN2`）及独立启用 CFG 的回归。原生默认关闭（强制执行 `--profile=N0|N1|N2`）。T14 通过 20 次冷/热启动、100 次 resize/最小化恢复循环、完整 30 分钟连续稳定性运行及双后端（`d3d11` + `vulkan`）GPU 缩放/旋转/连续运行检查（`T14.gpu.*`）。P8 宿主服务（`NativeOs`、剪贴板、DirectWrite 中日韩字体、`/proc`、动态 DPI）、WASAPI `NativeAudio` 与 Skia Direct3D 12 AGSL/RenderEffect + DXGI NT 共享句柄 `WinApkCompositor` 协同（`T15`）通过。完整 Java GLES 1.0–3.2 / EGL 1.4–1.5（`T10`）、多线程客体 EGL 1.5 / GLES 1.1–3.2（`T11`）、客体 Vulkan 1.0–1.3（`T13`）及真实 Flutter Impeller GPU APK 在窗格与独立窗口中的交互渲染均在本机 Adreno 8cx Gen 3 + Dozen 的声明范围内通过；厂商原生 Vulkan ICD 为 `BLOCKED`，`VK_LAYER_KHRONOS_validation` 仍为 `NOT_RUN`。MyGo 前端已按 `design/` 完成，配备专属 Fluent 品牌 Logo 并接入 `winapk.Runtime`，提供一体化 ARM64 实验包、NSIS 安装包及 GitHub Actions `windows-11-arm` 持续集成/发布工作流。 |
+| Windows 11 ARM64 | 产品 `0.2.3`。G0–G3 在本机为已声明的 Java/N0/C/JNI profile 通过，包含真实 hello-jni Activity 矩阵、Profile N2 Bionic/NDK 引擎运行时（`T16`，`EngineN2`）及独立启用 CFG 的回归。原生默认关闭（强制执行 `--profile=N0|N1|N2`）。随包捆绑的 ARM64 Android 13 r84 ART 运行时（`bin/art/`，`--vm=art`）无需安装 Java 即可在窗格、MyGo 独立窗口和运行时独立窗口中运行（软件绘制 View、N1 JNI 与 N2 + ANGLE D3D11；经 `fw-*.idx` 磁盘缓存与原生 ARM64 `ArtRasterCanvas` 优化后热启动约 2.8 秒；当前仍运行 AOSP C++ switch 解释器，不含 `nterp`/JIT）。T14 通过 20 次冷/热启动、100 次 resize/最小化恢复循环、完整 30 分钟连续稳定性运行及双后端（`d3d11` + `vulkan`）GPU 缩放/旋转/连续运行检查（`T14.gpu.*`）。P8 宿主服务（`NativeOs`、剪贴板、DirectWrite 中日韩字体、`/proc`、动态 DPI）、WASAPI `NativeAudio` 与 Skia Direct3D 12 AGSL/RenderEffect + DXGI NT 共享句柄 `WinApkCompositor` 协同（`T15`）通过。完整 Java GLES 1.0–3.2 / EGL 1.4–1.5（`T10`）、多线程客体 EGL 1.5 / GLES 1.1–3.2（`T11`）、客体 Vulkan 1.0–1.3（`T13`）及真实 Flutter Impeller GPU APK 在窗格与独立窗口中的交互渲染均在本机 Adreno 8cx Gen 3 + Dozen 的声明范围内通过；厂商原生 Vulkan ICD 为 `BLOCKED`（关卡 G4），`VK_LAYER_KHRONOS_validation`、G5 第二台设备复现与 macOS 回归仍为 `NOT_RUN`。MyGo 1.0 前端已按 `design/` 完成，配备专属 Fluent 品牌 Logo、带半透明加载遮罩的防抖实时缩放、6 卡诊断面板与 VC++ 检测，接入 `winapk.Runtime`，提供一体化 ARM64 实验包、NSIS 安装包及带 Ed25519 签名的 GitHub Actions `windows-11-arm` 持续集成/发布工作流。 |
 | Windows 11 x64 | 不是目标平台；只可承载构建工具和解析测试。 |
 | macOS（Apple Silicon） | 上游 Mac.apk 的平台；已引入为 `macapk/`，当前在 `86d4005`；尚未在此运行 macOS 构建或 smoke（`NOT_RUN`）。 |
 
 ## Windows
 
-在 Windows 11 ARM64 上验证（2026-11-18）：build 26300.9974，Snapdragon Compute Platform（8cx Gen 3），32 GB，Qualcomm Adreno 8cx Gen 3（驱动 30.0.4122.4000，D3D12 SM 6.2），Vulkan loader 1.3.301，只有 Mesa Dozen 设备；Go 1.27.4、MyGo v0.10.0、Microsoft OpenJDK 21.0.13 ARM64、clang-cl 22.1.3。
+在 Windows 11 ARM64 上验证（基线 2026-11-18，更新至 2026-12-11 的 `0.2.3`）：build 26300.9974，Snapdragon Compute Platform（8cx Gen 3），32 GB，Qualcomm Adreno 8cx Gen 3（驱动 30.0.4122.4000，D3D12 SM 6.2），Vulkan loader 1.3.301，只有 Mesa Dozen 设备；Go 1.27.5、MyGo v1.0.0-beta.11、Mac.apk `86d4005`、Microsoft OpenJDK 21.0.13 ARM64、clang-cl 22.1.3。
 
 | 检查 | 结果 |
 |---|---|
@@ -21,20 +21,20 @@
 | Java 侧（Mac.apk `86d4005`） | `build.ps1 -Component Java`：不经修改即可编译，没有错误，并像上游一样把 Android 的 `org.apache.http.legacy` 解包进框架 jar（[port-audit.md](port-audit.md)） |
 | 客体 ELF 夹具 | `build.ps1 -Component NativeProbe`：用 NDK r30 的 clang 21 构建 T05 和 T06 的 24 个夹具，哈希在 `tests/fixtures/elf/fixtures.json`（[native-profiles.md](native-profiles.md)） |
 | G2 原生路径 | `test.ps1 -Suite Native`：58 项检查 PASS（见下）；`native-probe.exe` 和 `capstone.dll` 为 ARM64 |
-| T01 宿主和 JVM | `test.ps1 -Suite Host`：23 项检查 PASS（2026-11-17）——`winapk.exe`、`winapk-bridge.dll`、`native-probe.exe`、`jni-probe.exe`、zlib、SQLite 和 Capstone 为 ARM64；`jvm.dll` 为 ARM64，在进程内以上游的模块选项创建 JVM；JNI 宿主 → Java → 宿主；Java2D；259 个字体族；补丁模块；以及负例（找不到 JVM、无效的 `--java-home`） |
+| T01 宿主和 JVM | `test.ps1 -Suite Host`：37 项检查 PASS（2026-12-11，`0.2.3`）——全部 18 个 ARM64 PE（`winapk.exe`、`winapk-bridge.dll`、`native-probe.exe`、`jni-probe.exe`、`angle-probe.exe`、`libEGL.dll`、`libGLESv2.dll`、`d3dcompiler_47.dll`、`skiko-windows-arm64.dll`、5 个随包 ART DLL、zlib、liblzma、SQLite 与 Capstone）；`jvm.dll` 为 ARM64，在进程内以上游的模块选项创建 JVM；JNI 宿主 → Java → 宿主；Java2D；259 个字体族；补丁模块；ANGLE/ART 清单（`artBase=android-13.0.0_r84`，`missing=0`）；以及负例（找不到 JVM、无效的 `--java-home`） |
 | Vulkan | ARM64 loader 可用；两个 Mesa Dozen 设备（基于 Direct3D 12 的 Vulkan 1.2）；`doctor --present`：Win32 surface 测试通过。没有厂商 Vulkan 驱动 |
-| 界面 | `go tool mygo vet .`、`go tool mygo i18n check`（403 条消息）与 `go tool mygo build`（`Windows-ARM64.apk.exe` ARM64 PE）通过；`design/` 的全部 17 张界面在 `ui.Tester` 中以两种语言和两种外观渲染；`TestRealRuntimeEmbed` 对真实 APK 跨 Java2D、GLES（`d3d11` 与 `vulkan`）和 Vulkan WSI 验证 `--embed` 实时 RGBA8 帧传输、指针/resize/Back/Stop IPC 与零重启 `Reattach` 及旋转缩放 |
+| 界面 | `go tool mygo vet .`、`go tool mygo i18n check -generated`（471 条消息）与 `go tool mygo build`（`Windows-ARM64.apk.exe` ARM64 PE）通过；`design/` 的全部 17 张界面在 `ui.Tester` 中以两种语言和两种外观渲染；`TestLiveResizeDebounceAndOverlay`、`TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery`、`TestRealRuntimeEmbed`、`TestRealARTRuntimeEmbed` 与 `TestRealARTGuestGLESEmbed` 跨 JVM（Java2D、GLES `d3d11`/`vulkan`、Vulkan WSI）与 ART（软件 View 与 N2 + ANGLE D3D11）验证 `--embed` 实时 RGBA8 帧传输、指针/突发缩放/Back/Stop IPC、防抖缩放加载遮罩与零重启 `Reattach` |
 
 ## 关卡
 
 | 关卡 | 状态 |
 |---|---|
-| G0 宿主就绪 | PASS（2026-11-03，2026-11-16 在本机复验：T01，工具链已锁定） |
+| G0 宿主就绪 | PASS（2026-11-03，截至 2026-12-11 在本机持续复验：T01 37/37，工具链已锁定） |
 | G1 Java MVP | 本机 PASS（2026-11-04 200% 缩放，2026-11-16 100% 缩放复验），含 G1.6；应用运行中改变缩放为 NOT_RUN（见下） |
-| G2 Native 最小执行 | 本机 PASS（2026-11-04，2026-11-16 复验）：`native-probe.exe` 中的 profile N0；`winapk run` 中客体原生仍关闭 |
-| G3 Native 集成 | PASS（2026-11-17）：已声明 C/Bionic/JNI 子集、真实 T09 APK 矩阵、默认及启用 CFG 的构建；不推定任意 NDK 兼容 |
-| G4 图形 | NOT_RUN |
-| G5 实验版 | NOT_RUN |
+| G2 Native 最小执行 | 本机 PASS（2026-11-04，截至 2026-12-11 持续复验）：`native-probe.exe` 中的 profile N0；`winapk run` 中客体原生仍关闭 |
+| G3 Native 集成 | PASS（2026-11-17，截至 2026-12-11 持续复验）：已声明 C/Bionic/JNI 子集、真实 T09 APK 矩阵、默认及启用 CFG 的构建，以及 Profile N2（`T16`）与随包 ART N1/N2；不推定任意 NDK 兼容 |
+| G4 图形 | BLOCKED（受限 ANGLE D3D11/Dozen GLES、Dozen Vulkan 1.0–1.3 `T13`、嵌入式与独立 ART N2 D3D11 及 D3D12 Skia `T15` 依 ADR-0004/ADR-0005 通过；Adreno 8cx Gen 3 缺少厂商原生 ARM64 Vulkan ICD；`VK_LAYER_KHRONOS_validation` 为 NOT_RUN） |
+| G5 实验版 | NOT_RUN（单机 `0.2.3` 打包/NSIS/CI 已验证；第二台 Windows 11 ARM64 设备复现仍开放） |
 
 ## G1 检查
 
@@ -324,7 +324,7 @@ DEX 转换器在创建进程时原子加入随启动器退出的 Job Object。`D
 - `CMakeLists.txt`、`AppClassLoader` 与 `native_sqlite.cpp` 改动后的 macOS 构建和 smoke：NOT_RUN（这里没有 Mac）；该分支只在 `WIN32` 下返回，Java 检查在未设置 `winapk.guestNative` 时不起作用，`_WIN32` 之外的 CoreFoundation 辅助函数没有改变。
 - DPI：应用的 density 在启动时固定。把窗口移到另一缩放的显示器，或在运行中改变缩放，窗口会调整尺寸以保持其点数（`WM_DPICHANGED`），但应用保持最初的 density：NOT_RUN，也尚未作为 Android 的配置变更处理。
 - 输入范围（`PLAN.md` §8.4）：一个指针（鼠标；没有多点触控或捏合），映射的按键，以及经 WM_CHAR / `--embed` 文本提交到达的任何字符。输入法的组字在输入过程中不显示在输入框里，只在提交时落入，与 macOS 相同；候选窗口在 Windows 默认的位置。未运行真实的输入法会话。
-- 验证覆盖范围：单台物理 Windows 11 ARM64 机器（`t14-30min-baseline.json`：20 次启动——冷启动 2657.6 ms、DEX 转换 281 ms、热启动 p50 1850 ms / p95 2065.2 ms；100 次 resize/最小化恢复循环；1800 秒连续运行后预热后 commit 356,640 → 359,476 KB、句柄 361 → 359、线程 19 → 15 且正常退出码 0）。P8 宿主服务（`HostServices` 4/4 通过）、WASAPI 音频与实时默认设备重绑（`Audio` 3/3 通过）以及硬件 Direct3D 12 Skia AGSL/RenderEffect（`Agsl` `T15` 3/3 通过，全部 11 项上游像素契约）均已在本机验证。`VK_LAYER_KHRONOS_validation`（`NOT_RUN`）、厂商原生 ARM64 Vulkan ICD（8cx Gen 3 上为 `BLOCKED`）、macOS smoke（`NOT_RUN`）及第二台设备复验仍开放。
+- 验证覆盖范围：单台物理 Windows 11 ARM64 机器（`t14-30min-baseline.json`：20 次启动——冷启动 2657.6 ms、DEX 转换 281 ms、热启动 p50 1850 ms / p95 2065.2 ms；100 次 resize/最小化恢复循环；1800 秒连续运行后预热后 commit 356,640 → 359,476 KB、句柄 361 → 359、线程 19 → 15 且正常退出码 0）。P8 宿主服务（`HostServices` 4/4 通过）、WASAPI 音频与实时默认设备重绑（`Audio` 3/3 通过）、硬件 Direct3D 12 Skia AGSL/RenderEffect（`Agsl` `T15` 3/3 通过，全部 11 项上游像素契约）以及随包 ARM64 ART（`ArtGuest` 12/12 通过、`TestRealARTRuntimeEmbed`、`TestRealARTGuestGLESEmbed`）均已在本机验证；ART 当前运行 AOSP C++ switch 解释器（`-Xint -Xusejit:false`，ARM64 `nterp`/JIT 留作后续独立里程碑）。`VK_LAYER_KHRONOS_validation`（`NOT_RUN`）、厂商原生 ARM64 Vulkan ICD（8cx Gen 3 上为 `BLOCKED`）、macOS smoke（`NOT_RUN`）及第二台设备复验仍开放。
 
 ## 独立 ART 回归
 

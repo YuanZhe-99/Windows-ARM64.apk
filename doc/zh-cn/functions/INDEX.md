@@ -17,7 +17,7 @@
 | `macapk/runtime/guest/jni` | P4 私有表、含展开/GFID 元数据的静态 PE 入口、持久上下文、供探测及受限 APK 使用的 JNI 库生命周期和导出绑定（[native-profiles.md](../native-profiles.md)） | `JniBridge::OpenLibrary`、`InitializeLibrary`、`JniBridge::BindExports`、`Mangle`、`Register`、`winapk_jni_dispatch` |
 | `macapk/runtime/platform/windows/src/native_probe` | `native-probe.exe`：`load`、`suite`（T05）、`stress`、`modules`/`libraries`（T07）、`threads`、`sync`、`memory`、`io`、`faults`、`format`（T08），ABI/生命周期断言 | `wmain`、`RunSuite`、`CallPreserved`、`Stress`、`ProbeBionic`、`ProbeModules`、`ProbeLibraries` |
 | `macapk/runtime/platform/windows/src/jni_probe.cpp` | 独立真实 JVM 的 T09 基础及致命边界（单独不是 G3）；隔离 loader、CheckJNI、运行中 CFG/GFID 准入及代理清理 | `wmain`、`Run`、`HostState`、`NativeEntryTargets`、`GuestJniProbe` |
-| `scripts/windows` | 宿主/Java/G2/P3/T09/APK 检查、原生 APK 依赖配方及运行中进程 CFG 证据；提供 Bionic 定向子集 | `build.ps1`、`Build-Fixtures`、`Build-GuestBionic`、`Build-GuestJni`、`Test-Jni`、`Test-ApkJni`、`check-requirements.ps1` |
+| `scripts/windows` | 宿主/Java/G2/P3/T09/APK/P8/ART/GPU/打包/稳定性构建与测试脚本、原生 APK 依赖配方及运行中进程 CFG 证据；提供 Bionic 定向子集 | `build.ps1`、`test.ps1`、`test-stability.ps1`、`Build-Fixtures`、`Build-Art`、`Build-GuestBionic`、`Build-GuestJni`、`Test-Jni`、`Test-ApkJni`、`Test-ArtGuest`、`Test-HostServices`、`Test-Audio`、`Test-Agsl`、`Test-EngineN2`、`check-requirements.ps1` |
 | `tests/windows-arm64/apk-fixtures` | 自有源码的 T03 Java、T04 Kotlin 及 T09/G3 JNI Activity 矩阵、依赖/版本库、嵌套/worker 回调及不支持 JNI 的按钮 | `MainActivity`、`WorkerCallbacks`、`JNI_OnLoad`、`nativeMatrix`、`nativeWorker`、`jni/fixtures.psd1` |
 | `tests/windows-arm64/guest-elf` | 客体 ELF 源码：`n0`（T05）、`negative`（T06）、`modules`（T07）、`threads`（T08）、`jni`（T09 基础）；构建参数、依赖及期望结果/拒绝 | `fixtures.psd1`、`root_value`、`t08_case`、`t09_case` |
 | `internal/version` | 产品版本 | `Version`、`Older` |

@@ -157,3 +157,40 @@ isolated single-surface fixtures passed.
 **Revisit** if MyGo exposes cross-process DXGI shared `HANDLE` composition directly in `ui`, in
 which case `--embed` can hand over the composited `IDXGIResource1` handle with zero CPU staging
 without changing any guest or Java rendering layer above `WinApkCompositor`.
+
+## ADR-0006: bundled ARM64 Android 13 r84 ART runtime (`--vm=art`) alongside JVM
+
+2026-12-11, `v0.2.1`–`v0.2.3`. Status: adopted.
+
+**Decision.**
+1. **Dual managed backends:** Keep the ARM64 OpenJDK 21 JVM (`--vm=jvm`) as the default backend
+   so the Java MVP path always ships independently, and bundle a native Windows ARM64 Android 13
+   (`r84`) ART runtime (`--vm=art`) under `bin/art/` (5 ARM64 DLLs, D8-converted `framework.jar`,
+   and 13 verified SDK 33 APEX boot JARs and ICU/tzdata files, sharing `bin/skia/skiko-windows-arm64.dll`).
+   ART runs out of the box without Java installed and is selectable per app (or as the default for
+   new apps in Settings › Runtime).
+2. **On-demand verified build without committing AOSP sources:** `tools/artprep` (pure Go, no WSL,
+   Python or `debugfs`) downloads and SHA-256-verifies the locked public AOSP `r84` archives,
+   `art-darwin` (`763fab2`) high-heap patches, and Google SDK 33 `arm64-v8a` ext4/APEX boot inputs
+   into git-ignored `build/windows-arm64/deps/art/`. `build.ps1 -Component Art` (included in `-Component All`
+   and `windows-11-arm` CI) runs all 23 host CTests and the E0 moving-GC probe before staging `bin/art/`.
+3. **Interpreter-only execution preserving host ABI invariants:** ART runs AOSP's C++ switch
+   interpreter (`-Xint -Xusejit:false`) with SemiSpace moving GC (`-Xgc:SS`, tuned heap headroom
+   `-Xms192m -Xmx768m -XX:HeapMinFree=32m -XX:HeapMaxFree=128m`), no boot image, and no read barrier,
+   keeping Windows `x18` (TEB) and `TPIDR_EL0` untouched and avoiding runtime RWX code generation.
+4. **Shared host/guest integration and performance caching:** ART reuses the existing Win32 bridge,
+   `--embed` shared-memory/pipe IPC (with `EmbedCmdKind::Resize` coalescing and 150 ms GUI drag
+   debouncing + loading overlay), N1/N2 guest ELF/JNI loader and ANGLE D3D11 compositor (explicit
+   Vulkan under ART fails fast before startup). Startup and View rendering are accelerated by an
+   atomic disk cache for the config-independent Framework reference table (`fw-<idHash>.idx`)
+   alongside configuration-sliced `fw-*.fv` views and native ARM64 C++ clipped-rect pixel sync in
+   `ArtRasterCanvas` (`RegisterArtRaster`).
+
+**Why.** Some Android APKs rely on Android-specific `libcore`, Conscrypt or DEX semantics that
+differ from HotSpot on desktop OpenJDK, and users without Java installed benefit from a built-in
+Android runtime. Building ART strictly from verified public sources via `tools/artprep` keeps the
+Git repository clean and auditable while shipping a complete ARM64 release.
+
+**Revisit** when heavy interpreted Java/Kotlin workloads justify porting ARM64 `nterp` or ART JIT —
+a separate future runtime milestone that must provide the quick-code ABI, Windows `.pdata`/`.xdata`
+SEH unwind metadata and W^X/CFG code-cache integration without ever touching `x18` or `TPIDR_EL0`.

@@ -85,6 +85,12 @@ Microsoft），以及 API 与格式名称（JNI、ELF、PE、DEX、Bionic、EGL�
 | revision signal | 修订信号 |
 | stand-in scale | 替代比例 |
 | runtime window | 运行时独立窗口 |
+| loading overlay | 加载遮罩 |
+| debounce | 防抖 |
+| coalescing | 合并 |
+| compositor | 合成器 |
+| reference index | 引用索引 |
+| signed update | 签名更新 |
 
 ## 6. 审阅清单
 

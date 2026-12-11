@@ -65,9 +65,11 @@ artifacts and writes a local CLI ZIP with a SHA-256 inventory, notices and a sep
 The source snapshot uses the Git index and omits upstream macOS `.dylib` prebuilts. Rebuild
 after source edits before packaging: the inventory pairs a source snapshot with artifact
 hashes, but does not prove a reproducible build.
-It does not install or publish anything. It requires an existing ARM64 OpenJDK 21 with
-`java.desktop` and the ARM64 Microsoft Visual C++ v14 Redistributable. Pass
-`--java-home <absolute-path>` or set `WINAPK_JAVA_HOME` for the current shell only.
+It does not install or publish anything. Both runtimes require the ARM64 Microsoft Visual C++ v14
+Redistributable; the default Java runtime (`--vm=jvm`) additionally requires an ARM64 OpenJDK 21
+with `java.desktop` (installed privately on demand by the front end, or selected via `--java-home
+<absolute-path>` or process-local `WINAPK_JAVA_HOME`), whereas the bundled ART runtime (`--vm=art`)
+runs without Java installed.
 `Bundle` packages (`-Target Bundle` and `stage-app-resources.ps1`) include private ARM64 ANGLE
 (`bin\angle\`), shared Skia (`bin\skia\`), the bundled ARM64 ART runtime (`bin\art\`) and their
 license notices (`licenses\ANGLE-LICENSE`, `licenses\ART-*.txt`); `-Target Cli` omits ANGLE unless
@@ -96,6 +98,10 @@ tree can contain large third-party checkouts; it is not product Go source. Root 
 .\scripts\windows\test.ps1 -Suite GraphicsGuest     # guest EGL/GLES T11; not guest Vulkan or G4
 .\scripts\windows\test.ps1 -Suite VulkanWsi         # guest WSI and transfer-clear T13; not G4
 .\scripts\windows\test.ps1 -Suite Host
+.\scripts\windows\test.ps1 -Suite HostServices      # P8 NativeOs, clipboard, DirectWrite CJK fonts, /proc
+.\scripts\windows\test.ps1 -Suite Audio             # P8 WASAPI NativeAudio & live endpoint rebind
+.\scripts\windows\test.ps1 -Suite Agsl              # P8 Skia Direct3D 12 AGSL/RenderEffect (T15)
+.\scripts\windows\test.ps1 -Suite EngineN2          # Profile N2 Bionic/NDK engine runtime (T16)
 .\scripts\windows\test.ps1 -Suite Java
 .\scripts\windows\test.ps1 -Suite Native
 .\scripts\windows\test.ps1 -Suite Bionic
@@ -107,6 +113,7 @@ tree can contain large third-party checkouts; it is not product Go source. Root 
 .\scripts\windows\test.ps1 -Suite Libraries
 .\scripts\windows\test.ps1 -Suite Jni
 .\scripts\windows\test.ps1 -Suite ApkJni
+.\scripts\windows\test.ps1 -Suite ArtGuest          # bundled ART T03/T09/T11 + framework cache & refusals
 .\scripts\windows\test.ps1 -Suite DexJob            # active converter cancellation; one non-UI launch
 .\build\windows-arm64\bin\native-probe.exe suite .\tests\fixtures\elf\libn0abi.so
 .\build\windows-arm64\bin\native-probe.exe sync .\tests\fixtures\elf\libsync.so
@@ -114,6 +121,8 @@ tree can contain large third-party checkouts; it is not product Go source. Root 
 .\build\windows-arm64\bin\winapk.exe inspect .\tests\fixtures\hello-java.apk --json
 .\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-java.apk --native=off
 .\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-jni.apk --native=restricted
+.\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-art-view.apk --vm=art --native=off --graphics=off
+.\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-guest-gles.apk --vm=art --native=restricted --profile=N2 --graphics=d3d11
 .\build\windows-arm64\bin\winapk.exe dex .\tests\fixtures\hello-java.apk .\build\classes.jar
 ```
 
@@ -273,8 +282,10 @@ converts an APK's DEX to a jar in a JVM of its own process.
 go run ./cmd/windows-arm64-apk
 $env:WINAPK_DEMO = '1'; go run ./cmd/windows-arm64-apk
 $env:SCREENSHOT_DIR = 'C:\path\to\dir'; go test ./internal/gui -run TestScreensRender
-go tool mygo build
 .\scripts\windows\build.ps1 -Configuration Release -Component Host
+.\scripts\windows\stage-app-resources.ps1 -Configuration Release
+go tool mygo build -platform windows/arm64
+.\scripts\windows\stage-app-resources.ps1 -Clean
 $zip = .\scripts\windows\package.ps1
 .\scripts\windows\test.ps1 -Suite Package -PackageZip $zip
 .\scripts\windows\test.ps1 -Suite Stability
@@ -284,8 +295,15 @@ $zip = .\scripts\windows\package.ps1
 data; `WINAPK_FRESH=1` starts with an empty library and no Java runtime). `TestScreensRender`
 renders all 17 `design/` screens in both languages and appearances as PNG. Strings live in
 `locales/en.json` and `locales/zh-Hans.json`; after changing them run `go tool mygo generate`.
-`package.ps1` stages the unified native ARM64 experimental bundle (`Windows-ARM64.apk.exe` plus
-`bin/winapk.exe`, Framework JARs, notices and source snapshot; `-Target Cli` omits the front end).
+Running `stage-app-resources.ps1 -Configuration Release` before `go tool mygo build -platform
+windows/arm64` (and `-Clean` afterward) embeds the Release `winapk` runtime, `bin/art/`,
+`bin/angle/`, `bin/skia/`, `bin/guest/`, `bin/tools/`, Framework JARs and notices into the
+per-user NSIS installer. `package.ps1` stages the unified native ARM64 portable bundle
+(`Windows-ARM64.apk.exe` plus `bin/winapk.exe`, `bin/art/`, `bin/angle/`, `bin/skia/`,
+`bin/guest/`, `bin/tools/`, Framework JARs, notices and source snapshot; `-Target Cli` omits the
+front end). `test.ps1 -Suite HostServices`, `Audio`, `Agsl` (`T15`), `EngineN2` (`T16`) and
+`ArtGuest` (12 checks covering ART `T03`/`T09`/`T11`, `fw-*.idx`/`fw-*.fv` caching and explicit
+refusals) verify P8 services, Profile N2 and bundled ART on physical ARM64 hardware.
 `test.ps1 -Suite Stability` (backed by `scripts/windows/test-stability.ps1`) executes T14's 20
 cold/warm launches, 100 resize/minimize-restore cycles and endurance sampling (`-EnduranceSeconds
 1800` for the 30-minute run), writing `stability-baseline.json`.

@@ -12,7 +12,10 @@ APK 路径使用它。该路径在本机为已声明、自有源码的 C/JNI 子
 | N1，受限的 C/JNI ELF（依赖、导入、构造函数、JNI） | 已声明 C/Bionic/JNI 子集及普通 NDK API-30 APK 夹具通过 G3；默认关闭，排除项见下文 |
 | N2，引擎与图形运行时 | 本机验证了 N2 Bionic/NDK 引擎运行时（`T16`）、客体 EGL/GLES 1.1–3.1（`T11`）、客体 Vulkan 1.0–1.3（`T13`）及真实 Flutter Impeller GPU APK 交互渲染（[图形能力](graphics-capabilities.md)） |
 
-ART 实验入口复用该加载器和 JNI 桥，支持图形关闭时的 N1 以及 D3D11 下的 N2。ART 分派已注册的原生方法，并在主 APK 类加载器首次调用原生方法时绑定 ELF 导出。已验收的子集见 ART 夹具结果。 [平台备注](platform-notes.md#art-apk-framework-探针)
+ART 实验入口（`--vm=art`）在独立运行时窗口以及嵌入式 `--embed` 窗格/MyGo 窗口中均复用该加载器和
+JNI 桥，支持图形关闭时的 N1 以及 ANGLE D3D11 下的 N2。ART 分派已注册的原生方法，并在主 APK 类加载器
+首次调用原生方法时绑定 ELF 导出。已验收的子集见 ART 夹具结果。
+[平台备注](platform-notes.md#art-apk-framework-探针)
 
 ## N0
 
@@ -147,12 +150,12 @@ NDK 从 `runtime/guest/bionic/format.c` 构建它，仍经同一筛查加载器�
   无效输入、溢出或宿主 I/O 失败返回 -1 及相应客体 errno。不模拟 Android 日志守护进程或 stdio 对象。
 
 T08 format 测试寄存器/栈整数参数、客体 va_copy/V 调用、范围/截断、明确不支持的转换及字面/UTF-8 日志字节。
-它不证明浮点变参或普通 NDK libc 准入；完整原生 profile/APK 集成仍属于 P4。
+它不证明浮点变参或普通 NDK libc 准入；APK 原生 profile 集成见下文 P4。
 
 ## P3 文件与时间（T08）
 
 独立 `native-probe io` 子集由调用方传入宿主 Android 根目录；
-不改变进程工作目录，也不暴露宿主描述符。APK 集成仍属于 P4。
+不改变进程工作目录，也不暴露宿主描述符。APK 集成见下文 P4。
 
 - 客体绝对路径 `/data/...` 与 `/sdcard/...` 映射到该根目录下。拒绝相对/Windows 路径、
   路径逃逸、保留设备名、备用数据流、损坏的 UTF-8、结尾点/空格及重解析点路径组件。

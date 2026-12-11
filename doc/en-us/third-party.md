@@ -10,7 +10,7 @@ themselves.
 |---|---|---|---|---|---|
 | MyGo | `egoist/mygo`, latest tag | UI framework, packaging | MIT | none | keep the copyright notice; its embedded Kage compiler and MingCute icon are Apache-2.0 |
 | Kyokai, Easytier-MyGo and Nextcloud-MyGo files | `YuanZhe-99/Kyokai`, `YuanZhe-99/Easytier-MyGo`, `YuanZhe-99/Nextcloud-MyGo` | `tools/checkdocs`, the `internal/version` pattern, the MyGo maintenance skill, the conventions; Kyokai is the design reference | AGPL-3.0 / GPL-3.0, relicensed under AGPL-3.0 by their author | adapted names and comments | none beyond Windows-ARM64.apk's own license |
-| Microsoft Build of OpenJDK 21 | 21.0.13, `build-lock.json` | building the Java side; the JVM `winapk` embeds | GPL-2.0 with the Classpath Exception | none | external prerequisite for the local CLI package, not bundled |
+| Microsoft Build of OpenJDK 21 | 21.0.13, `build-lock.json` | building the Java side; the JVM `winapk` embeds for `--vm=jvm` | GPL-2.0 with the Classpath Exception | none | external prerequisite for the default Java runtime, not bundled; the front end can install it privately on demand; bundled ART runs without Java |
 | Vulkan-Headers | 1.4.363.0 via vcpkg, `build-lock.json` | compiling `winapk`'s Vulkan probe | Apache-2.0 | none | build time only; nothing ships |
 | zlib | 1.3.2 via vcpkg, `build-lock.json` | inflating APK entries in `winapk` (`apk.cpp`) | zlib | none | ships as a DLL beside `winapk.exe`; keep its notice |
 | liblzma (XZ Utils) | 5.8.4 via vcpkg, `build-lock.json` | `NativeOs.xzDecompress` for `.xz` resource streams (`host_services.cpp` in `winapk-bridge.dll`) | 0BSD | none | ships as `liblzma.dll` beside `winapk.exe`; keep its notice |
@@ -32,11 +32,13 @@ themselves.
 Mac.apk", and must not present itself as official or endorsed. Windows-ARM64.apk uses its own name
 and icon accordingly. Android is a trademark of Google LLC.
 
-## Planned components
+## External prerequisites and exclusions
 
-The local CLI package depends on the external ARM64 Microsoft Visual C++ v14 Redistributable.
-It includes the checked-in notices, vcpkg notices, the AOSP resource notice and a separate
-source snapshot. It is not a public redistribution audit or a release.
+Release packages and local bundles depend on the external ARM64 Microsoft Visual C++ v14
+Redistributable, and (for the default `--vm=jvm` runtime) an ARM64 OpenJDK 21 with `java.desktop`
+— which the front end can download, verify and install into its own private folder on demand. Every
+release includes `LICENSE`, `THIRD_PARTY_NOTICES.md`, the staged `licenses/` notices (vcpkg, AOSP
+resources, ANGLE, Skia/Skiko and bundled ART), and a separate AGPL-3.0 corresponding source ZIP.
 
-Skia enters this inventory when a phase first builds with it. The Vulkan loader is Windows' own and never ships. Mac.apk's macOS prebuilts (ANGLE, MoltenVK, Skia `.dylib`) are never shipped in
-a Windows package.
+The Vulkan loader (`vulkan-1.dll`) and GPU drivers are Windows' own and never ship. Mac.apk's macOS
+prebuilts (ANGLE, MoltenVK, Skia `.dylib`) are never shipped in a Windows package.

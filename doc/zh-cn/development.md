@@ -52,9 +52,9 @@ $zip = .\scripts\windows\package.ps1
 Release 宿主产物与 Debug 测试二进制隔离。脚本使用已有产物，生成带 SHA-256 清单和许可证声明
 的本地 CLI ZIP，以及独立源码 ZIP。源码快照来自 Git 暂存区，不含上游 macOS `.dylib` 预编译件。
 修改源码后须重新构建再打包：清单同时记录源码快照与产物哈希，但不证明构建可重现。
-不安装、不发布。需已有包含 `java.desktop` 的 ARM64 OpenJDK 21
-及 ARM64 Microsoft Visual C++ v14 Redistributable。可传入 `--java-home <绝对路径>`，
-或仅在当前 shell 设置 `WINAPK_JAVA_HOME`。`Bundle` 包（`-Target Bundle` 与 `stage-app-resources.ps1`）包含私有 ARM64 ANGLE（`bin\angle\`）、共用
+不安装、不发布。两个运行时均需要 ARM64 Microsoft Visual C++ v14 Redistributable；默认 Java 运行时
+（`--vm=jvm`）另需包含 `java.desktop` 的 ARM64 OpenJDK 21（前端可按需私有安装，或通过 `--java-home <绝对路径>`
+/ 进程级 `WINAPK_JAVA_HOME` 指定），而随包捆绑的 ART 运行时（`--vm=art`）无需安装 Java 即可运行。`Bundle` 包（`-Target Bundle` 与 `stage-app-resources.ps1`）包含私有 ARM64 ANGLE（`bin\angle\`）、共用
 Skia（`bin\skia\`）、随包捆绑的 ARM64 ART 运行时（`bin\art\`）及其许可证声明（`licenses\ANGLE-LICENSE`、
 `licenses\ART-*.txt`）；`-Target Cli` 默认不含 ANGLE，除非传入 `-IncludeAngle`。所有打包产物均不含
 GPU 驱动、Vulkan loader、doctor JAR 之外的探测产物或夹具 APK。
@@ -80,6 +80,10 @@ Go 模块展开包通配符时忽略 `./build`。该生成/下载目录可能包
 .\scripts\windows\test.ps1 -Suite GraphicsGuest     # guest EGL/GLES T11; not guest Vulkan or G4
 .\scripts\windows\test.ps1 -Suite VulkanWsi         # guest WSI and transfer-clear T13; not G4
 .\scripts\windows\test.ps1 -Suite Host
+.\scripts\windows\test.ps1 -Suite HostServices      # P8 NativeOs, clipboard, DirectWrite CJK fonts, /proc
+.\scripts\windows\test.ps1 -Suite Audio             # P8 WASAPI NativeAudio & live endpoint rebind
+.\scripts\windows\test.ps1 -Suite Agsl              # P8 Skia Direct3D 12 AGSL/RenderEffect (T15)
+.\scripts\windows\test.ps1 -Suite EngineN2          # Profile N2 Bionic/NDK engine runtime (T16)
 .\scripts\windows\test.ps1 -Suite Java
 .\scripts\windows\test.ps1 -Suite Native
 .\scripts\windows\test.ps1 -Suite Bionic
@@ -91,6 +95,7 @@ Go 模块展开包通配符时忽略 `./build`。该生成/下载目录可能包
 .\scripts\windows\test.ps1 -Suite Libraries
 .\scripts\windows\test.ps1 -Suite Jni
 .\scripts\windows\test.ps1 -Suite ApkJni
+.\scripts\windows\test.ps1 -Suite ArtGuest          # bundled ART T03/T09/T11 + framework cache & refusals
 .\scripts\windows\test.ps1 -Suite DexJob            # active converter cancellation; one non-UI launch
 .\build\windows-arm64\bin\native-probe.exe suite .\tests\fixtures\elf\libn0abi.so
 .\build\windows-arm64\bin\native-probe.exe sync .\tests\fixtures\elf\libsync.so
@@ -98,6 +103,8 @@ Go 模块展开包通配符时忽略 `./build`。该生成/下载目录可能包
 .\build\windows-arm64\bin\winapk.exe inspect .\tests\fixtures\hello-java.apk --json
 .\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-java.apk --native=off
 .\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-jni.apk --native=restricted
+.\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-art-view.apk --vm=art --native=off --graphics=off
+.\build\windows-arm64\bin\winapk.exe run .\tests\fixtures\hello-guest-gles.apk --vm=art --native=restricted --profile=N2 --graphics=d3d11
 .\build\windows-arm64\bin\winapk.exe dex .\tests\fixtures\hello-java.apk .\build\classes.jar
 ```
 
@@ -226,8 +233,10 @@ Jni 和 ApkJni 查询运行中进程的 CFG 策略；native 注册组还在 CFG 
 go run ./cmd/windows-arm64-apk
 $env:WINAPK_DEMO = '1'; go run ./cmd/windows-arm64-apk
 $env:SCREENSHOT_DIR = 'C:\path\to\dir'; go test ./internal/gui -run TestScreensRender
-go tool mygo build
 .\scripts\windows\build.ps1 -Configuration Release -Component Host
+.\scripts\windows\stage-app-resources.ps1 -Configuration Release
+go tool mygo build -platform windows/arm64
+.\scripts\windows\stage-app-resources.ps1 -Clean
 $zip = .\scripts\windows\package.ps1
 .\scripts\windows\test.ps1 -Suite Package -PackageZip $zip
 .\scripts\windows\test.ps1 -Suite Stability
@@ -235,11 +244,17 @@ $zip = .\scripts\windows\package.ps1
 
 `go run ./cmd/windows-arm64-apk` 默认连接真实 `winapk` 运行时（`WINAPK_DEMO=1` 使用示例数据；`WINAPK_FRESH=1`
 以空应用库、无 Java 运行时的首次启动状态打开）。`TestScreensRender` 把全部 17 张 `design/` 界面以两种语言和两种外观渲染为
-PNG。字符串在 `locales/en.json` 和 `locales/zh-Hans.json` 中；修改后运行 `go tool mygo generate`。
-`package.ps1` 默认暂存前后端一体化的原生 ARM64 实验包（含 `Windows-ARM64.apk.exe`、`bin/winapk.exe`、Framework
-JAR、第三方声明与源码快照；`-Target Cli` 仅打纯 CLI 包）。`test.ps1 -Suite Stability`（调用
-`scripts/windows/test-stability.ps1`）执行 T14 的 20 次冷/热启动、100 次 resize/最小化恢复循环与连续运行采样
-（传入 `-EnduranceSeconds 1800` 执行完整 30 分钟压测），并输出 `stability-baseline.json`。
+PNG。字符串在 `locales/en.json` 和 `locales/zh-Hans.json` 中；修改后运行 `go tool mygo generate`。在
+`go tool mygo build -platform windows/arm64` 前运行 `stage-app-resources.ps1 -Configuration Release`（构建后
+运行 `-Clean`），可把 Release `winapk` 运行时、`bin/art/`、`bin/angle/`、`bin/skia/`、`bin/guest/`、
+`bin/tools/`、Framework JAR 与许可证声明一并打入单用户 NSIS 安装包。`package.ps1` 默认暂存前后端一体化的原生
+ARM64 便携包（含 `Windows-ARM64.apk.exe`、`bin/winapk.exe`、`bin/art/`、`bin/angle/`、`bin/skia/`、
+`bin/guest/`、`bin/tools/`、Framework JAR、第三方声明与源码快照；`-Target Cli` 仅打纯 CLI 包）。
+`test.ps1 -Suite HostServices`、`Audio`、`Agsl`（`T15`）、`EngineN2`（`T16`）与 `ArtGuest`（12 项检查，覆盖
+ART `T03`/`T09`/`T11`、`fw-*.idx`/`fw-*.fv` 缓存与显式拒绝）在物理 ARM64 硬件上验证 P8 服务、Profile N2 与
+随包 ART。`test.ps1 -Suite Stability`（调用 `scripts/windows/test-stability.ps1`）执行 T14 的 20 次冷/热启动、
+100 次 resize/最小化恢复循环与连续运行采样（传入 `-EnduranceSeconds 1800` 执行完整 30 分钟压测），并输出
+`stability-baseline.json`。
 
 ## 更新 Mac.apk
 

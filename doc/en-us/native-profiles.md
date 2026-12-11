@@ -15,7 +15,11 @@ CFG build. Default-build and CFG-build results are reported separately.
 | N1, a restricted C/JNI ELF (dependencies, imports, constructors, JNI) | declared C/Bionic/JNI subset and ordinary NDK API-30 APK fixture pass G3; off by default, with the exclusions below |
 | N2, engine & graphics runtime | N2 Bionic/NDK engine runtime (`T16`), guest EGL/GLES 1.1–3.1 (`T11`), guest Vulkan 1.0–1.3 (`T13`), and real Flutter Impeller GPU APK rendering verified on this PC ([graphics-capabilities.md](graphics-capabilities.md)) |
 
-The experimental ART entry reuses this loader and JNI bridge for N1 with graphics off and for N2 with D3D11. ART dispatches registered native methods and binds ELF exports on first invocation from the main APK class loader. See the ART fixture results for the exercised subset. [Platform notes](platform-notes.md#art-apk-framework-probe)
+The experimental ART entry (`--vm=art`) reuses this loader and JNI bridge for N1 with graphics off
+and for N2 with ANGLE D3D11 in both standalone runtime windows and embedded `--embed` panes/MyGo
+windows. ART dispatches registered native methods and binds ELF exports on first invocation from
+the main APK class loader. See the ART fixture results for the exercised subset.
+[Platform notes](platform-notes.md#art-apk-framework-probe)
 
 ## N0
 
@@ -182,12 +186,12 @@ all dependent modules, guest threads and callbacks have ended.
 
 T08 format tests register/stack integer arguments, guest va_copy/V calls, bounds/truncation,
 explicit unsupported conversions and literal/UTF-8 log bytes. It does not prove floating-point
-varargs or ordinary NDK libc admission; full native-profile/APK integration remains P4.
+varargs or ordinary NDK libc admission; APK native-profile integration is covered in P4 below.
 
 ## P3 files and time (T08)
 
 The independent `native-probe io` subset receives a host Android root from its caller; it does
-not change the process working directory or expose host descriptors. APK integration remains P4.
+not change the process working directory or expose host descriptors. APK integration is covered in P4 below.
 
 - Guest absolute `/data/...` and `/sdcard/...` map below that root. Relative/Windows paths,
   traversal, reserved device names, alternate streams, malformed UTF-8, trailing dots/spaces and

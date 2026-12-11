@@ -24,7 +24,7 @@ Go, Java and native dependencies with their license texts.
 | zlib 1.3.2 (vcpkg) | zlib License (Jean-loup Gailly and Mark Adler; the notice ships with `z.dll`) | inflating APK entries in `winapk.exe`; ships as `z.dll` |
 | liblzma / XZ Utils 5.8.4 (vcpkg) | BSD Zero Clause (`0BSD`) | `NativeOs.xzDecompress` in `winapk-bridge.dll`; ships as `liblzma.dll` |
 | SQLite 3.54.1 (vcpkg) | public domain | `android.database.sqlite` in `winapk-bridge.dll`; ships as `sqlite3.dll` |
-| Capstone 5.0.9 (vcpkg) | BSD-3-Clause (Nguyen Anh Quynh and contributors; the notice ships with `capstone.dll`) | screening guest ARM64 code in the ELF loader (`native-probe.exe`, a development tool) |
+| Capstone 5.0.9 (vcpkg) | BSD-3-Clause (Nguyen Anh Quynh and contributors; the notice ships with `capstone.dll`) | screening guest ARM64 ELF code in `winapk-bridge.dll` and `native-probe.exe`; ships as `capstone.dll` |
 | Android's `org.apache.http.legacy` (through Mac.apk) | Apache-2.0 (AOSP `platform/external/apache-http`, Apache HttpComponents' NOTICE) | Apache HttpClient for apps, inside `android-framework.jar` |
 | ANGLE `801a1a5` | BSD-3-Clause (The ANGLE Project Authors); public DEPS retain their licenses | private ARM64 EGL/GLES runtime (`bin\angle\libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`); linked-dependency notices below |
 | OpenJDK and AOSP resources | see `doc/en-us/third-party.md` | private JVM and framework resources |

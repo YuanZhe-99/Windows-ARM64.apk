@@ -1,7 +1,12 @@
 # Graphics capabilities
 
-P5/P6 are in progress after G3. No graphics gate has passed yet. The Java bitmap path remains
-independent; enabling guest native does not enable GLES or guest Vulkan.
+Bounded Java/guest GLES (ANGLE D3D11 and Vulkan-on-Dozen), guest Vulkan 1.0–1.3 on Dozen
+(ADR-0004), D3D11/DXGI multi-layer hardware compositing (ADR-0005), standalone and embedded
+ART + N2 ANGLE D3D11, and Skia Direct3D 12 AGSL/RenderEffect (`T15`) pass on Windows 11 ARM64
+(Adreno 8cx Gen 3). Gate G4 remains `BLOCKED` on this machine because no vendor native ARM64
+Vulkan ICD is installed (`VK_LAYER_KHRONOS_validation` is `NOT_RUN`). The Java bitmap path and
+ART Skia raster path remain independent; enabling guest native does not enable GLES or guest
+Vulkan.
 
 ## Verification paths
 
@@ -12,7 +17,7 @@ independent; enabling guest native does not enable GLES or guest Vulkan.
 | Java GLES into ANGLE | PASS (`GLES10/11/20/30/31/32` + `EGL14/15/EGLExt`) | real APK `GLSurfaceView` ES 2.0 & ES 3.0 (VAO/UBO/`glTexStorage2D`/FBO MRT/instancing/blit), worker-thread `EGL14` `SurfaceTexture` (`MacApkGlWindow`), resize, restore, teardown, and explicit ES3-on-Dozen refusal |
 | Managed native window | PASS for the reference profile below | real restricted APK, client extent, replacement and refused references; no drawing |
 | Guest GLES/N2 | PASS (`libEGL.so` + `libGLESv1_CM/v2/v3.so`) | normal NDK APK (`DT_NEEDED` ES2 + ES3); multi-thread `pthread` `share_context`, `Pbuffer`, `KHR_surfaceless_context`, `EGLImageKHR` (`glEGLImageTargetTexture2DOES`), ES 3.0 VAO on D3D11 + ES 3.0 refusal on Dozen, resize, minimize/restore, surface replacement and explicit Vulkan refusal |
-| ART guest GLES/N2 | PASS for standalone T11 on ANGLE/D3D11 | Ordinary NDK APK via `--vm=art --native=restricted --profile=N2 --graphics=d3d11`. Pixel readback at launch, after restore and after EGL surface recreation. See the ART platform notes for hardware and resize timing. |
+| ART guest GLES/N2 | PASS for standalone and embedded `--embed` T11 on ANGLE/D3D11 | Ordinary NDK APK via `--vm=art --native=restricted --profile=N2 --graphics=d3d11` (`ArtGuest` 12/12, 2.82 s warm boot, and `TestRealARTGuestGLESEmbed` with shared-memory RGBA8 readback and bidirectional `Reattach`). Explicit Vulkan is refused before ART startup. |
 | Guest Vulkan instance/WSI | PASS for T13.wsi on Dozen | real APK, Android→Win32 surface, actual support/capabilities, resize, replacement and refusal; no drawing |
 | Guest Vulkan transfer-clear | PASS for the bounded T13 profile on Dozen | real guest device/queue, command buffer and swapchain; three presents across resize |
 | Guest Vulkan transfer buffer | PASS for the bounded T13 profile on Dozen | coherent allocation and GPU fill, exact 16-word readback and lifecycle refusals |
