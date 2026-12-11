@@ -7,7 +7,7 @@ ignore ./build
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.10
+	github.com/egoist/mygo v1.0.0-beta.11
 	golang.org/x/sys v0.48.0
 )
 

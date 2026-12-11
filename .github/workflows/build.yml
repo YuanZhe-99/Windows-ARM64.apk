@@ -51,13 +51,14 @@ jobs:
           function ShortHash([string]$s) {
             [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($s))).Substring(0, 16).ToLower()
           }
-          $lockRaw = Get-Content build-lock.json -Raw
+          $lockObj = Get-Content build-lock.json -Raw | ConvertFrom-Json
+          $lockedRaw = ([ordered]@{ host = $lockObj.host; guest = $lockObj.guest } | ConvertTo-Json -Depth 10 -Compress)
           $vcpkgRaw = Get-Content macapk/runtime/platform/windows/vcpkg.json -Raw
           $bootHash = (Get-FileHash scripts/windows/ci-bootstrap.ps1).Hash
           $angleArgsHash = (Get-FileHash scripts/windows/angle-args.gn).Hash
           $anglePatchHash = (Get-FileHash scripts/windows/angle-toolchain.patch).Hash
-          "deps=winapk-deps-arm64-$(ShortHash "$bootHash|$lockRaw|$angleArgsHash|$anglePatchHash")" >> $env:GITHUB_OUTPUT
-          "vcpkg=winapk-vcpkg-arm64-$(ShortHash "$vcpkgRaw|$lockRaw")" >> $env:GITHUB_OUTPUT
+          "deps=winapk-deps-arm64-$(ShortHash "$bootHash|$lockedRaw|$angleArgsHash|$anglePatchHash")" >> $env:GITHUB_OUTPUT
+          "vcpkg=winapk-vcpkg-arm64-$(ShortHash "$vcpkgRaw|$lockedRaw")" >> $env:GITHUB_OUTPUT
 
       - name: Restore SDK/JDK cache
         id: deps-cache
@@ -71,6 +72,8 @@ jobs:
             build/windows-arm64/deps/angle/LICENSE
             build/windows-arm64/bin/angle
           key: ${{ steps.keys.outputs.deps }}
+          restore-keys: |
+            winapk-deps-arm64-
 
       - name: Restore vcpkg cache
         id: vcpkg-cache
@@ -78,6 +81,8 @@ jobs:
         with:
           path: build/windows-arm64/vcpkg_installed
           key: ${{ steps.keys.outputs.vcpkg }}
+          restore-keys: |
+            winapk-vcpkg-arm64-
 
       - name: Bootstrap toolchains
         run: ./scripts/windows/ci-bootstrap.ps1 -Prefix $env:DEPS

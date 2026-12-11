@@ -29,7 +29,7 @@ per APK.
 
 ## Project status
 
-Version 0.1.4 is the current experimental Windows 11 ARM64 build. On the Windows 11 ARM64 machine recorded in
+Version 0.2.0 is the current experimental Windows 11 ARM64 build. On the Windows 11 ARM64 machine recorded in
 [platform-notes.md](platform-notes.md), G0–G3 pass for Java/Kotlin APKs, N0 ELF/ABI, the declared
 C/Bionic subset and the `hello-jni` Activity matrix (including an independent CFG-enabled build),
 T14 passes 20 cold/warm launches, 100 resize/minimize-restore cycles and a full 30-minute
@@ -39,7 +39,7 @@ clipboard, DirectWrite CJK fonts, `/proc`, dynamic DPI), WASAPI `NativeAudio`, a
 AGSL/RenderEffect (`T15`) pass their contract suites. Bounded GLES (`T10.java`, `T11`) and Vulkan
 (`T13` WSI, SPIR-V graphics pipeline, offscreen `VkImage` readback, guest callbacks and device-loss
 recovery) pass on Adreno 8cx Gen 3 + Mesa Dozen (`translated=yes`, ADR-0004); vendor native ARM64
-Vulkan ICDs remain `BLOCKED` on 8cx Gen 3. Mac.apk `86d4005`, Go 1.27.5 and MyGo v1.0.0-beta.10 are current.
+Vulkan ICDs remain `BLOCKED` on 8cx Gen 3. Mac.apk `86d4005`, Go 1.27.5 and MyGo v1.0.0-beta.11 are current.
 
 ## Upstream versions
 
@@ -50,7 +50,7 @@ which also records what the last build used of the three.
 | Component | Policy | Latest at last check |
 |---|---|---|
 | Go | latest release | 1.27.5 |
-| MyGo | latest tag | v1.0.0-beta.10 (no v1.0.0 release yet) |
+| MyGo | latest tag | v1.0.0-beta.11 (no v1.0.0 release yet) |
 | Mac.apk | latest `main`, as the `macapk/` subtree | `86d4005`, merged |
 | OpenJDK (ARM64), clang-cl, MSVC, Windows SDK, CMake, Ninja, vcpkg, Vulkan headers | locked in `build-lock.json` | Microsoft OpenJDK 21.0.13; clang-cl 22.1.3; MSVC 14.51; SDK 10.0.26100; CMake 4.3.1; Ninja 1.13.2; vcpkg baseline `afa249f`; Vulkan headers 1.4.363; liblzma 5.8.4; Capstone 5.0.9 |
 | Android SDK/NDK, kotlinc, AOSP framework resources | locked in `build-lock.json` | build-tools 36.0.0, android-36; NDK r30 (30.0.16248370); kotlinc 2.4.0; `android-16.0.0_r2` |

@@ -26,7 +26,7 @@ MyGo 前端在手机式窗格或独立窗口中打开每个应用，每个 APK �
 
 ## 项目状态
 
-版本 0.1.4 为当前 Windows 11 ARM64 实验版构建。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11 ARM64 机器上：
+版本 0.2.0 为当前 Windows 11 ARM64 实验版构建。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11 ARM64 机器上：
 G0–G3 已对 Java/Kotlin APK、N0 ELF/ABI、已声明 C/Bionic 子集与 `hello-jni` Activity 矩阵（含独立启用 CFG
 的构建）验证通过；T14 完成 20 次冷/热启动、100 次 resize/最小化恢复循环及完整 30 分钟连续稳定性运行；MyGo
 前端已按全部 17 张 `design/` 设计稿完成并接入真实 `winapk` 运行时（`--embed` 共享内存帧与双工 IPC）；P8
@@ -34,7 +34,7 @@ G0–G3 已对 Java/Kotlin APK、N0 ELF/ABI、已声明 C/Bionic 子集与 `hell
 Direct3D 12 AGSL/RenderEffect（`T15`）均通过契约测试。受限 GLES（`T10.java`、`T11`）与 Vulkan（`T13`
 WSI、SPIR-V 图形管线、离屏 `VkImage` 回读、客体回调与设备丢失恢复）在本机 Adreno 8cx Gen 3 + Mesa Dozen
 （`translated=yes`，ADR-0004）上通过；8cx Gen 3 上的厂商原生 ARM64 Vulkan ICD 仍为 `BLOCKED`。当前为
-Mac.apk `86d4005`、Go 1.27.5、MyGo v1.0.0-beta.10。
+Mac.apk `86d4005`、Go 1.27.5、MyGo v1.0.0-beta.11。
 
 ## 上游版本
 
@@ -44,7 +44,7 @@ Go、MyGo 与 Mac.apk 不固定版本：始终跟随各自的最新版本。下�
 | 组件 | 策略 | 最近检查时的最新版本 |
 |---|---|---|
 | Go | 最新发行版 | 1.27.5 |
-| MyGo | 最新标签 | v1.0.0-beta.10（尚无 v1.0.0 正式版） |
+| MyGo | 最新标签 | v1.0.0-beta.11（尚无 v1.0.0 正式版） |
 | Mac.apk | 最新 `main`，作为 `macapk/` subtree | `86d4005`，已合并 |
 | OpenJDK（ARM64）、clang-cl、MSVC、Windows SDK、CMake、Ninja、vcpkg、Vulkan 头文件 | 锁定在 `build-lock.json` | Microsoft OpenJDK 21.0.13；clang-cl 22.1.3；MSVC 14.51；SDK 10.0.26100；CMake 4.3.1；Ninja 1.13.2；vcpkg 基线 `afa249f`；Vulkan 头文件 1.4.363；liblzma 5.8.4；Capstone 5.0.9 |
 | Android SDK/NDK、kotlinc、AOSP 框架资源 | 锁定在 `build-lock.json` | build-tools 36.0.0、android-36；NDK r30（30.0.16248370）；kotlinc 2.4.0；`android-16.0.0_r2` |

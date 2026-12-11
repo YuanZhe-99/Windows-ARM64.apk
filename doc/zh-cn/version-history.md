@@ -1,7 +1,10 @@
 # 版本历史
 
-## 未发布
+## 0.2.0（2026-12-10）
 
+- 2026-12-10：原生前端升级至 MyGo 1.0（`v1.0.0-beta.11`）与 Go `1.27.5`（信号驱动视图），修复窗格首帧尺寸比例（`TestPaneFrameSizedOnFirstShow`）与应用日志工具栏状态（`TestAppLogsToolbarFollowsShownRun`），新增每应用托管运行时选择（默认 JVM、可选实验性 ART，带安全拒绝与一键“改用 Java 并重新打开”）以及显式的运行时独立窗口启动支持（`LaunchSpec.RuntimeWindow`、`Process.Focus`、“在运行时独立窗口中打开”、`CREATE_NO_WINDOW` 启动、`WM_CLOSE` 停止、状态与诊断衔接）。
+- 2026-12-10：优化运行时启动、Flutter/N2 生命周期与资源性能（`macapk/` 与 `winapk`）：新增磁盘共享的 Framework 资源视图缓存（`fwview`）、按配置筛选的 ART 资源解码、有界 JVM 关闭看门狗、Win32 关窗 2 秒 Android Activity 销毁（`RequestActivityClose`）、`MACAPK_APK_PATH` / `PresentedSdk` 一致性（API 36）、`ANDROID_ROOT=/system` 客体字体解析以及 `android.os.Process.myPid()` 支持。合并 Mac.apk `main` 至 `86d4005`。
+- 2026-12-10：在 Windows 11 ARM64 上完成真机验收（`hello-art-view.apk` ART/Java 回归、真实 `hello-jni.apk` ART 拒绝与手动切回 Java，以及 MyAnime v1.9.9 在 JVM 与实验性 ART 运行时独立窗口下的日历首页、字体、设置点击与正常退出 0）。注：CI 发布包内含完整的 JVM + ANGLE + Skia D3D12 + N0–N2 运行时；可选的实验性 ART `bin/art/` 目录仍按 `tests/windows-arm64/art/README.md` 独立构建与暂存（未放置 `bin/art/` 时选择 ART 会以 `DEPENDENCY_MISSING` 安全拒绝并提示切回 Java）。检查 Mac.apk `86d4005`、Go `1.27.5` 并将 MyGo 升级至 `v1.0.0-beta.11`；打标并发布 `v0.2.0`。
 - 2026-12-10。补齐显式的运行时独立窗口启动支持（`LaunchSpec.RuntimeWindow`、`Process.Focus`、“在运行时独立窗口中打开”、详情页打开方式选择、ART + 受限 N2 下的 Direct3D 11 选择、`CREATE_NO_WINDOW` 启动、`WM_CLOSE` 停止与 `WinApkAppWindow`/`stderr` 状态和诊断衔接），并在 Windows 11 ARM64 上通过 MyGo `v1.0.0-beta.10` 前端配合后端 `982c629` 完成 `hello-art-view.apk`、真实 ART 拒绝（`hello-jni.apk`）与 MyAnime v1.9.9（ART 冷/热启动及 JVM）真机验收。已检查 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`（均未变更）。 [运行时独立窗口验收](platform-notes.md#运行时独立窗口衔接与-myanime-验收)
 
 - 2026-12-10。优化 ART 启动时检查了 Mac.apk `86d4005`、Go `1.27.5` 和 MyGo `v1.0.0-beta.10`，均与当前工作区一致。
