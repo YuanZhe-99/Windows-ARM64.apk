@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace art::windows {
-/// Encodes the fixed-prototype Windows ARM64 register and stack arguments.
+/// Encodes fixed-prototype Windows ARM64 or Win64 register and stack arguments.
 struct ArtNativeCall {
     uint64_t integer[8]{};
     uint64_t floating[8]{};

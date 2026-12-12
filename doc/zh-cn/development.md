@@ -1,5 +1,48 @@
 # 开发
 
+## 实验性 Windows x64 测试矩阵
+
+X0 ART 使用 r84 switch 解释器、支持 CFG/SEH 的 Win64 切换帧（RBX 保存 DEX PC）、
+按位置分配的四个 JNI 寄存器槽及 32 字节影子空间。GS 由 Windows 独占，ART 沿用
+Windows TLS 实现。在 Windows ARM64 模拟层运行的 x64 宿主 CTest 与 E0 须和真机验收分列。
+
+制作本地 X0 便携包时，按下文构建 Release 宿主和 Java 资源，再从干净或已暂存的工作树执行
+`go tool mygo build -platform windows/amd64 -skip-installer` 和
+`./scripts/windows/package.ps1 -Arch x64 -Target Bundle`。
+x64 上 ANGLE 可选，ART 使用 x86_64 SDK 33 镜像（13 个文件与 ARM64 哈希一致），包中不含客体辅助库或转译器。
+交叉构建后可用 `./scripts/windows/test.ps1 -Arch x64 -Suite Package -PackageZip <zip> -InventoryOnly` 仅验证清单，不执行包内程序。
+
+X0 使用原生 x64 PowerShell、Visual Studio x64 工具，并将 `WINAPK_JAVA_HOME` 指向 AMD64 JDK 21。
+输出位于 `build/windows-x64`，默认目标仍是 ARM64。生成的夹具共用，需串行构建。
+X2 只需 VS、Git 以及 SDK 中的 NDK；独立于 JVM 宿主下载并校验源码哈希。
+
+```powershell
+foreach ($part in 'Java','FrameworkRes','Skia','Fixtures','Art','Host') {
+    ./scripts/windows/build.ps1 -Arch x64 -Component $part
+}
+./scripts/windows/test.ps1 -Arch x64 -Suite Host
+./scripts/windows/test.ps1 -Arch x64 -Suite Java
+./scripts/windows/test-art-x64.ps1
+
+./scripts/windows/build.ps1 -Arch x64 -Component ElfFixtures
+./scripts/windows/build-x2.ps1
+./scripts/windows/test-x2.ps1
+```
+
+为两个 X2 脚本都加上 `-WithJvm` 可单独检查 HotSpot 五层重入及失效上下文拒绝。
+构建 X0 本地 CLI 包时，先以 `-Arch x64 -Configuration Release` 重新构建 `Host`，
+再从干净或已暂存的工作树执行 `package.ps1 -Arch x64 -Target Cli`，
+并运行 `test.ps1 -Arch x64 -Suite Package -PackageZip <zip>`。
+`Angle`、`AngleProbe` 构建以及 `GraphicsHost`、`GraphicsJava`、`HostServices`、
+`Audio`、`Agsl` 套件也使用 `-Arch x64`。
+
+在 ARM64 上额外构建 ARM64 CLI 后使用 `test-art-x64.ps1 -EmulatedSmoke -Arm64Jdk <ARM64-JDK-21>`。
+由 ARM64 CLI 转换 DEX，AMD64 JVM 和 ART 执行对照测试。请保留 ART 构建目录中的 VM 探针。
+该测试与 `test-x2.ps1 -EmulatedSmoke` 仅供诊断。X2 检查 T05 子集和 T06 拒绝用例。
+APK 命令行接受 `--guest-abi=x86_64|arm64-v8a` 和 `--guest-execution=native|translated`；
+不可用的组合在启动前拒绝。x64 宿主支持 JVM 和解释执行的 ART。`doctor --json` 分别报告首选 ABI
+和实际执行状态（`off`）；未启用的 JIT 和故障字段为 null。
+
 ## 环境要求
 
 - `go.mod` 中写明的最新 Go 发行版（较旧的 Go 会自动下载它）。MyGo 是 Go 工具依赖（`go tool mygo …`），使用最新标签。

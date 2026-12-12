@@ -1,6 +1,8 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $Winapk,
     [Parameter(Mandatory)][string] $JdkRoot,
+    [string] $JvmRoot = $JdkRoot,
     [Parameter(Mandatory)][string] $D8,
     [Parameter(Mandatory)][string] $AndroidJar,
     [Parameter(Mandatory)][string] $Probe,
@@ -46,7 +48,7 @@ foreach ($fixture in $fixtures) {
         $native.FixtureDll = $JniDll
         $jvmArgs += $JniDll
     }
-    $start = [Diagnostics.ProcessStartInfo]::new("$JdkRoot/bin/java.exe")
+    $start = [Diagnostics.ProcessStartInfo]::new("$JvmRoot/bin/java.exe")
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
@@ -69,7 +71,7 @@ foreach ($fixture in $fixtures) {
     $artOutput = Join-Path $directory 'art'
     # Let the probe return its status so both backend receipts survive a discrepancy.
     $PSNativeCommandUseErrorActionPreference = $false
-    & "$PSScriptRoot/run_art_e0.ps1" -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
+    & "$PSScriptRoot/run_art_e0.ps1" -Arch $Arch -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
         -Dex $dex -Output $artOutput -MainClass $class -ExpectedOutput $expectedPath @native
     $artExit = $LASTEXITCODE
     $PSNativeCommandUseErrorActionPreference = $true

@@ -36,10 +36,15 @@ std::string BootstrapDll(std::string_view name) {
     if (!length || length >= ARRAYSIZE(path)) return {};
     const auto directory = std::filesystem::path(path).parent_path();
     if (skiko) {
-        const auto localSkia = directory / "skia" / "skiko-windows-arm64.dll";
+#ifdef _M_X64
+        constexpr auto file = "skiko-windows-x64.dll";
+#else
+        constexpr auto file = "skiko-windows-arm64.dll";
+#endif
+        const auto localSkia = directory / "skia" / file;
         std::error_code ec;
         if (std::filesystem::is_regular_file(localSkia, ec)) return localSkia.u8string();
-        return (directory.parent_path() / "skia" / "skiko-windows-arm64.dll").u8string();
+        return (directory.parent_path() / "skia" / file).u8string();
     }
     std::string dll(name.substr(0, name.size() - 3));
     dll += ".dll";

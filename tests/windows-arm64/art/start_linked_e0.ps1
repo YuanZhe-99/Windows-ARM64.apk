@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [string] $ReplacementRoot,
     [string] $CompileRoot = 'runtime-compile-native-05',
     [string] $SelectedSources = 'runtime-windows-source-list.json',
@@ -15,7 +16,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $objects = @("$CoffRoot/memcmp16_arm64.obj", "$CoffRoot/art_quick_indexof.obj", "$HostBuild/art_switch_windows.obj")
+    $objects = @("$HostBuild/art_switch_windows.obj")
+    if ($Arch -eq 'x64') { $objects += "$CoffRoot/strings.obj" }
+    else { $objects += @("$CoffRoot/memcmp16_arm64.obj", "$CoffRoot/art_quick_indexof.obj") }
     $compiled = @(Get-Content (Join-Path $CompileRoot 'compile.json') -Raw | ConvertFrom-Json |
         Where-Object exit -eq 0 | ForEach-Object source)
     $optionalObjects = [ordered]@{
@@ -30,7 +33,7 @@ try {
     $libraries = @("$HostBuild/art_boot_loader.lib", "$HostBuild/art_runtime_support.lib")
     if ($ExportDefinitions) { $objects += "$HostBuild/openjdk_vm.obj" }
     if ($E0Object) { $objects += $E0Object }
-    & ./link_runtime_probe.ps1 -CompileRoot $CompileRoot -ReplacementRoot $ReplacementRoot `
+    & ./link_runtime_probe.ps1 -Arch $Arch -CompileRoot $CompileRoot -ReplacementRoot $ReplacementRoot `
         -HostBuild $HostBuild -Output $LinkOutput -SelectedSources $SelectedSources `
         -SupportLibraries $libraries -AdditionalObjects $objects -ExportDefinitions $ExportDefinitions -E0Object $E0Object `
         -RequireComplete:(!$ReplacementRoot)
@@ -45,7 +48,7 @@ try {
         $forwarder = Join-Path $LinkOutput 'e0_forwarder.obj'
         & clang-cl /nologo /c /MD "/Fo$forwarder" e0_forwarder.c
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & lld-link /DLL /NOENTRY /MACHINE:ARM64 "/OUT:$dll" @exports $forwarder
+        & lld-link /DLL /NOENTRY "/MACHINE:$Arch" "/OUT:$dll" @exports $forwarder
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     Copy-Item "$HostBuild/libicu_jni.dll" $LinkOutput
@@ -56,7 +59,7 @@ try {
         }
     }
     & ./run_art_e0.ps1 -Probe "$HostBuild/art_vm_probe.exe" -ArtDll (Join-Path $LinkOutput 'libart-link-probe.dll') `
-        -RuntimeInputs $RuntimeInputs -Dex $Dex -Output $RunOutput
+        -Arch $Arch -RuntimeInputs $RuntimeInputs -Dex $Dex -Output $RunOutput
     exit $LASTEXITCODE
 } finally {
     Pop-Location

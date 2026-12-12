@@ -4,12 +4,21 @@ project(winapk_art_host LANGUAGES C CXX)
 # Expat uses a CRT postfix for its own artifacts. ART's PE names are fixed by the loader.
 set(CMAKE_RELEASE_POSTFIX "")
 
-if(NOT WIN32 OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$" OR NOT MSVC)
-  message(FATAL_ERROR "Use a native Windows ARM64 Visual Studio developer shell.")
+if(NOT WIN32 OR NOT MSVC)
+  message(FATAL_ERROR "Use a Windows Visual Studio developer shell.")
+elseif(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64" OR CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "X64")
+  set(art_target x86_64)
+  set(art_suffix x64)
+  add_compile_options(/clang:-mcx16)
+elseif(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+  set(art_target aarch64)
+  set(art_suffix windows)
+else()
+  message(FATAL_ERROR "Unsupported ART target ${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
 endif()
 
 set(AOSP_ROOT "" CACHE PATH "Materialized Android 13 r84 source tree")
-set(JDK_ROOT "" CACHE PATH "Windows ARM64 JDK used for its JNI declarations")
+set(JDK_ROOT "" CACHE PATH "Windows JDK used for its JNI declarations")
 if(NOT EXISTS "${AOSP_ROOT}/art/libdexfile/dex/modifiers.cc" OR NOT EXISTS "${JDK_ROOT}/include/win32/jni_md.h")
   message(FATAL_ERROR "Set AOSP_ROOT and JDK_ROOT to the verified source tree and Windows JDK.")
 endif()
@@ -27,9 +36,9 @@ add_library(dex_jni_semantics SHARED dex_jni_semantics.cpp)
 get_filename_component(llvm_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
 set(switch_object "${CMAKE_CURRENT_BINARY_DIR}/art_switch_windows.obj")
 add_custom_command(OUTPUT "${switch_object}"
-  COMMAND "${llvm_bin}/clang.exe" --target=aarch64-pc-windows-msvc -c
-    "${CMAKE_CURRENT_SOURCE_DIR}/art_switch_windows.S" -o "${switch_object}"
-  DEPENDS art_switch_windows.S VERBATIM)
+  COMMAND "${llvm_bin}/clang.exe" --target=${art_target}-pc-windows-msvc -c
+    "${CMAKE_CURRENT_SOURCE_DIR}/art_switch_${art_suffix}.S" -o "${switch_object}"
+  DEPENDS art_switch_${art_suffix}.S VERBATIM)
 add_executable(art_switch_test art_switch_test.cpp "${switch_object}")
 target_compile_options(art_switch_test PRIVATE /guard:cf)
 target_link_options(art_switch_test PRIVATE /guard:cf)
@@ -37,9 +46,9 @@ add_test(NAME art_switch_windows COMMAND art_switch_test)
 set_tests_properties(art_switch_windows PROPERTIES TIMEOUT 15)
 set(native_call_object "${CMAKE_CURRENT_BINARY_DIR}/art_jni_call_windows.obj")
 add_custom_command(OUTPUT "${native_call_object}"
-  COMMAND "${llvm_bin}/clang.exe" --target=aarch64-pc-windows-msvc -c
-    "${CMAKE_CURRENT_SOURCE_DIR}/art_jni_call_windows.S" -o "${native_call_object}"
-  DEPENDS art_jni_call_windows.S VERBATIM)
+  COMMAND "${llvm_bin}/clang.exe" --target=${art_target}-pc-windows-msvc -c
+    "${CMAKE_CURRENT_SOURCE_DIR}/art_jni_call_${art_suffix}.S" -o "${native_call_object}"
+  DEPENDS art_jni_call_${art_suffix}.S VERBATIM)
 add_executable(art_jni_abi_test jni_abi_test.cpp art_jni_call_windows.cpp "${native_call_object}")
 foreach(target art_jni_abi_fixture art_jni_abi_test dex_jni_semantics)
   target_include_directories(${target} SYSTEM PRIVATE "${JDK_ROOT}/include" "${JDK_ROOT}/include/win32")
@@ -193,8 +202,10 @@ set(ART_INDEXOF_OBJECT "" CACHE FILEPATH "COFF leaf generated from r84 quick_ent
 set(ART_ASM_HEADER_DIR "" CACHE PATH "Directory containing the Windows ART asm_defines.h")
 if(ART_MEMCMP_OBJECT)
   add_executable(art_memcmp16_test art_memcmp16_test.cpp "${ART_MEMCMP_OBJECT}")
-  if(ART_INDEXOF_OBJECT)
-    target_sources(art_memcmp16_test PRIVATE "${ART_INDEXOF_OBJECT}")
+  if(ART_INDEXOF_OBJECT OR art_target STREQUAL "x86_64")
+    if(ART_INDEXOF_OBJECT)
+      target_sources(art_memcmp16_test PRIVATE "${ART_INDEXOF_OBJECT}")
+    endif()
     target_include_directories(art_memcmp16_test PRIVATE "${ART_ASM_HEADER_DIR}")
     target_compile_definitions(art_memcmp16_test PRIVATE ART_TEST_INDEXOF)
   endif()

@@ -16,7 +16,11 @@ constexpr DWORD kTestFault = 0xE0415255;
 /// Records a normal switch interpreter callback.
 void Count(SwitchContext* context) {
     uintptr_t dex_pc;
+#ifdef _M_X64
+    asm volatile("movq %%rbx, %0" : "=r"(dex_pc));
+#else
     asm volatile("mov %0, x19" : "=r"(dex_pc));
+#endif
     context->observed_dex_pc = reinterpret_cast<const uint16_t*>(dex_pc);
     ++context->count;
 }

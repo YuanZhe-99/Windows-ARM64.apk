@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $JdkRoot,
     [Parameter(Mandatory)][string] $D8,
     [Parameter(Mandatory)][string] $AndroidJar,
@@ -19,7 +20,7 @@ New-Item -ItemType Directory "$root/classes", "$root/dex" | Out-Null
     -d "$root/classes" "$PSScriptRoot/FrameworkCanvasProbe.java"
 & "$JdkRoot/bin/java.exe" -cp $D8 com.android.tools.r8.D8 --release --min-api 33 --lib $AndroidJar `
     --output "$root/dex" "$root/classes/FrameworkCanvasProbe.class"
-& "$PSScriptRoot/run_art_e0.ps1" -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
+& "$PSScriptRoot/run_art_e0.ps1" -Arch $Arch -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
     -Dex "$root/dex/classes.dex" -ClassPathFiles @($FrameworkDex) -Output "$root/run" -MainClass FrameworkCanvasProbe `
     -ExpectedOutput "$PSScriptRoot/framework-canvas.expected.txt"
 exit $LASTEXITCODE

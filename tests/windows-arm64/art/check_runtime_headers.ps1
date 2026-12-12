@@ -23,6 +23,10 @@ $options = @('/nologo', '/W0', '/MD', '/guard:cf', '/std:c++17', '/FIoptional', 
     '/DART_STACK_OVERFLOW_GAP_x86_64=16384', '/DART_DEFAULT_COMPACT_DEX_LEVEL=none',
     '/DART_BASE_ADDRESS=0x70000000', '/DART_BASE_ADDRESS_MIN_DELTA=-0x1000000',
     '/DART_BASE_ADDRESS_MAX_DELTA=0x1000000')
+if ($env:VSCMD_ARG_TGT_ARCH -eq 'x64') {
+    # Emit CMPXCHG16B directly for aligned DexCache pairs rather than libatomic.
+    $options += '/clang:-mcx16'
+}
 $directories = @($PSScriptRoot, "$PSScriptRoot/win_compat", $OverlayRoot, $GeneratedRoot,
     "$AospRoot/art/runtime", "$AospRoot/art/libartbase", "$AospRoot/art/libdexfile",
     "$AospRoot/art/libnativebridge/include", "$AospRoot/art/libnativeloader/include",

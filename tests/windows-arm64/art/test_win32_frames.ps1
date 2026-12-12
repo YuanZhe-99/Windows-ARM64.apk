@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $JdkRoot,
     [Parameter(Mandatory)][string] $D8,
     [Parameter(Mandatory)][string] $AndroidJar,
@@ -30,6 +31,7 @@ if ($ViewApk) {
 }
 
 $options = @{
+    Arch = $Arch
     Probe = (Resolve-Path -LiteralPath $Probe).ProviderPath
     ArtDll = (Resolve-Path -LiteralPath $ArtDll).ProviderPath
     RuntimeInputs = (Resolve-Path -LiteralPath $RuntimeInputs).ProviderPath

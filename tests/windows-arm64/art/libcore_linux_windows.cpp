@@ -231,7 +231,11 @@ jobject Uname(JNIEnv* env, jobject) {
     if (!java_release) return nullptr;
     jstring java_build = env->NewStringUTF(build.c_str());
     if (!java_build) return nullptr;
+#ifdef _M_X64
+    jstring machine = env->NewStringUTF("x86_64");
+#else
     jstring machine = env->NewStringUTF("aarch64");
+#endif
     if (!machine) return nullptr;
     return env->NewObject(type, constructor, system, host, java_release, java_build, machine);
 }

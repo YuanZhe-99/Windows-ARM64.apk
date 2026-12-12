@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $JdkRoot,
     [Parameter(Mandatory)][string] $D8,
     [Parameter(Mandatory)][string] $FrameworkJar,
@@ -34,7 +35,7 @@ $libraries = @(
 & "$JdkRoot/bin/java.exe" -cp $D8 com.android.tools.r8.D8 --release --min-api 33 `
     @libraries --output $probeDex "$classes/ApkFrameworkProbe.class"
 
-& "$PSScriptRoot/run_art_e0.ps1" -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
+& "$PSScriptRoot/run_art_e0.ps1" -Arch $Arch -Probe $Probe -ArtDll $ArtDll -RuntimeInputs $RuntimeInputs `
     -Dex "$probeDex/classes.dex" -ClassPathFiles @($framework) -FixtureApk $fixture -HostBridge $HostBridge `
     -FrameworkResourceApk $FrameworkResourceApk -Output "$root/run" -MainClass ApkFrameworkProbe `
     -FixtureArgument $fixture -ExpectedOutput "$PSScriptRoot/apk-framework.expected.txt" -ProbeBoot:$ProbeBoot

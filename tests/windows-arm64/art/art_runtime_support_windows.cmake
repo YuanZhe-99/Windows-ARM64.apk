@@ -21,6 +21,12 @@ add_library(art_runtime_support STATIC art_runtime_platform_windows.cpp art_exec
   "${prepared_art}/libprofile/profile/profile_compilation_info.cc"
   "${prepared_base}/hex_dump.cc" "${LIBBASE}/stringprintf.cpp"
   "${AOSP_ROOT}/libnativehelper/JNIHelp.c" "${AOSP_ROOT}/libnativehelper/ExpandableString.c")
+if(art_target STREQUAL "x86_64")
+  target_sources(art_runtime_support PRIVATE art_thread_x64.cpp
+    "${AOSP_ROOT}/external/cpu_features/src/cpuinfo_x86.c")
+  set_source_files_properties("${AOSP_ROOT}/external/cpu_features/src/cpuinfo_x86.c"
+    PROPERTIES INCLUDE_DIRECTORIES "${AOSP_ROOT}/external/cpu_features/include")
+endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated_runtime_enums.cc")
   target_sources(art_runtime_support PRIVATE generated_runtime_enums.cc)
 endif()
@@ -44,6 +50,10 @@ set(lzma_sources 7zAlloc 7zArcIn 7zBuf2 7zBuf 7zCrc 7zCrcOpt 7zDec 7zFile 7zStre
   Aes AesOpt Alloc Bcj2 Bra86 Bra BraIA64 CpuArch Delta LzFind Lzma2Dec Lzma2Enc Lzma86Dec
   Lzma86Enc LzmaDec LzmaEnc LzmaLib Ppmd7 Ppmd7Dec Ppmd7Enc Sha256 Sort Xz XzCrc64 XzCrc64Opt
   XzDec XzEnc XzIn Bcj2Enc DllSecur LzFindMt Lzma2DecMt MtCoder MtDec Threads)
+if(art_target STREQUAL "x86_64")
+  # ART consumes XZ, not encrypted 7z archives. Avoid MSVC-only AES-NI intrinsics.
+  list(REMOVE_ITEM lzma_sources Aes AesOpt)
+endif()
 foreach(source IN LISTS lzma_sources)
   target_sources(art_runtime_support PRIVATE "${lzma_root}/${source}.c")
 endforeach()

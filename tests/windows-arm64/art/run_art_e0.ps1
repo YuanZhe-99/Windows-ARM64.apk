@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $Probe,
     [Parameter(Mandatory)][string] $ArtDll,
     [Parameter(Mandatory)][string] $RuntimeInputs,
@@ -21,7 +22,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-function Assert-Arm64Pe([string] $File) {
+function Assert-HostPe([string] $File) {
+    $machine = if ($Arch -eq 'x64') { 0x8664 } else { 0xAA64 }
     $stream = [IO.File]::OpenRead($File)
     $reader = [IO.BinaryReader]::new($stream)
     try {
@@ -30,8 +32,8 @@ function Assert-Arm64Pe([string] $File) {
         $header = $reader.ReadUInt32()
         if ($header -gt $stream.Length - 6) { throw "Truncated PE header: $File" }
         $stream.Position = $header
-        if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0xAA64) {
-            throw "Expected native ARM64 PE: $File"
+        if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne $machine) {
+            throw "Expected $Arch PE: $File"
         }
     } finally {
         $reader.Dispose()
@@ -40,8 +42,8 @@ function Assert-Arm64Pe([string] $File) {
 
 $Probe = (Resolve-Path -LiteralPath $Probe).Path
 $ArtDll = (Resolve-Path -LiteralPath $ArtDll).Path
-Assert-Arm64Pe $Probe
-Assert-Arm64Pe $ArtDll
+Assert-HostPe $Probe
+Assert-HostPe $ArtDll
 $RuntimeInputs = (Resolve-Path -LiteralPath $RuntimeInputs).Path
 $Dex = (Resolve-Path -LiteralPath $Dex).Path
 $content = Get-Content -LiteralPath (Join-Path $RuntimeInputs 'receipt.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -92,7 +94,7 @@ foreach ($file in $ClassPathFiles) {
 $start = [Diagnostics.ProcessStartInfo]::new($Probe)
 if ($Debugger) {
     $start.FileName = (Resolve-Path -LiteralPath $Debugger).ProviderPath
-    Assert-Arm64Pe $start.FileName
+    Assert-HostPe $start.FileName
     $start.ArgumentList.Add($Probe)
 }
 $start.WorkingDirectory = $Output
@@ -116,7 +118,7 @@ if ($FrameworkResourceApk) {
 }
 if ($HostBridge) {
     $HostBridge = (Resolve-Path -LiteralPath $HostBridge).ProviderPath
-    Assert-Arm64Pe $HostBridge
+    Assert-HostPe $HostBridge
     $start.Environment['WINART_HOST_BRIDGE'] = $HostBridge
 }
 if ($GuestFixtureDir) {
@@ -129,7 +131,7 @@ if ($EmbedToken) {
 }
 if ($FixtureDll) {
     $FixtureDll = (Resolve-Path -LiteralPath $FixtureDll).ProviderPath
-    Assert-Arm64Pe $FixtureDll
+    Assert-HostPe $FixtureDll
     $start.Environment['WINART_FIXTURE_DLL'] = $FixtureDll
 }
 foreach ($module in 'art', 'i18n', 'tzdata') {
@@ -140,6 +142,9 @@ $args = @($ArtDll, "-Xbootclasspath:$($boot -join ';')",
     '-Xnoimage-dex2oat', '-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xgc:SS',
     '-Xcheck:jni', '-Djava.library.path=.', "-Djava.class.path=$($classPath -join ':')")
 if ($MainClass -eq 'DexJniSemantics') { $args += '-XX:AlwaysLogExplicitGcs:true' }
+if ($Arch -eq 'x64') {
+    $args += @('-Dwinapk.hostArch=x64', '-Dwinapk.guestAbi=x86_64')
+}
 $timeoutSeconds = 30
 if ($ProbeBoot) {
     New-Item -ItemType Directory -Path (Join-Path $Output '.macapk-code') | Out-Null

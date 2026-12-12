@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Builds Windows-ARM64.apk's runtime parts on Windows 11 ARM64.
+Builds Windows-ARM64.apk's runtime parts for Windows 11 ARM64 or the experimental x64 host.
 
 .DESCRIPTION
 Component Java builds Mac.apk's Java side (the Android framework, the boot
@@ -13,11 +13,11 @@ Java probe with CMake, Ninja and clang-cl from Visual Studio, for ARM64. Compone
 NativeProbe builds native-probe.exe, the guest formatting helper and ELF fixtures (T05–T08)
 with the NDK.
 JniProbe builds the real-JVM JNI probe, Android JNI/Bionic helpers and T09 fixture recipes.
-Angle builds pinned ARM64 ANGLE DLLs; AngleProbe builds only the optional host experiment.
-Art builds and verifies the bundled ARM64 Android 13 r84 ART runtime (5 ARM64 DLLs, SDK 33
-boot inputs and D8-converted framework.jar) into build/windows-arm64/bin/art/.
+Angle builds pinned ANGLE DLLs; AngleProbe builds only the optional host experiment.
+Art builds and verifies the bundled Android 13 r84 ART runtime (5 host DLLs, SDK 33
+boot inputs and D8-converted framework.jar) into build/windows-<arch>/bin/art/.
 
-Output goes to build/windows-arm64/ (lib/ and bin/). Nothing outside the
+Output goes to build/windows-<arch>/ (lib/ and bin/). Nothing outside the
 repository is changed, and nothing is installed.
 
 .PARAMETER Component
@@ -28,22 +28,26 @@ Debug or Release (Host only).
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Java', 'FrameworkRes', 'Fixtures', 'Host', 'NativeProbe', 'JniProbe', 'Angle', 'AngleProbe', 'Skia', 'Art', 'All')]
+    [ValidateSet('Java', 'FrameworkRes', 'Fixtures', 'ElfFixtures', 'Host', 'NativeProbe', 'JniProbe', 'Angle', 'AngleProbe', 'Skia', 'Art', 'All')]
     [string]$Component = 'All',
     [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Debug'
+    [string]$Configuration = 'Debug',
+    [ValidateSet('arm64','x64')][string]$Arch = 'arm64'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
 
 $repo = Get-RepoRoot
-$out = Join-Path $repo 'build\windows-arm64'
+$out = Join-Path $repo "build\windows-$Arch"
+if ($Arch -eq 'x64' -and $Component -notin 'Java','Host','FrameworkRes','Skia','ElfFixtures','Fixtures','Angle','AngleProbe','Art') {
+    throw "X0: unsupported x64 component $Component; build Java, FrameworkRes, Skia and Host separately"
+}
 $rt = Join-Path $repo 'macapk\runtime'
 
 <# Builds the Java side into $out\lib. #>
 function Build-Java {
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $javac = Join-Path $jdk 'bin\javac.exe'
     $jar = Join-Path $jdk 'bin\jar.exe'
     $lib = Join-Path $out 'lib'
@@ -238,7 +242,7 @@ has source, build parameters, a hash and expected output).
 #>
 function Build-Fixtures {
     $sdk = Find-AndroidSdk
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $env:JAVA_HOME = $jdk
     $bt = $sdk.BuildTools
     $lock = Get-Content (Join-Path $repo 'build-lock.json') -Raw | ConvertFrom-Json
@@ -567,10 +571,12 @@ function Build-GuestJni {
     Write-Step "libwinapk-jni.so: ELF64 AArch64, $($record.sha256.Substring(0, 16))"
 }
 
-<# Builds pinned ANGLE ARM64 DLLs privately with its public DEPS and no system driver/toolchain installation. #>
+<# Builds pinned native ANGLE DLLs privately with its public DEPS. #>
 function Build-Angle {
     $lock = Get-Content (Join-Path $repo 'build-lock.json') -Raw | ConvertFrom-Json
     $record = $lock.host.angle
+    $argsText = (Get-Content (Join-Path $repo $record.gnArgs) -Raw).Replace('target_cpu = "arm64"', "target_cpu = `"$Arch`"")
+    $argsHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($argsText))).ToLower()
     $deps = Join-Path $out 'deps'
     $dest = Join-Path $out 'bin\angle'
     $metaPath = Join-Path $dest 'angle.json'
@@ -579,7 +585,7 @@ function Build-Angle {
     if ((Test-Path -LiteralPath $metaPath) -and (Test-Path -LiteralPath $licensePath) -and (Test-Path -LiteralPath $headerPath)) {
         try {
             $meta = Get-Content -LiteralPath $metaPath -Raw | ConvertFrom-Json
-            $wantArgsSha = (Get-FileHash (Join-Path $repo $record.gnArgs) -Algorithm SHA256).Hash.ToLower()
+            $wantArgsSha = $argsHash
             $patchesOk = ($meta.patches.Count -eq $record.patches.Count)
             if ($patchesOk) {
                 for ($i = 0; $i -lt $record.patches.Count; $i++) {
@@ -590,7 +596,7 @@ function Build-Angle {
             $dllsOk = $true
             foreach ($dllName in 'libEGL.dll', 'libGLESv2.dll', 'd3dcompiler_47.dll') {
                 $dllFile = Join-Path $dest $dllName
-                if (-not (Test-Path -LiteralPath $dllFile) -or (Get-PeMachine $dllFile) -ne 'ARM64' -or
+                if (-not (Test-Path -LiteralPath $dllFile) -or (Get-PeMachine $dllFile) -ne $Arch -or
                     (Get-FileHash $dllFile -Algorithm SHA256).Hash.ToLower() -ne $meta.sha256.$dllName) {
                     $dllsOk = $false; break
                 }
@@ -701,7 +707,7 @@ solutions = [
                 Invoke-Checked 'git' @('-C', (Join-Path $angle 'build'), 'apply', '--ignore-space-change', $patch)
             }
         }
-        $vs = Find-VisualStudio
+        $vs = Find-VisualStudio $Arch
         $sdk = (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' 'KitsRoot10').TrimEnd('\')
         $env:GYP_MSVS_OVERRIDE_PATH = $vs.Root
         $env:GYP_MSVS_VERSION = '2026'
@@ -723,9 +729,9 @@ solutions = [
         }
         $compiler = Join-Path $angle 'third_party\llvm-build\Release+Asserts\bin\clang-cl.exe'
         Invoke-Checked $compiler @('--version')
-        $native = Join-Path $angle 'out\WindowsArm64'
+        $native = Join-Path $angle "out\Windows$Arch"
         New-Item -ItemType Directory -Force $native | Out-Null
-        $gnArgs = (Get-Content (Join-Path $repo $record.gnArgs) -Raw) + "`n" +
+        $gnArgs = $argsText + "`n" +
             "visual_studio_path = `"$($vs.Root.Replace('\', '/'))`"`nvisual_studio_version = `"2026`"`n" +
             "windows_sdk_path = `"$($sdk.Replace('\', '/'))`"`nwindows_sdk_version = `"$($lock.host.windowsSdk.version)`"`n" +
             "wdk_path = `"$($sdk.Replace('\', '/'))`"`n"
@@ -741,14 +747,14 @@ solutions = [
         $hashes = [ordered]@{}
         foreach ($name in 'libEGL.dll', 'libGLESv2.dll') {
             $dll = Join-Path $native $name
-            if ((Get-PeMachine $dll) -ne 'ARM64') { throw "$name is not ARM64; not staging it" }
+            if ((Get-PeMachine $dll) -ne $Arch) { throw "$name is not $Arch; not staging it" }
             Copy-Item $dll (Join-Path $dest $name) -Force
             $hashes[$name] = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
         }
         $d3dc = Join-Path $native 'd3dcompiler_47.dll'
-        if (-not (Test-Path $d3dc)) { $d3dc = Join-Path $sdk 'Redist\D3D\arm64\d3dcompiler_47.dll' }
-        if (-not (Test-Path $d3dc)) { $d3dc = Join-Path $sdk "bin\$($lock.host.windowsSdk.version)\arm64\d3dcompiler_47.dll" }
-        if (-not (Test-Path $d3dc) -or (Get-PeMachine $d3dc) -ne 'ARM64') { throw 'ARM64 d3dcompiler_47.dll not found in ANGLE output or Windows SDK' }
+        if (-not (Test-Path $d3dc)) { $d3dc = Join-Path $sdk "Redist\D3D\$Arch\d3dcompiler_47.dll" }
+        if (-not (Test-Path $d3dc)) { $d3dc = Join-Path $sdk "bin\$($lock.host.windowsSdk.version)\$Arch\d3dcompiler_47.dll" }
+        if (-not (Test-Path $d3dc) -or (Get-PeMachine $d3dc) -ne $Arch) { throw "$Arch d3dcompiler_47.dll not found in ANGLE output or Windows SDK" }
         Copy-Item $d3dc (Join-Path $dest 'd3dcompiler_47.dll') -Force
         $hashes['d3dcompiler_47.dll'] = (Get-FileHash (Join-Path $dest 'd3dcompiler_47.dll') -Algorithm SHA256).Hash.ToLower()
         $patches = @($record.patches | ForEach-Object {
@@ -756,11 +762,11 @@ solutions = [
         })
         [ordered]@{ commit = $record.commit; depotToolsCommit = $record.depotToolsCommit; patches = $patches
             compiler = $record.compiler; resourceCompilerSha256 = $record.resourceCompilerSha256
-            args = Get-Content (Join-Path $repo $record.gnArgs) -Raw
-            argsSha256 = (Get-FileHash (Join-Path $repo $record.gnArgs) -Algorithm SHA256).Hash.ToLower()
+            args = $argsText
+            argsSha256 = $argsHash
             windowsSdk = $lock.host.windowsSdk.version; sha256 = $hashes } |
             ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dest 'angle.json') -Encoding utf8NoBOM
-        Write-Step 'ANGLE DLLs staged as ARM64; no rendering capability is claimed until the host probes run'
+        Write-Step "ANGLE DLLs staged as $Arch; rendering requires host probes"
     } finally {
         foreach ($name in $savedEnv.Keys) {
             [Environment]::SetEnvironmentVariable($name, $savedEnv[$name], 'Process')
@@ -792,8 +798,8 @@ function Ensure-AngleHeaders {
 <# Builds winapk.exe, native-probe.exe and the Java probe into $out\bin (all targets, or only $Target). #>
 function Build-Host([string]$Target = '') {
     Ensure-AngleHeaders
-    $vs = Find-VisualStudio
-    $jdk = Find-Jdk
+    $vs = Find-VisualStudio $Arch
+    $jdk = Find-Jdk $Arch
     $native = Join-Path $out "native\$Configuration"
     $bin = if ($Configuration -eq 'Release') { Join-Path $native 'bin' } else { Join-Path $out 'bin' }
     New-Item -ItemType Directory -Force $bin, $native | Out-Null
@@ -806,7 +812,7 @@ function Build-Host([string]$Target = '') {
     Invoke-Checked (Join-Path $jdk 'bin\javac.exe') (@('-d', $probeClasses, '--release', '21', '-encoding', 'UTF-8') + $files)
     Invoke-Checked (Join-Path $jdk 'bin\jar.exe') @('--create', '--file', (Join-Path $bin 'winapk-probe.jar'), '-C', $probeClasses, '.')
 
-    Write-Step "Configuring the native host ($Configuration, ARM64, clang-cl)"
+    Write-Step "Configuring the native host ($Configuration, $Arch, clang-cl)"
     $cmake = Join-Path $vs.CMakeDir 'cmake.exe'
     $toolchain = Join-Path $vs.Root 'VC\vcpkg\scripts\buildsystems\vcpkg.cmake'
     if (-not (Test-Path $toolchain) -and $env:VCPKG_INSTALLATION_ROOT) {
@@ -821,11 +827,13 @@ function Build-Host([string]$Target = '') {
         "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
         "-DVCPKG_MANIFEST_DIR=$(Join-Path $rt 'platform\windows')",
         "-DVCPKG_INSTALLED_DIR=$(Join-Path $out 'vcpkg_installed')",
-        '-DVCPKG_TARGET_TRIPLET=arm64-windows',
+        "-DVCPKG_TARGET_TRIPLET=$Arch-windows",
+        "-DWINAPK_HOST_ARCH=$Arch",
+        "-DWINAPK_ANGLE_HEADERS=$(Join-Path $out 'deps\angle\include')",
         "-DJAVA_HOME=$jdk",
         "-DWINAPK_BIN_DIR=$bin"
     )
-    Write-Step "Building $(if ($Target) { "$Target.exe" } else { 'winapk.exe and native-probe.exe' })"
+    Write-Step "Building $(if ($Target) { "$Target.exe" } else { "$Arch host targets" })"
     Invoke-InDevShell $vs (@($cmake, '--build', $native) + $(if ($Target) { @('--target', $Target) } else { @() }))
     $angleStaged = Join-Path $out 'bin\angle'
     if ($Configuration -eq 'Release' -and (Test-Path (Join-Path $angleStaged 'libEGL.dll'))) {
@@ -844,7 +852,7 @@ function Build-Host([string]$Target = '') {
         }
     }
     $skiaStaged = Join-Path $out 'bin\skia'
-    if ($Configuration -eq 'Release' -and (Test-Path (Join-Path $skiaStaged 'skiko-windows-arm64.dll'))) {
+    if ($Configuration -eq 'Release' -and (Test-Path (Join-Path $skiaStaged "skiko-windows-$Arch.dll"))) {
         $relSkia = Join-Path $bin 'skia'
         New-Item -ItemType Directory -Force $relSkia | Out-Null
         foreach ($sf in Get-ChildItem $skiaStaged -File) {
@@ -859,7 +867,7 @@ function Build-Host([string]$Target = '') {
     }
     foreach ($f in Get-ChildItem $bin -Include *.exe, *.dll -Recurse) {
         $m = Get-PeMachine $f.FullName
-        if ($m -ne 'ARM64') { throw "$($f.Name) is $m, not ARM64 (AGENTS.md: native means native)" }
+        if ($m -ne $Arch) { throw "$($f.Name) is $m, not $Arch" }
         Write-Step "$($f.Name): $m"
     }
     if ($Target -eq 'angle-probe') {
@@ -869,24 +877,24 @@ function Build-Host([string]$Target = '') {
             fixture = 'T10.host'; source = $source
             sourceSha256 = (Get-FileHash (Join-Path $repo $source) -Algorithm SHA256).Hash.ToLower()
             compiler = $lock.host.'clang-cl'.version; configuration = $Configuration
-            cmake = 'macapk/runtime/platform/windows/windows.cmake; angle-probe target, C++20, ARM64'
+            cmake = "macapk/runtime/platform/windows/windows.cmake; angle-probe target, C++20, $Arch"
             sha256 = (Get-FileHash (Join-Path $bin 'angle-probe.exe') -Algorithm SHA256).Hash.ToLower()
             expected = 'vulkan/d3d11: exit 0, four RGBA 64/128/191/255 reads (tolerance 1), resize and teardown; unavailable Vulkan: exit 2, no fallback'
         } | ConvertTo-Json | Set-Content (Join-Path $bin 'angle-probe.json') -Encoding utf8NoBOM
     }
 }
 
-<# Stages the locked Windows ARM64 Skiko/Skia Direct3D 12 runtime DLL with SHA-256 and 0xAA64 PE verification. #>
+<# Stages the locked Skiko/Skia Direct3D 12 DLL with SHA-256 and target PE verification. #>
 function Build-Skia {
     $lock = Get-Content (Join-Path $repo 'build-lock.json') -Raw | ConvertFrom-Json
-    $skia = $lock.host.skia
+    $skia = if ($Arch -eq 'x64') { $lock.x64.skia } else { $lock.host.skia }
     $destDir = Join-Path $out 'bin\skia'
-    $dllDest = Join-Path $destDir 'skiko-windows-arm64.dll'
+    $dllDest = Join-Path $destDir "skiko-windows-$Arch.dll"
     $cacheDir = Join-Path $out 'deps\skia'
     New-Item -ItemType Directory -Force $destDir, $cacheDir | Out-Null
-    $jarPath = Join-Path $cacheDir "skiko-awt-runtime-windows-arm64-$($skia.version).jar"
+    $jarPath = Join-Path $cacheDir "skiko-awt-runtime-windows-$Arch-$($skia.version).jar"
     if (-not (Test-Path $jarPath) -or (Get-FileHash $jarPath -Algorithm SHA256).Hash.ToLower() -ne $skia.sha256) {
-        Write-Step "Fetching locked Skiko Windows ARM64 $($skia.version)"
+        Write-Step "Fetching locked Skiko Windows $Arch $($skia.version)"
         Invoke-WebRequest -Uri $skia.url -OutFile "$jarPath.tmp" -TimeoutSec 60
         $got = (Get-FileHash "$jarPath.tmp" -Algorithm SHA256).Hash.ToLower()
         if ($got -ne $skia.sha256) {
@@ -899,16 +907,16 @@ function Build-Skia {
     $zip = [IO.Compression.ZipFile]::OpenRead($jarPath)
     try {
         foreach ($entry in $zip.Entries) {
-            if ($entry.FullName -in @('skiko-windows-arm64.dll', 'icudtl.dat')) {
+            if ($entry.FullName -in @("skiko-windows-$Arch.dll", 'icudtl.dat')) {
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $destDir $entry.FullName), $true)
             }
         }
     } finally { $zip.Dispose() }
-    if ((Get-PeMachine $dllDest) -ne 'ARM64') {
+    if ((Get-PeMachine $dllDest) -ne $Arch) {
         Remove-Item $dllDest -Force -ErrorAction SilentlyContinue
-        throw "skiko-windows-arm64.dll is not an ARM64 PE"
+        throw "$dllDest is not a $Arch PE"
     }
-    Write-Step "skiko-windows-arm64.dll ($($skia.version)): ARM64 staged at $destDir"
+    Write-Step "skiko-windows-$Arch.dll ($($skia.version)): $Arch staged at $destDir"
 }
 
 <# Computes a deterministic SHA-256 over all native ART build inputs, lock entries and compiler metadata. #>
@@ -922,6 +930,8 @@ function Get-ArtSourceHash($Lock) {
     $sb = [Text.StringBuilder]::new()
     $lockChunk = ([ordered]@{
         art        = $Lock.host.art
+        target     = $Arch
+        boot       = if ($Arch -eq 'x64') { $Lock.x64.art } else { $Lock.host.art.sdk33Sha256 }
         clangCl    = $Lock.host.'clang-cl'
         msvc       = $Lock.host.msvc
         windowsSdk = $Lock.host.windowsSdk
@@ -939,15 +949,16 @@ function Get-ArtSourceHash($Lock) {
 }
 
 <#
-Builds and verifies the bundled Windows ARM64 ART runtime into build\windows-arm64\bin\art\.
+Builds and verifies the bundled Windows ART runtime into build\windows-<arch>\bin\art\.
 Inputs come from build-lock.json (host.art) and are fetched/extracted on demand via tools/artprep
-into git-ignored build\windows-arm64\deps\art\ (never committed). Reuses cached native DLLs and
+into git-ignored build\windows-<arch>\deps\art\ (never committed). Reuses cached native DLLs and
 SDK 33 inputs when hashes match, and always rebuilds framework.jar via D8 when Mac.apk's Java JARs change.
 #>
 function Build-Art {
     $lock = Get-Content (Join-Path $repo 'build-lock.json') -Raw | ConvertFrom-Json
     $artLock = $lock.host.art
-    $jdk = Find-Jdk
+    $boot = if ($Arch -eq 'x64') { $lock.x64.art } else { $artLock }
+    $jdk = Find-Jdk $Arch
     $sdk = Find-AndroidSdk
     $d8 = Join-Path $sdk.BuildTools 'lib\d8.jar'
     if (-not (Test-Path -LiteralPath $d8)) { throw "Missing d8.jar at $d8" }
@@ -969,19 +980,19 @@ function Build-Art {
     # 1. Ensure verified SDK 33 APEX boot JARs and ICU/tzdata inputs (pure Go, zero WSL/debugfs).
     $sdkArgs = @(
         'run', './tools/artprep', 'sdk33',
-        '-url', $artLock.sdk33Url,
-        '-zip-sha256', $artLock.sdk33Sha256,
-        '-zip-cache', (Join-Path $artDeps 'downloads\arm64-v8a-33_r02.zip'),
+        '-url', $boot.sdk33Url,
+        '-zip-sha256', $boot.sdk33Sha256,
+        '-zip-cache', (Join-Path $artDeps "downloads\$([IO.Path]::GetFileName($boot.sdk33Url))"),
         '-lock', $sdk33LockPath,
         '-out', $inputsDir
     )
     $legacyZip = Join-Path $repo 'build\art-study\android-33-default-arm64-r02.zip'
-    if (Test-Path -LiteralPath $legacyZip) { $sdkArgs += @('-extra-zip', $legacyZip) }
+    if ($Arch -eq 'arm64' -and (Test-Path -LiteralPath $legacyZip)) { $sdkArgs += @('-extra-zip', $legacyZip) }
     if ($env:GITHUB_ACTIONS) { $sdkArgs += '-delete-zip' }
     Push-Location $repo
     try { Invoke-Checked 'go' $sdkArgs } finally { Pop-Location }
 
-    # 2. Ensure compiled Release ARM64 ART native DLLs (reused when sourceHash + PE hashes match).
+    # 2. Ensure compiled Release ART native DLLs (reused when sourceHash + PE hashes match).
     $nativeMetaPath = Join-Path $artBinCache 'art-native.json'
     $nativeReady = $false
     $dllHashes = [ordered]@{}
@@ -992,7 +1003,7 @@ function Build-Art {
             if ($ok) {
                 foreach ($dll in $dllNames) {
                     $p = Join-Path $artBinCache $dll
-                    if (-not (Test-Path -LiteralPath $p) -or (Get-PeMachine $p) -ne 'ARM64' -or
+                    if (-not (Test-Path -LiteralPath $p) -or (Get-PeMachine $p) -ne $Arch -or
                         (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $meta.sha256.$dll) {
                         $ok = $false; break
                     }
@@ -1008,7 +1019,7 @@ function Build-Art {
     if ($nativeReady) {
         Write-Step "ART native DLLs already built and verified: $artBinCache"
     } else {
-        Write-Step 'Preparing patched Android 13 r84 AOSP tree for Windows ARM64 ART'
+        Write-Step "Preparing patched Android 13 r84 AOSP tree for Windows $Arch ART"
         $upstreamOut = Join-Path $artDeps 'art-darwin'
         $aospOut = Join-Path $artDeps 'aosp'
         $aospArgs = @(
@@ -1026,16 +1037,17 @@ function Build-Art {
         Push-Location $repo
         try { Invoke-Checked 'go' $aospArgs } finally { Pop-Location }
 
-        $vs = Find-VisualStudio
+        $vs = Find-VisualStudio $Arch
         $artBuildOut = Join-Path $artDeps 'build-release'
         if (Test-Path -LiteralPath $artBuildOut) { Remove-Item -LiteralPath $artBuildOut -Recurse -Force }
         $jobs = [Math]::Max(2, [Math]::Min(12, [Environment]::ProcessorCount))
-        Write-Step "Building Release ARM64 ART DLLs, 23 host CTests and E0 moving-GC probe (-Jobs $jobs)"
+        Write-Step "Building Release $Arch ART DLLs, 23 host CTests and E0 moving-GC probe (-Jobs $jobs)"
         $savedPath = $env:PATH
         try {
             $env:PATH = "$($vs.CMakeDir);$($vs.NinjaDir);$savedPath"
             Invoke-InDevShell $vs @(
                 'pwsh', '-NoProfile', '-File', (Join-Path $repo 'tests\windows-arm64\art\build_release.ps1'),
+                '-Arch', $Arch,
                 '-AospRoot', $aospOut,
                 '-UpstreamRoot', $upstreamOut,
                 '-RuntimeInputs', $inputsDir,
@@ -1054,7 +1066,7 @@ function Build-Art {
         foreach ($dll in $dllNames) {
             $srcDll = Join-Path $artBuildOut "bin\$dll"
             if (-not (Test-Path -LiteralPath $srcDll)) { throw "Missing compiled ART DLL: $srcDll" }
-            if ((Get-PeMachine $srcDll) -ne 'ARM64') { throw "ART DLL is not ARM64 PE: $dll" }
+            if ((Get-PeMachine $srcDll) -ne $Arch) { throw "ART DLL is not $Arch PE: $dll" }
             $imports = & $readobj --coff-imports $srcDll
             if ($LASTEXITCODE -or $imports -match '(?i)Name: (?:ucrtbased|(?:msvcp|vcruntime)\d+(?:_\d+)?d)\.dll') {
                 throw "Debug CRT import detected in ART DLL: $dll"
@@ -1078,10 +1090,10 @@ function Build-Art {
                 if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue }
             }
         }
-        Write-Step "Built and verified 5 ARM64 Release ART DLLs: $artBinCache"
+        Write-Step "Built and verified 5 $Arch Release ART DLLs: $artBinCache"
     }
 
-    # 3. Assemble build\windows-arm64\bin\art\ (rebuilding framework.jar via D8 whenever Java JARs change).
+    # 3. Assemble bin\art\ (rebuilding framework.jar via D8 whenever Java JARs change).
     $fwJarSha = (Get-FileHash -LiteralPath $fwJar -Algorithm SHA256).Hash.ToLowerInvariant()
     $loaderJarSha = (Get-FileHash -LiteralPath $loaderJar -Algorithm SHA256).Hash.ToLowerInvariant()
     $sdk33LockSha = (Get-FileHash -LiteralPath $sdk33LockPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -1166,7 +1178,7 @@ function Build-Art {
 
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
         Rename-Item -LiteralPath $temp -NewName 'art'
-        Write-Step "ART runtime staged at $dest (5 ARM64 DLLs, framework.jar, 13 verified SDK 33 inputs)"
+        Write-Step "ART runtime staged at $dest (5 $Arch DLLs, framework.jar, 13 verified SDK 33 inputs)"
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -1176,6 +1188,7 @@ switch ($Component) {
     'Java' { Build-Java }
     'FrameworkRes' { Build-FrameworkRes }
     'Fixtures' { Build-Fixtures }
+    'ElfFixtures' { Build-ElfFixtures }
     'Host' { Build-Host }
     'NativeProbe' { Build-Host 'native-probe'; Build-GuestBionic; Build-ElfFixtures }
     'JniProbe' { Build-Host 'jni-probe'; Build-GuestBionic; Build-GuestJni; Build-ElfFixtures }

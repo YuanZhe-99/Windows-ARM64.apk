@@ -1,5 +1,52 @@
 # Development
 
+## Experimental Windows x64 matrices
+
+X0 ART uses the r84 switch interpreter, a Win64 CFG/SEH switch frame (DEX PC in RBX),
+four positional JNI register slots and 32 bytes of shadow space. Windows owns GS;
+ART uses its existing Windows TLS implementation. Test x64 host CTests and E0 separately
+from native hardware acceptance when running under Windows ARM64 emulation.
+
+For a local X0 portable bundle, build the Release host and Java resources as below,
+then run `go tool mygo build -platform windows/amd64 -skip-installer` and
+`./scripts/windows/package.ps1 -Arch x64 -Target Bundle` from a clean or staged tree.
+ANGLE is optional on x64. ART uses the x86_64 SDK 33 image (all 13 hashes match ARM64). Guest helpers and the translator are excluded.
+For cross-build inventory only, use `./scripts/windows/test.ps1 -Arch x64 -Suite Package -PackageZip <zip> -InventoryOnly`. This does not execute the payload.
+
+Use native x64 PowerShell, the x64 Visual Studio tools and the AMD64 JDK 21 in
+`WINAPK_JAVA_HOME` for X0. Outputs go to `build/windows-x64`; the default remains ARM64.
+The generated fixtures are shared; build them serially. X2 requires only VS, Git and the NDK
+from the SDK. It downloads hash-checked sources independently of the JVM host.
+
+```powershell
+foreach ($part in 'Java','FrameworkRes','Skia','Fixtures','Art','Host') {
+    ./scripts/windows/build.ps1 -Arch x64 -Component $part
+}
+./scripts/windows/test.ps1 -Arch x64 -Suite Host
+./scripts/windows/test.ps1 -Arch x64 -Suite Java
+./scripts/windows/test-art-x64.ps1
+
+./scripts/windows/build.ps1 -Arch x64 -Component ElfFixtures
+./scripts/windows/build-x2.ps1
+./scripts/windows/test-x2.ps1
+```
+
+Add `-WithJvm` to both X2 scripts for the separate HotSpot five-level reentry and
+stale-context check. For a local X0 CLI archive, build `Host` again with
+`-Arch x64 -Configuration Release`, then run `package.ps1 -Arch x64 -Target Cli`
+from a clean or staged tree and `test.ps1 -Arch x64 -Suite Package -PackageZip <zip>`.
+`Angle` and `AngleProbe` builds and `GraphicsHost`, `GraphicsJava`, `HostServices`,
+`Audio` and `Agsl` suites take the same `-Arch x64` switch.
+
+On ARM64 use `test-art-x64.ps1 -EmulatedSmoke -Arm64Jdk <ARM64-JDK-21>` after building
+the ARM64 CLI as well. The ARM64 CLI translates DEX; the AMD64 JVM and ART execute the
+comparisons. Keep the ART build directory for the VM probe. These tests and
+`test-x2.ps1 -EmulatedSmoke` are diagnostic only. X2 checks a T05 subset and
+T06 refusals. The APK CLI accepts `--guest-abi=x86_64|arm64-v8a` and
+`--guest-execution=native|translated`; unavailable combinations fail before launch.
+The x64 host supports the JVM and interpreter-only ART. `doctor --json` reports the preferred ABI separately
+from active execution (`off`); inactive JIT and fault fields are null.
+
 ## Requirements
 
 - The latest Go release, named in `go.mod` (an older Go downloads it automatically). MyGo is a Go

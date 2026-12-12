@@ -5,8 +5,10 @@
 
 #include "art_jni_call_windows.h"
 
-#if !defined(_M_ARM64) || defined(_M_ARM64EC)
-#error Build this test for native Windows ARM64.
+#ifdef _M_X64
+constexpr size_t kMixedSlots = 16;
+#else
+constexpr size_t kMixedSlots = 4;
 #endif
 
 namespace {
@@ -32,7 +34,7 @@ bool TestPackedCalls(HMODULE module) {
     ArtNativeResult result{};
     if (PackArtNativeCall("JIV", 0, 0, args, &call)) return false;
     if (!PackArtNativeCall("JIDBFSDCFJDZFIDJFID", 0, 0, args, &call) ||
-        call.slots != 4 || !ArtCallWindows(mixed, &call, &result) || result.integer != 0x76543210FEDCBALL) {
+        call.slots != kMixedSlots || !ArtCallWindows(mixed, &call, &result) || result.integer != 0x76543210FEDCBALL) {
         std::fputs("packed mixed native call failed\n", stderr);
         return false;
     }
@@ -109,6 +111,6 @@ int wmain(int argc, wchar_t** argv) {
         0x76543210FEDCBALL;
     passed = passed && TestPackedCalls(module) && TestUnwind(module) && TestExceptionDispatch(module);
     if (!FreeLibrary(module) || !passed) return 1;
-    std::puts("Windows ARM64 PE mixed JNI call PASS");
+    std::puts("Windows PE mixed JNI call PASS");
     return 0;
 }

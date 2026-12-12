@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('arm64','x64')][string] $Arch = 'arm64',
     [Parameter(Mandatory)][string] $CompileRoot,
     [Parameter(Mandatory)][string] $HostBuild,
     [Parameter(Mandatory)][string] $Output,
@@ -40,7 +41,7 @@ $quote = { param([string] $path) '"' + $path + '"' }
 $objects = foreach ($record in $passed) {
     & $quote (Join-Path $root ($record.source.Replace('/', '_') + '.obj'))
 }
-$arguments = @('/nologo', '/DLL', '/MACHINE:ARM64', '/EXPORT:JNI_CreateJavaVM', '/GUARD:CF', '/OPT:REF', '/ERRORLIMIT:0',
+$arguments = @('/nologo', '/DLL', "/MACHINE:$Arch", '/EXPORT:JNI_CreateJavaVM', '/GUARD:CF', '/OPT:REF', '/ERRORLIMIT:0',
     ('/MAP:' + (& $quote (Join-Path $Output 'libart-link-probe.map'))),
     ('/OUT:' + (& $quote (Join-Path $Output 'libart-link-probe.dll')))) + $objects
 $arguments += & $quote (Join-Path $hostRoot 'art_mem_map.lib')

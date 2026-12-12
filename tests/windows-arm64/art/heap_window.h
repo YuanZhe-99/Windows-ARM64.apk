@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <mutex>
 
-#if !defined(_M_ARM64) || defined(_M_ARM64EC)
-#error The heap window requires native Windows ARM64.
+#if (!defined(_M_ARM64) && !defined(_M_X64)) || defined(_M_ARM64EC)
+#error The heap window requires Windows ARM64 or x64.
 #endif
 
 /// Owns the reserved address range for one base-relative ART heap.

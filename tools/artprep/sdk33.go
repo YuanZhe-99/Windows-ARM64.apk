@@ -69,7 +69,7 @@ var sdk33ApexFiles = []struct {
 	},
 }
 
-// runSDK33 extracts and SHA-256-verifies the 13 locked Android 33 ARM64 boot
+// runSDK33 extracts and SHA-256-verifies the 13 locked Android 33 boot
 // JARs and ICU/tzdata files from the public Google SDK system image ZIP without
 // WSL, Python or external ext4 tools.
 func runSDK33(args []string) error {
@@ -190,17 +190,17 @@ func extractSDK33FromZip(zipPath, outDir string, lock map[string]sdk33LockEntry)
 
 	var sysEntry *zip.File
 	for _, f := range zr.File {
-		if f.Name == "arm64-v8a/system.img" {
+		if f.Name == "arm64-v8a/system.img" || f.Name == "x86_64/system.img" {
 			sysEntry = f
 			break
 		}
 	}
 	if sysEntry == nil {
-		return errors.New("arm64-v8a/system.img not found in SDK 33 ZIP")
+		return errors.New("supported system.img not found in SDK 33 ZIP")
 	}
 
 	tmpImg := filepath.Join(outDir, ".tmp-system.img")
-	fmt.Printf("[artprep] Extracting arm64-v8a/system.img (%d MB) to locate logical system partition\n", sysEntry.UncompressedSize64/(1024*1024))
+	fmt.Printf("[artprep] Extracting %s (%d MB) to locate logical system partition\n", sysEntry.Name, sysEntry.UncompressedSize64/(1024*1024))
 	if err := extractZipEntryToFile(sysEntry, tmpImg); err != nil {
 		return fmt.Errorf("extract system.img: %w", err)
 	}

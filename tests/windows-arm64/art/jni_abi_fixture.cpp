@@ -30,18 +30,25 @@ extern "C" JNIEXPORT jint JNICALL ArtAbiCapture(JNIEnv*, jclass, jlong buffer, j
     auto* frames = reinterpret_cast<void**>(static_cast<uintptr_t>(buffer));
     CONTEXT context{};
     RtlCaptureContext(&context);
+#ifdef _M_X64
+    const auto& pc = context.Rip;
+    constexpr unsigned returnBias = 1;
+#else
+    const auto& pc = context.Pc;
+    constexpr unsigned returnBias = 4;
+#endif
     jint count = 0;
-    while (count < capacity && context.Pc) {
+    while (count < capacity && pc) {
         ULONG_PTR base{};
-        const ULONG_PTR control = context.Pc - (count ? 4 : 0);
+        const ULONG_PTR control = pc - (count ? returnBias : 0);
         auto* entry = RtlLookupFunctionEntry(control, &base, nullptr);
         if (!entry) break;
-        frames[count++] = reinterpret_cast<void*>(context.Pc);
+        frames[count++] = reinterpret_cast<void*>(pc);
         void* handler{};
         ULONG_PTR frame{};
-        const auto old_pc = context.Pc;
+        const auto old_pc = pc;
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, control, entry, &context, &handler, &frame, nullptr);
-        if (context.Pc == old_pc) break;
+        if (pc == old_pc) break;
     }
     return count;
 }

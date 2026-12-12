@@ -1,4 +1,10 @@
-# Windows ARM64 ART runtime
+# Windows ARM64 and x64 ART runtime
+
+For x64, use `scripts/windows/build.ps1 -Arch x64 -Component Art` after Java,
+then `scripts/windows/test-art-x64.ps1` after Host, FrameworkRes, Fixtures and Skia.
+See the [x64 matrix](../../../doc/en-us/development.md) for diagnostic runs on ARM64.
+The x64 target uses native Win64 JNI and CPU drawing without guest execution.
+The ARM64 guest integration and manual development recipes follow below.
 
 The bundled experimental Android 13 (`r84`) ART interpreter runs one VM per Windows ARM64 process,
 with SemiSpace moving GC (`-Xgc:SS`), no boot image, no JIT and no read barrier, keeping Windows
