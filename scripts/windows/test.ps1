@@ -42,19 +42,30 @@ Host, Java, Native, Bionic, Jni, ApkJni, ArtGuest, GraphicsHost, GraphicsJava, S
 VulkanWsi, DexJob, Package, or a targeted Bionic subset.
 .PARAMETER PackageZip
 Local runtime ZIP from package.ps1, required for Package.
+.PARAMETER InventoryOnly
+Checks Package contents and source on any host without launching the payload.
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Host', 'HostServices', 'Audio', 'Agsl', 'EngineN2', 'Java', 'Native', 'Bionic', 'Modules', 'Memory', 'Io', 'Faults', 'Format', 'Libraries', 'Jni', 'ApkJni', 'ArtGuest', 'GraphicsHost', 'GraphicsJava', 'Surface', 'GraphicsGuest', 'VulkanWsi', 'DexJob', 'Package', 'Stability')]
     [string]$Suite = 'Host',
-    [string]$PackageZip
+    [string]$PackageZip,
+    [switch]$InventoryOnly,
+    [ValidateSet('arm64','x64')][string]$Arch = 'arm64'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
 
 $repo = Get-RepoRoot
-$out = Join-Path $repo 'build\windows-arm64'
+$out = Join-Path $repo "build\windows-$Arch"
+$hostSuites = 'Host','Java','GraphicsHost','GraphicsJava','HostServices','Audio','Agsl','Package'
+if ($Arch -eq 'x64' -and $Suite -notin $hostSuites) { throw "X0: unsupported x64 suite $Suite" }
+if ($InventoryOnly -and $Suite -ne 'Package') { throw 'InventoryOnly requires Package' }
+if (!$InventoryOnly -and $Suite -in $hostSuites -and ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $Arch -or
+    [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -ne $Arch)) {
+    throw "BLOCKED: $Suite requires native $Arch Windows and PowerShell"
+}
 $winapk = Join-Path $out 'bin\winapk.exe'
 $script:failed = 0
 
@@ -87,53 +98,60 @@ function Invoke-Doctor([hashtable]$Env, [string[]]$Arguments = @()) {
 
 function Test-Host {
     if (-not (Test-Path $winapk)) { throw "$winapk is missing: run scripts/windows/build.ps1 -Component Host" }
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
 
-    # T01: every built PE is ARM64 (AGENTS.md: no ARM64EC or x64 components).
+    # T01: every built PE matches the selected native ISA.
     foreach ($f in Get-ChildItem (Join-Path $out 'bin') -Include *.exe, *.dll -Recurse) {
         $m = Get-PeMachine $f.FullName
-        Check "T01.pe.$($f.Name)" ($m -eq 'ARM64') $m
+        Check "T01.pe.$($f.Name)" ($m -eq $Arch) $m
     }
 
     # T01 positive: the JDK the build uses, embedded in winapk.exe.
     $r = Invoke-Doctor @{ WINAPK_JAVA_HOME = $jdk }
     Check 'T01.schema' ($r.schemaVersion -eq 1) "schemaVersion=$($r.schemaVersion)"
     Check 'T01.version' ($r.version -eq (& $winapk --version).Split(' ')[1]) "version=$($r.version)"
-    Check 'T01.host.native' ($r.host.osArch -eq 'arm64' -and $r.host.processArch -eq 'arm64') "os=$($r.host.osArch) process=$($r.host.processArch)"
-    Check 'T01.jvm.arch' ($r.jvm.arch -eq 'arm64') "jvm.dll=$($r.jvm.arch) ($($r.jvm.vendor) $($r.jvm.version))"
+    Check 'T01.host.native' ($r.host.osArch -eq $Arch -and $r.host.processArch -eq $Arch -and $r.runtime.hostArchitecture -eq $Arch) "os=$($r.host.osArch) process=$($r.host.processArch)"
+    Check 'T01.jvm.arch' ($r.jvm.arch -eq $Arch) "jvm.dll=$($r.jvm.arch) ($($r.jvm.vendor) $($r.jvm.version))"
     Check 'T01.jvm.started' ($r.jvm.started -eq 'ok') $r.jvm.started
     $p = $r.jvm.probe
-    Check 'T01.jvm.osArch' ($p.osArch -eq 'aarch64') "os.arch=$($p.osArch)"
+    $javaArch = if ($Arch -eq 'x64') { 'amd64' } else { 'aarch64' }
+    Check 'T01.jvm.osArch' ($p.osArch -eq $javaArch) "os.arch=$($p.osArch)"
     Check 'T01.jni.roundtrip' ($p.jni -eq 'ok') "jni=$($p.jni)"
     Check 'T01.java2d' ($p.java2d -eq 'ok') "java2d=$($p.java2d)"
     Check 'T01.fonts' ([int]$p.fontFamilies -gt 0) "fontFamilies=$($p.fontFamilies)"
     Check 'T01.jvm.desktop' ($r.jvm.javaDesktop -and $r.jvm.jniHeaders) "java.desktop=$($r.jvm.javaDesktop) jniHeaders=$($r.jvm.jniHeaders)"
     $vkLimIds = @($r.limitations | ForEach-Object id)
     $vkHeadlessCi = [bool]$env:GITHUB_ACTIONS -and $r.graphics.vulkanLoader -eq 'instance-failed: -9' -and ($vkLimIds -contains 'GRAPHICS_CAPABILITY_MISSING')
-    Check 'T01.vulkan.loader' (($r.graphics.vulkanLoader -eq 'available' -or $vkHeadlessCi) -and $r.graphics.vulkanLoaderArch -eq 'arm64') "loader=$($r.graphics.vulkanLoader) arch=$($r.graphics.vulkanLoaderArch)"
+    Check 'T01.vulkan.loader' (($r.graphics.vulkanLoader -eq 'available' -or $vkHeadlessCi) -and $r.graphics.vulkanLoaderArch -eq $Arch) "loader=$($r.graphics.vulkanLoader) arch=$($r.graphics.vulkanLoaderArch)"
     $privateAngle = (Test-Path (Join-Path $out 'bin\angle\libEGL.dll')) -and (Test-Path (Join-Path $out 'bin\angle\libGLESv2.dll'))
     $probedNames = @($r.graphics.angleBackends | ForEach-Object backend)
     $angleProbeOk = if (-not $privateAngle) { $probedNames.Count -eq 0 }
                     elseif ($env:GITHUB_ACTIONS) { $true }
                     else { $probedNames -contains 'd3d11' }
-    Check 'T01.angle.inventory' ($r.graphics.angleFilesArm64 -eq $privateAngle -and $angleProbeOk) "files=$privateAngle backends=$($probedNames -join ',')"
+    Check 'T01.angle.inventory' ($r.graphics.angleFilesNative -eq $privateAngle -and $angleProbeOk) "files=$privateAngle backends=$($probedNames -join ',')"
     $bundledArt = (Test-Path (Join-Path $out 'bin\art\libart-link-probe.dll')) -and (Test-Path (Join-Path $out 'bin\art\framework.jar'))
     $artMetaOk = if ($bundledArt) {
         $r.runtime.artBase -eq 'android-13.0.0_r84' -and -not [string]::IsNullOrWhiteSpace($r.runtime.artDir) -and @($r.runtime.artMissing).Count -eq 0
     } else {
         @($r.runtime.artMissing).Count -gt 0
     }
-    Check 'T01.art.inventory' ($r.runtime.artFilesArm64 -eq $bundledArt -and $artMetaOk) "files=$bundledArt base=$($r.runtime.artBase) missing=$(@($r.runtime.artMissing).Count)"
+    Check 'T01.art.inventory' ($r.runtime.artFilesNative -eq $bundledArt -and $r.runtime.artFilesArm64 -eq ($bundledArt -and $Arch -eq 'arm64') -and $artMetaOk) "files=$bundledArt base=$($r.runtime.artBase) missing=$(@($r.runtime.artMissing).Count)"
     Check 'T01.guestVulkan.off' ($r.runtime.guestVulkan -eq $false) 'guest Vulkan is not reported as available'
-    Check 'T01.runtime.inventory' ($r.runtime.frameworkCommit -match '^[0-9a-f]{7}$' -and @($r.runtime.guestNativeProfiles) -contains 'N0') "macapk=$($r.runtime.frameworkCommit) profiles=$(@($r.runtime.guestNativeProfiles) -join ',')"
+    $profilesOk = if ($Arch -eq 'x64') { @($r.runtime.guestNativeProfiles).Count -eq 0 } else { @($r.runtime.guestNativeProfiles) -contains 'N0' }
+    Check 'T01.runtime.inventory' ($r.runtime.frameworkCommit -match '^[0-9a-f]{7}$' -and $profilesOk) "macapk=$($r.runtime.frameworkCommit) profiles=$(@($r.runtime.guestNativeProfiles) -join ',')"
 
     # Static APK inspection (ARSC label, feature/profile/verdict) and invalid --profile refusal.
     $helloApk = Join-Path $repo 'tests\fixtures\hello-java.apk'
     if (Test-Path $helloApk) {
         $ins = (& $winapk inspect $helloApk --json | Out-String) | ConvertFrom-Json
         Check 'T01.inspect.java' ($ins.ok -and $ins.label -eq 'Hello Java' -and $ins.verdict -eq 'can-run' -and $ins.profile -eq '' -and $ins.size -gt 0) "label=$($ins.label) verdict=$($ins.verdict)"
-        $badProf = & $winapk run $helloApk --native=restricted --profile=N9 2>&1
+        $badProf = & $winapk run $helloApk --profile=N9 2>&1
         Check 'T01.neg.profile-invalid' ($LASTEXITCODE -eq 64 -and ($badProf -join "`n") -match 'GUEST_ABI_UNSUPPORTED: --profile') "exit=$LASTEXITCODE"
+        $wrongAbi = if ($Arch -eq 'x64') { 'arm64-v8a' } else { 'x86_64' }
+        foreach ($arg in @("--guest-abi=$wrongAbi",'--guest-execution=translated')) {
+            $refusal = & $winapk run $helloApk $arg 2>&1
+            Check "T01.neg.$arg" ($LASTEXITCODE -eq 64 -and ($refusal -join "`n") -match 'GUEST_ABI_UNSUPPORTED') "exit=$LASTEXITCODE"
+        }
     }
 
     # T01: upstream's patch modules load on this JVM (built by -Component Java).
@@ -195,7 +213,7 @@ public static class WinApkTestWin {
   struct MODULEINFO { public IntPtr Base; public uint Size; public IntPtr Entry; }
   public struct RECT { public int L, T, R, B; }
   // Suspends thread `tid` while it waits in win32u.dll (GetMessage), never in Java code, so the
-  // JVM's safepoints still complete. ARM64 CONTEXT: ContextFlags at 0, Pc at 264, 16-aligned.
+  // JVM's safepoints still complete. Use the native Windows SDK CONTEXT layout for each host.
   // Returns the thread handle (ResumeThread, CloseHandle it), or zero.
   public static IntPtr SuspendWhileWaiting(uint tid) {
     IntPtr h = OpenThread(0x0002 | 0x0008 | 0x0040, false, tid);  // SUSPEND_RESUME | GET_CONTEXT | QUERY_INFORMATION
@@ -203,13 +221,14 @@ public static class WinApkTestWin {
     MODULEINFO mi;
     GetModuleInformation(GetCurrentProcess(), GetModuleHandleW("win32u.dll"), out mi, (uint)Marshal.SizeOf(typeof(MODULEINFO)));
     long lo = mi.Base.ToInt64(), hi = lo + mi.Size;
-    IntPtr raw = Marshal.AllocHGlobal(0x390 + 16);
+    bool amd64 = RuntimeInformation.ProcessArchitecture == Architecture.X64;
+    IntPtr raw = Marshal.AllocHGlobal((amd64 ? 0x4d0 : 0x390) + 16);
     IntPtr ctx = new IntPtr((raw.ToInt64() + 15) & ~15L);
     try {
       for (int i = 0; i < 400; i++) {
-        SuspendThread(h);
-        Marshal.WriteInt32(ctx, 0, 0x00400001);  // CONTEXT_ARM64 | CONTEXT_CONTROL
-        if (GetThreadContext(h, ctx)) { long pc = Marshal.ReadInt64(ctx, 264); if (pc >= lo && pc < hi) return h; }
+        if (SuspendThread(h) == uint.MaxValue) break;
+        Marshal.WriteInt32(ctx, amd64 ? 48 : 0, amd64 ? 0x00100001 : 0x00400001);
+        if (GetThreadContext(h, ctx)) { long pc = Marshal.ReadInt64(ctx, amd64 ? 248 : 264); if (pc >= lo && pc < hi) return h; }
         ResumeThread(h);
         System.Threading.Thread.Sleep(5);
       }
@@ -328,7 +347,7 @@ function Test-Java {
     }
     $apk = Join-Path $repo 'tests\fixtures\hello-java.apk'
     if (-not (Test-Path $apk)) { throw "$apk is missing: run scripts/windows/build.ps1 -Component Fixtures" }
-    $env:WINAPK_JAVA_HOME = Find-Jdk
+    $env:WINAPK_JAVA_HOME = Find-Jdk $Arch
     [WinApkTestWin]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null  # per-monitor v2, as the app
     # A phone shape of 400x800 points, smaller when that would not fit the screen at this scale.
     $scale = [WinApkTestWin]::PrimaryDpi() / 96.0
@@ -486,6 +505,8 @@ function Test-Java {
     $p4 = Start-App $uniApk (Join-Path $uni "data $e") $log4
     $h4 = Find-AppWindow $p4.Id 'Hello Java'
     $ok4 = $null -ne (Wait-Log $log4 'T03: lifecycle=onResume')
+    $expectedAbi = if ($Arch -eq 'x64') { 'x86_64 arch=x86_64' } else { 'arm64-v8a arch=aarch64' }
+    Check 'T03.abi' ($null -ne (Wait-Log $log4 "T03: abi=$expectedAbi" 5)) $expectedAbi
     Check 'T03.G1.1.unicode-path' ($ok4 -and (Read-Log $log4) -match 'stage dex-converted \(\d+ ms\)' -and (Read-Log $log4).Contains((& $sql 1))) 'converted, booted and stored data under a Unicode path with spaces'
     if ($h4 -ne [IntPtr]::Zero) { $code4 = Close-App $h4 $p4 } else { if (-not $p4.HasExited) { $p4.Kill() }; $code4 = $null }
     Check 'T03.G1.1.unicode-exit' ($code4 -eq 0) "exit $code4"
@@ -897,13 +918,13 @@ function Test-GraphicsHost {
     New-Item -ItemType Directory -Force $logs | Out-Null
     $record = Get-Content (Join-Path $directory 'angle.json') -Raw | ConvertFrom-Json
     $fixture = Get-Content (Join-Path $out 'bin\angle-probe.json') -Raw | ConvertFrom-Json
-    Check 'T10.probe' ((Get-PeMachine $probe) -eq 'ARM64' -and
+    Check 'T10.probe' ((Get-PeMachine $probe) -eq $Arch -and
         (Get-FileHash $probe -Algorithm SHA256).Hash.ToLower() -eq $fixture.sha256 -and
-        (Get-FileHash (Join-Path $repo $fixture.source) -Algorithm SHA256).Hash.ToLower() -eq $fixture.sourceSha256) 'ARM64 probe, source/build/expected-output record'
+        (Get-FileHash (Join-Path $repo $fixture.source) -Algorithm SHA256).Hash.ToLower() -eq $fixture.sourceSha256) "$Arch probe, source/build/expected-output record"
     foreach ($name in 'libEGL.dll', 'libGLESv2.dll') {
         $path = Join-Path $directory $name
-        Check "T10.$name" ((Get-PeMachine $path) -eq 'ARM64' -and
-            (Get-FileHash $path -Algorithm SHA256).Hash.ToLower() -eq $record.sha256.$name) 'ARM64 and recorded source-build hash'
+        Check "T10.$name" ((Get-PeMachine $path) -eq $Arch -and
+            (Get-FileHash $path -Algorithm SHA256).Hash.ToLower() -eq $record.sha256.$name) "$Arch and recorded source-build hash"
     }
     foreach ($variant in @(
         @{ Name = 'vulkan'; Backend = 'vulkan'; Unavailable = $false },
@@ -1435,15 +1456,22 @@ function Test-Package {
     $source = Join-Path (Split-Path -Parent $zip) $manifest.source.archive
     $bad = @($listed.Keys | Where-Object { !$hashes.ContainsKey($_) -or $listed[$_] -ne $hashes[$_] })
     $pe = @($files | Where-Object Extension -in '.dll','.exe')
-    $badPe = @($pe | Where-Object { (Get-PeMachine $_.FullName) -ne 'ARM64' })
+    $badPe = @($pe | Where-Object { (Get-PeMachine $_.FullName) -ne $Arch })
     $isBundle = $manifest.PSObject.Properties['target'] -and $manifest.target -eq 'bundle'
     $frontendOk = if ($isBundle) { Test-Path -LiteralPath (Join-Path $install 'Windows-ARM64.apk.exe') } else { $true }
     $artBundled = $hashes.ContainsKey('bin/art/libart-link-probe.dll') -and $hashes.ContainsKey('bin/art/framework.jar') -and
-        $hashes.ContainsKey('bin/art/art.json') -and $hashes.ContainsKey('bin/skia/skiko-windows-arm64.dll') -and
+        $hashes.ContainsKey('bin/art/art.json') -and $hashes.ContainsKey("bin/skia/skiko-windows-$Arch.dll") -and
         $hashes.ContainsKey('licenses/ART-APACHE-2.0.txt') -and $hashes.ContainsKey('licenses/ART-libcore-GPL2-CE.txt') -and
         $hashes.ContainsKey('licenses/ART-darwin-NOTICE.txt')
     $minPe = if ($isBundle) { 12 } else { 11 }
-    $archived = $manifest.arch -eq 'arm64' -and $manifest.configuration -eq 'Release' -and $frontendOk -and $artBundled -and
+    $runtimeOk = $artBundled
+    if ($Arch -eq 'x64') {
+        $minPe = if ($isBundle) { 7 } else { 6 }
+        $runtimeOk = $manifest.target -in 'cli','bundle' -and $hashes.ContainsKey('bin/skia/skiko-windows-x64.dll') -and
+            ($artBundled -or !($hashes.Keys -match '^bin/art/')) -and
+            !($hashes.Keys -match '^bin/(guest/|x2-|.*dynarmic)|\.so$')
+    }
+    $archived = $manifest.arch -eq $Arch -and $manifest.configuration -eq 'Release' -and $frontendOk -and $runtimeOk -and
         $hashes.Count -eq $listed.Count -and $bad.Count -eq 0 -and $badPe.Count -eq 0 -and $pe.Count -ge $minPe -and
         (Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant() -eq $manifest.source.sha256
     if ($archived) {
@@ -1454,13 +1482,15 @@ function Test-Package {
                 [bool]($entries -match '/macapk/runtime/platform/windows/src/run\.cpp$')
         } finally { $snapshot.Dispose() }
     }
-    Check 'T14.package.inventory' $archived "$($hashes.Count) payload files, $($pe.Count) ARM64 PEs$(if ($isBundle) { ' (front end + runtime)' }), source ZIP hash"
+    Check 'T14.package.inventory' $archived "$($hashes.Count) payload files, $($pe.Count) $Arch PEs$(if ($isBundle) { ' (front end + runtime)' }), source ZIP hash"
     if (!$archived) { return }
+    if ($InventoryOnly) { Write-Host "NOT_RUN  $Arch package execution"; return }
 
     $winapk = Join-Path $install 'bin\winapk.exe'
     $fixture = Join-Path $root '样例 APK.apk'
-    Copy-Item -LiteralPath (Join-Path $repo 'tests\fixtures\hello-jni.apk') -Destination $fixture
-    $jdk = Find-Jdk
+    $sample = if ($Arch -eq 'x64') { 'hello-java' } else { 'hello-jni' }
+    Copy-Item -LiteralPath (Join-Path $repo "tests\fixtures\$sample.apk") -Destination $fixture
+    $jdk = Find-Jdk $Arch
     $keys = 'PATH','JAVA_HOME','WINAPK_JAVA_HOME','LOCALAPPDATA','JAVA_TOOL_OPTIONS'
     $saved = @{}
     foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
@@ -1470,24 +1500,49 @@ function Test-Package {
     try {
         $inspect = & $winapk inspect $fixture --json
         $inspectExit = $LASTEXITCODE
+        if ($artBundled) {
+            $artFixture = Join-Path $root '样例 ART.apk'
+            Copy-Item -LiteralPath (Join-Path $repo 'tests\fixtures\hello-art-view.apk') -Destination $artFixture
+            $script:appSize = '200x280'
+            $artLog = Join-Path $root 'art-run.log'
+            $artProc = Start-App $artFixture (Join-Path $root 'ART 数据') $artLog 'off' 'off' '' 'art'
+            try {
+                $ah = Find-AppWindow $artProc.Id 'ART View fixture' 60 $artProc
+                $aFrame = Wait-Log $artLog 'ViewCanvasDriver: macapkDrawFrame fire #1 present \d+x\d+ nonzero=[1-9]\d*/' 60 $artProc
+                $aCode = if ($ah) { Close-App $ah $artProc }
+                $aText = Read-Log $artLog
+                Check 'T14.package.art' ($ah -and $aFrame -and $aCode -eq 0 -and $aText -match "stage art-created .* $Arch\)") 'bundled ART renders real bitmap frame and exits 0 from unpacked Unicode ZIP without Java'
+            } finally {
+                if (!$artProc.HasExited) { $artProc.Kill(); $artProc.WaitForExit() }
+                $artProc.Dispose()
+            }
+        }
+        if ($Arch -eq 'x64') {
+            $missing = & $winapk run $fixture --data-dir $root 2>&1
+            Check 'X0.package.dependencies' ($inspectExit -eq 0 -and ($inspect | ConvertFrom-Json).label -eq 'Hello Java' -and
+                $LASTEXITCODE -eq 69 -and ($missing -join "`n") -match 'DEPENDENCY_MISSING: no JVM found') 'missing JVM refusal'
+            $env:WINAPK_JAVA_HOME = $jdk
+            $doctor = & $winapk doctor --json | ConvertFrom-Json
+            Check 'X0.package.doctor' ($doctor.jvm.started -eq 'ok' -and $doctor.jvm.arch -eq 'x64' -and
+                $doctor.runtime.guestNativeProfiles.Count -eq 0 -and !$doctor.runtime.artFilesArm64 -and
+                $doctor.runtime.artFilesNative -eq $artBundled) 'native x64 JVM and matching ART inventory'
+            $script:appSize = '360x720'
+            $log = Join-Path $root 'run.log'
+            $p = Start-App $fixture (Join-Path $root '应用 数据') $log
+            try {
+                $h = Find-AppWindow $p.Id 'Hello Java' 30 $p
+                $frame = Wait-Log $log 'ViewCanvasDriver: macapkDrawFrame fire #1 present \d+x\d+ nonzero=[1-9]\d*/' 30 $p
+                $code = if ($h) { Close-App $h $p }
+                Check 'X0.package.run' ($h -and $frame -and $code -eq 0 -and (Read-Log $log) -match 'T03: abi=x86_64 arch=x86_64') 'JVM bitmap and ABI from Unicode ZIP'
+            } finally {
+                if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+                $p.Dispose()
+            }
+            return
+        }
         $missing = & $winapk run $fixture --native=restricted --data-dir (Join-Path $root '缺少 JVM') 2>&1
         Check 'T14.package.dependencies' ($inspectExit -eq 0 -and ($inspect -join "`n") -match 'org\.winapk\.fixture\.jni' -and
             $LASTEXITCODE -eq 69 -and ($missing -join "`n") -match 'DEPENDENCY_MISSING: no JVM found') 'inspect works without Java; run refuses missing JVM before boot'
-        $artFixture = Join-Path $root '样例 ART.apk'
-        Copy-Item -LiteralPath (Join-Path $repo 'tests\fixtures\hello-art-view.apk') -Destination $artFixture
-        $script:appSize = '200x280'
-        $artLog = Join-Path $root 'art-run.log'
-        $artProc = Start-App $artFixture (Join-Path $root 'ART 数据') $artLog 'off' 'off' '' 'art'
-        try {
-            $ah = Find-AppWindow $artProc.Id 'ART View fixture' 60 $artProc
-            $aFrame = Wait-Log $artLog 'ViewCanvasDriver: macapkDrawFrame fire #1 present \d+x\d+ nonzero=[1-9]\d*/' 60 $artProc
-            $aCode = if ($ah) { Close-App $ah $artProc }
-            $aText = Read-Log $artLog
-            Check 'T14.package.art' ($ah -and $aFrame -and $aCode -eq 0 -and $aText -match 'stage art-created') 'bundled ART renders real bitmap frame and exits 0 from unpacked Unicode ZIP without Java'
-        } finally {
-            if (!$artProc.HasExited) { $artProc.Kill(); $artProc.WaitForExit() }
-            $artProc.Dispose()
-        }
         $env:WINAPK_JAVA_HOME = $jdk
         $doctor = & $winapk doctor --json | ConvertFrom-Json
         Check 'T14.package.doctor' ($LASTEXITCODE -eq 0 -and $doctor.jvm.started -eq 'ok' -and
@@ -1512,7 +1567,7 @@ function Test-Package {
 
 <# Verifies NativeOs, isolated host clipboard, DirectWrite fonts, /proc synthesis, URL allowlist and WM_DPICHANGED. #>
 function Test-HostServices {
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $lib = Join-Path $out 'lib'
     $bridge = Join-Path $out 'bin\winapk-bridge.dll'
     if (-not (Test-Path $bridge)) { throw "Missing $bridge; run build.ps1 -Component Host" }
@@ -1588,7 +1643,7 @@ function Test-HostServices {
 
 <# Verifies WASAPI hardware output + endpoint rebind, formats/latency/resampling, SoundPool/MediaPlayer and deviceless fallback. #>
 function Test-Audio {
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $lib = Join-Path $out 'lib'
     $bridge = Join-Path $out 'bin\winapk-bridge.dll'
     if (-not (Test-Path $bridge)) { throw "Missing $bridge; run build.ps1 -Component Host" }
@@ -1640,13 +1695,13 @@ function Test-Audio {
 
 <# Verifies P8 T15 Skia Direct3D 12 AGSL RuntimeShader and RenderEffect pixel contracts + negative refusal. #>
 function Test-Agsl {
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $lib = Join-Path $out 'lib'
     $bridge = Join-Path $out 'bin\winapk-bridge.dll'
-    $skiaDll = Join-Path $out 'bin\skia\skiko-windows-arm64.dll'
+    $skiaDll = Join-Path $out "bin\skia\skiko-windows-$Arch.dll"
     if (-not (Test-Path $bridge)) { throw "Missing $bridge; run build.ps1 -Component Host" }
     if (-not (Test-Path $skiaDll)) { throw "Missing $skiaDll; run build.ps1 -Component Skia" }
-    Check 'T15.agsl.pe' ((Get-PeMachine $skiaDll) -eq 'ARM64') 'skiko-windows-arm64.dll is ARM64 PE'
+    Check 'T15.agsl.pe' ((Get-PeMachine $skiaDll) -eq $Arch) "Skiko is $Arch PE"
 
     $root = Join-Path $out ('test-data\agsl-' + [guid]::NewGuid().ToString('N'))
     $classes = Join-Path $root 'classes'

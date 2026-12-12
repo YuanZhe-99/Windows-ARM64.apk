@@ -25,6 +25,9 @@ Windows 11 ARM64 硬件之间明确分工：
 
 ## 发布产物与 Ed25519 更新签名
 
+自动构建的安装程序及签名更新面向 ARM64。0.2.4 的 x64 便携包及对应源码作为独立实验产物，
+附加到发布页前通过 `-Arch x64 -Suite Package -InventoryOnly` 审核。这不代表 AMD64 真机验收。
+
 当向 `YuanZhe-99/Windows-ARM64.apk` 推送与 `internal/version/version.go` 及 `mygo.json` 一致的
 `vX.Y.Z` 标签时，`release.yml` 发布以下产物：
 

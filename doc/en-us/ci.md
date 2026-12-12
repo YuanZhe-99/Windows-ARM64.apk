@@ -25,6 +25,11 @@ session, so verification splits cleanly between CI and physical Windows 11 ARM64
 
 ## Release artifacts and Ed25519 update signing
 
+The automated installer and signed updates target ARM64. For 0.2.4 the x64
+portable build and corresponding source are separate experimental artifacts.
+Audit with `-Arch x64 -Suite Package -InventoryOnly` before attaching them; this
+does not qualify an AMD64 hardware run.
+
 When a tag `vX.Y.Z` (matching `internal/version/version.go` and `mygo.json`) is pushed to
 `YuanZhe-99/Windows-ARM64.apk`, `release.yml` publishes:
 
