@@ -27,7 +27,7 @@ Windows ARM64 Android 13 r84 ART 运行时），按需开启的受限 ELF 加载
 
 ## 项目状态
 
-版本 `0.2.3` 为当前 Windows 11 ARM64 实验版发布。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11
+版本 `0.2.4` 为当前 Windows 11 ARM64 实验版发布。在 [platform-notes.md](platform-notes.md) 记录的 Windows 11
 ARM64 机器上：G0–G3 已对 Java/Kotlin APK、N0 ELF/ABI、已声明 C/Bionic 子集、`hello-jni` Activity 矩阵（含独立启用
 CFG 的构建）与 Profile N2 Bionic/NDK 引擎运行时（`T16`）验证通过；T14 完成 20 次冷/热启动、100 次 resize/最小化恢复循环及完整 30 分钟连续稳定性运行；MyGo 1.0 前端已按全部 17 张 `design/` 设计稿完成并接入 `winapk.Runtime`（`--embed` 共享内存帧与双工 IPC、零重启 `Reattach`、150 ms 实时缩放防抖与半透明“正在调整窗口大小…”加载遮罩、含 ARM64 VC++ 检测的 6 卡诊断面板及 Ed25519 签名更新）；P8 宿主服务（`NativeOs`、剪贴板、DirectWrite 中日韩字体、`/proc`、动态 DPI）、WASAPI `NativeAudio` 与 Skia Direct3D 12 AGSL/RenderEffect（`T15`）均通过契约测试。随包捆绑的 ARM64 Android 13 r84 ART 运行时（`bin/art/`，`--vm=art`）无需安装 Java 即可在窗格、MyGo 独立窗口和运行时独立窗口中开箱即用，覆盖软件绘制 View、N1 JNI 以及 N2 + ANGLE D3D11（`ArtGuest` 12/12、`TestRealARTRuntimeEmbed`、`TestRealARTGuestGLESEmbed`），经 `fw-*.idx` 磁盘缓存与原生 ARM64 `ArtRasterCanvas` 像素同步后热启动约 2.8 秒（当前仍运行 AOSP C++ switch 解释器，不含 `nterp`/JIT）。受限 GLES（`T10`、`T11`）与 Vulkan（`T13` WSI、SPIR-V 图形管线、离屏 `VkImage` 回读、客体回调与设备丢失恢复）在本机 Adreno 8cx Gen 3 + Mesa Dozen（`translated=yes`，ADR-0004/ADR-0005）上通过；8cx Gen 3 上的厂商原生 ARM64 Vulkan ICD 仍为 `BLOCKED`（关卡 G4），`VK_LAYER_KHRONOS_validation`、G5 第二台设备复现与 macOS 回归仍为 `NOT_RUN`。当前为 Mac.apk `86d4005`、Go `1.27.5`、MyGo `v1.0.0-beta.11`。
 
@@ -43,6 +43,6 @@ Go、MyGo 与 Mac.apk 不固定版本：始终跟随各自的最新版本。下�
 | Mac.apk | 最新 `main`，作为 `macapk/` subtree | `86d4005`，已合并 |
 | OpenJDK（ARM64）、clang-cl、MSVC、Windows SDK、CMake、Ninja、vcpkg、Vulkan 头文件 | 锁定在 `build-lock.json` | Microsoft OpenJDK 21.0.13；clang-cl 22.1.3；MSVC 14.51；SDK 10.0.26100；CMake 4.3.1；Ninja 1.13.2；vcpkg 基线 `afa249f`；Vulkan 头文件 1.4.363；liblzma 5.8.4；Capstone 5.0.9 |
 | Android SDK/NDK、kotlinc、AOSP 框架资源 | 锁定在 `build-lock.json` | build-tools 36.0.0、android-36；NDK r30（30.0.16248370）；kotlinc 2.4.0；`android-16.0.0_r2` |
-| ART（实验性 ARM64 运行时） | 锁定在 `build-lock.json` | AOSP `android-13.0.0_r84`、`art-darwin` `763fab2`、SDK 33 `arm64-v8a-33_r02` APEX 输入（由 `tools/artprep` 与 `build.ps1 -Component Art` 按需拉取构建，随包发布在 `bin/art/`） |
+| ART（实验性 ARM64/x64 运行时） | 锁定在 `build-lock.json` | AOSP `android-13.0.0_r84`、`art-darwin` `763fab2`、SDK 33 `arm64-v8a-33_r02` / `x86_64-33_r02` APEX 输入（由 `tools/artprep` 与 `build.ps1 -Component Art` 按需拉取构建，随包发布在 `bin/art/`） |
 | ANGLE | 在 P5a 锁定 | `801a1a5`，ARM64 源码构建及宿主/客体 D3D11 + Vulkan 经 Dozen 受限 profile 验证通过 |
 | Skia | 在 P8 锁定 | JetBrains Skiko `0.150.2`（`skiko-windows-arm64.dll`，ARM64 Ganesh Direct3D 12，`T15` 11/11 通过，并与 ART `ArtRasterCanvas` 共用）；Vulkan loader 使用 Windows 自带的 |

@@ -14,7 +14,7 @@ GLES and Vulkan WSI bridges. Each APK opens in a phone-style pane inside the mai
 MyGo window of its own, or in a standalone runtime window — one native Windows ARM64 process per
 APK.
 
-> **Status:** experimental (`v0.2.3`; verified on Snapdragon 8cx Gen 3 / Adreno 8cx Gen 3,
+> **Status:** experimental (`v0.2.4`; ARM64 verified on Snapdragon 8cx Gen 3 / Adreno 8cx Gen 3,
 > Windows 11 ARM64 build 26300, and GitHub Actions `windows-11-arm`).
 > Gates G0–G3 pass for Java/Kotlin APKs, N0/N1 restricted C/Bionic/JNI profiles (including a
 > separate CFG-enabled build), Profile N2 Bionic/NDK engine runtime (`T16`), P8 host services,
@@ -29,6 +29,10 @@ APK.
 > and macOS regression remain `NOT_RUN`). See
 > [project status](doc/en-us/README.md#project-status), [PLAN.md](PLAN.md) (in Chinese) and
 > [platform notes](doc/en-us/platform-notes.md).
+
+The separate **Windows x64** target supports JVM and experimental interpreter-only ART
+for apps without Android native libraries. It uses AMD64 host binaries throughout.
+Native AMD64 hardware acceptance is pending. See the [x64 matrix](doc/en-us/development.md).
 
 ## Download & Installation
 
@@ -45,7 +49,7 @@ Prebuilt native Windows 11 ARM64 packages are published on
 
 **Prerequisites:**
 
-- **Windows 11 ARM64** (x64 Windows is not a runtime target) and the
+- **Windows 11 ARM64** for the ARM64 packages and the
   **ARM64 Microsoft Visual C++ Redistributable** (Diagnostics and the home banner guide you if it
   is missing).
 - **Java runtime (for the default JVM backend):** an ARM64 OpenJDK 21 with `java.desktop`. If none

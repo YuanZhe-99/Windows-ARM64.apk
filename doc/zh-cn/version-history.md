@@ -1,5 +1,11 @@
 # 版本历史
 
+## 0.2.4（2026-12-11）
+
+- **Windows x64：** AMD64 电脑请使用 `Windows-ARM64.apk-0.2.4-x64.zip`。安装程序和签名更新仍仅面向 ARM64。x64 便携包包含 ART 和 ANGLE，JVM 模式需匹配架构的 JDK 21。对应源码为 `Windows-ARM64.apk-0.2.4-x64-source.zip`。
+- 新增实验性 Windows x64 目标，面向不含 Android 原生库的应用，提供匹配架构的 JVM、Android 13 r84 switch 解释器、Win64 JNI 调用、按架构区分的 MyGo 设置和诊断，以及独立的应用和 Java 目录。AMD64 真机验收仍为 `NOT_RUN`。独立 A64 转译探针不作为 APK 后端。
+- Go 1.27.5、MyGo v1.0.0-beta.11 和 Mac.apk `86d4005` 已核对，无变化。
+
 ## 0.2.3（2026-12-11）
 
 - 2026-12-11：优化 ART 启动、View 光栅画布与实时窗口/窗格缩放性能，并在缩放适配期间新增半透明“正在调整窗口大小…”加载遮罩。为与配置无关的 Framework 引用索引新增原子磁盘缓存（`fw-<idHash>.idx`，`ArscReader.writeFrameworkIndex`/`readFrameworkIndex` 与 `ResourceIndex.macapkFrameworkTable`），移除 `ArscReader` 热路径上的 `String.format`/正则调用，在 `parseFrameworkSlice` 中惰性解码 `keyNames` 并在 `.thr` 阈值已缓存后跳过被拒配置扫描，调整 ART 堆参数（`-Xms192m -Xmx768m -XX:HeapMinFree=32m -XX:HeapMaxFree=128m`）并在 Windows 上禁用无效的 macOS `defaults` 外观探测（`MACAPK_FOLLOW_SYSTEM_APPEARANCE=0`），使热启动 ART 从 `9.89 秒` 降至 `2.82 秒`（`hello-guest-gles.apk`）与 `~13.0 秒` 降至 `2.88 秒`（`hello-art-view.apk`），冷启动从 `21.54 秒` 降至 `15.13 秒`，跨配置桶首次重建 `fwview` 从 `11.7–12.6 秒` 降至 `5.05 秒`（命中缓存后 `0.87–0.90 秒`）。将 `ArtRasterCanvas` 预乘像素上传/回读移入 `winapk-bridge.dll` 原生 ARM64 C++ 实现（`RegisterArtRaster`，保留纯 Java 回退），将像素同步收敛到裁剪脏矩形并缓存 Skia `Font` 句柄，使 400×800 首帧渲染耗时从 `3.06 秒` 降至约 `230 ms`（稳态 `< 5 ms`），`TestRealARTRuntimeEmbed` 从 `40.76 秒` 降至 `22.77 秒`。前端 `internal/gui` 新增 150 ms 拖动防抖（旋转与屏幕预设切换立即生效，拖回原尺寸自动取消），`embed.cpp` 原地合并未消费的 `EmbedCmdKind::Resize`，`window.cpp` 通过 `WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` 延迟独立窗口拖动重排，并在缩放期间于缩放后的上一帧画面上方显示半透明加载遮罩直至新尺寸首帧到达（`TestLiveResizeDebounceAndOverlay`，471 条双语消息）。检查 Mac.apk `86d4005`、Go `1.27.5` 与 MyGo `v1.0.0-beta.11`（均未变更）；打标并发布 `v0.2.3`。

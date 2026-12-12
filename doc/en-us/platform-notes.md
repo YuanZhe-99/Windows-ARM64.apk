@@ -2,13 +2,57 @@
 
 | Platform | Status |
 |---|---|
-| Windows 11 ARM64 | Product `0.2.3`. G0–G3 pass here for the declared Java/N0/C/JNI profiles, including the real hello-jni Activity matrix, Profile N2 Bionic/NDK engine runtime (`T16`, `EngineN2`), and a separate CFG-enabled regression. Native stays off by default (`--profile=N0|N1|N2` enforced). The bundled ARM64 Android 13 r84 ART runtime (`bin/art/`, `--vm=art`) runs out of the box without Java in panes, MyGo windows and runtime windows (software Views, N1 JNI and N2 + ANGLE D3D11; warm boot ~2.8 s via `fw-*.idx` disk cache and native ARM64 `ArtRasterCanvas`; runs AOSP C++ switch interpreter without `nterp`/JIT). T14 passes 20 cold/warm launches, 100 resize/minimize-restore cycles, a full 30-minute endurance run, and dual-backend (`d3d11` + `vulkan`) GPU resize/rotation/endurance checks (`T14.gpu.*`). P8 host services (`NativeOs`, clipboard, DirectWrite CJK fonts, `/proc`, dynamic DPI), WASAPI `NativeAudio`, and Skia Direct3D 12 AGSL/RenderEffect + DXGI NT shared-handle `WinApkCompositor` interop (`T15`) pass. Full Java GLES 1.0–3.2 / EGL 1.4–1.5 (`T10`), multi-threaded guest EGL 1.5 / GLES 1.1–3.2 (`T11`), guest Vulkan 1.0–1.3 (`T13`), and real Flutter Impeller GPU APK rendering in both panes and standalone windows pass on Adreno 8cx Gen 3 + Dozen within their documented limits; vendor Vulkan ICD is `BLOCKED` (Gate G4) and `VK_LAYER_KHRONOS_validation`, G5 second-device replication and macOS regression remain `NOT_RUN`. The MyGo 1.0 front end is complete per `design/` with its own Fluent brand logo, debounced live resizing with a translucent loading overlay, 6-card Diagnostics + VC++ check, wired to `winapk.Runtime`, with unified ARM64 bundle + NSIS + Ed25519-signed GitHub Actions `windows-11-arm` CI/Release workflows. |
-| Windows 11 x64 | Not a target; may host build tools and parsing tests only. |
-| macOS (Apple Silicon) | Upstream Mac.apk's platform; imported as `macapk/`, now at `86d4005`; no macOS build or smoke run here yet (`NOT_RUN`). |
+| Windows 11 ARM64 | Product `0.2.4`. G0–G3 pass here for the declared Java/N0/C/JNI profiles, including the real hello-jni Activity matrix, Profile N2 Bionic/NDK engine runtime (`T16`, `EngineN2`), and a separate CFG-enabled regression. Native stays off by default (`--profile=N0|N1|N2` enforced). The bundled ARM64 Android 13 r84 ART runtime (`bin/art/`, `--vm=art`) runs out of the box without Java in panes, MyGo windows and runtime windows (software Views, N1 JNI and N2 + ANGLE D3D11; warm boot ~2.8 s via `fw-*.idx` disk cache and native ARM64 `ArtRasterCanvas`; runs AOSP C++ switch interpreter without `nterp`/JIT). T14 passes 20 cold/warm launches, 100 resize/minimize-restore cycles, a full 30-minute endurance run, and dual-backend (`d3d11` + `vulkan`) GPU resize/rotation/endurance checks (`T14.gpu.*`). P8 host services (`NativeOs`, clipboard, DirectWrite CJK fonts, `/proc`, dynamic DPI), WASAPI `NativeAudio`, and Skia Direct3D 12 AGSL/RenderEffect + DXGI NT shared-handle `WinApkCompositor` interop (`T15`) pass. Full Java GLES 1.0–3.2 / EGL 1.4–1.5 (`T10`), multi-threaded guest EGL 1.5 / GLES 1.1–3.2 (`T11`), guest Vulkan 1.0–1.3 (`T13`), and real Flutter Impeller GPU APK rendering in both panes and standalone windows pass on Adreno 8cx Gen 3 + Dozen within their documented limits; vendor Vulkan ICD is `BLOCKED` (Gate G4) and `VK_LAYER_KHRONOS_validation`, G5 second-device replication and macOS regression remain `NOT_RUN`. The MyGo 1.0 front end is complete per `design/` with its own Fluent brand logo, debounced live resizing with a translucent loading overlay, 6-card Diagnostics + VC++ check, wired to `winapk.Runtime`, with unified ARM64 bundle + NSIS + Ed25519-signed GitHub Actions `windows-11-arm` CI/Release workflows. |
+| Windows 11 x64 | Experimental X0 JVM/ART host and standalone X2 probe (ADR-0007). Native AMD64 acceptance skipped this round (`NOT_RUN`). X1/X3 `NOT_RUN`; no native guest execution in x64 APKs. |
+| macOS (Apple Silicon) | Upstream Mac.apk's platform; imported as `macapk/`, now at `86d4005`; build and smoke tests skipped this round (`NOT_RUN`). |
+
+## X0 and X2 cross-build evidence
+
+For 0.2.4 the AMD64 ART probe under Windows ARM64 emulation passed 23 host CTests
+(including mixed/critical JNI, CFG dispatch, SEH and stack walking), E0 moving GC and
+all three paired DEX comparisons against AMD64 HotSpot. The native ARM64 CLI converted
+the same DEX files for the JVM. The x86_64 SDK 33 r02 image yielded the same 13 locked
+boot file hashes. APK Framework, Skia raster and Canvas probes passed. The first
+embedded View test caught a missing guest JNI entry despite a successful process exit;
+`Boot` now installs the ART guest class loader only in restricted mode.
+With the fix, the AMD64 Release bridge presented `hello-art-view.apk` under emulation:
+the embedded center pixel changed to RGBA `119933ff` on input and survived resizing
+from 400×800 to 480×620. The standalone client pixel changed to RGB `119933`.
+Both probes exited normally. This exercises the VM probe and bridge, not native
+AMD64 CLI or frontend acceptance. ARM64 passed 304 host, runtime and service checks
+and five portable package checks on the development machine.
+
+Vulkan acceptance is skipped this round (`NOT_RUN`); earlier results below are historical.
+
+2026-12-11, Windows 11 ARM64 build 26300, Windows Dev Kit 2023: clang-cl 22.1.3
+produced AMD64 Debug and Release hosts, Skiko 0.150.2 was staged, and the X2 executable
+and JNI DLL cross-built. The extracted CLI ZIP passed 113 payload hashes and the source
+archive hash, six AMD64 PE checks and `inspect` on Hello Java from a Unicode path.
+`doctor` refused JVM startup (`x64/x64/arm64`) and `run` exited 69.
+The first MyGo x64 portable bundle without ANGLE passed `Package -InventoryOnly`
+(114 payload hashes, seven AMD64 PEs and source ZIP hash). Under emulation its GUI
+showed the architecture mismatch; inspection returned `can-run` for Hello Java and
+`not-yet` for Hello JNI. AMD64 Go tests covered JVM selection, foreign JDK rejection,
+pane arguments and unavailable ART/native controls. The ARM64 bundle passed five T14
+checks including ART and JVM/JNI frames; the embedded D3D11 resize test also passed.
+Under Windows x64 emulation only, `test-x2.ps1 -EmulatedSmoke` passed four T05 variants
+(scalar, FP/stack, relocation, five HLE levels, checked text fault and cache invalidation)
+and 20 T06 refusals. The separate fixture returned 56 for NEON and 3000 for two simulated
+CPUs plus host increments (LL/SC and assisted 64-bit LDADDAL). The PE has CFG and NX flags.
+The TLS fixture was refused by default and read two isolated virtual thread words with
+`--virtual-tls`. `VirtualQuery` observed ten RW and ten RX checks in that run.
+Native Windows AMD64 T01–T04, graphics/audio, JNI reentry, TLS, full atomics, JIT page
+transitions and exception coexistence remain unverified.
+
+The subsequent x64 bundle with source-built ANGLE passed inventory (119 files, ten
+AMD64 PEs and source hash). Under Windows x64 emulation on the same ARM64 device,
+`angle-probe.exe d3d11` passed T10.host on Adreno 8cx Gen 3 (driver 30.0.4122.4000):
+four RGBA `64,128,191,255` samples before and after resize. ARM64 DLLs were refused
+with exit 2. This is neither native AMD64 nor APK rendering evidence.
 
 ## Windows
 
-Verified on Windows 11 ARM64 (baseline 2026-11-18, updated through 2026-12-11 for `0.2.3`): build 26300.9974, Snapdragon Compute Platform (8cx Gen 3), 32 GB, Qualcomm Adreno 8cx Gen 3 (driver 30.0.4122.4000, D3D12 SM 6.2), Vulkan loader 1.3.301 with Mesa Dozen devices only; Go 1.27.5, MyGo v1.0.0-beta.11, Mac.apk `86d4005`, Microsoft OpenJDK 21.0.13 ARM64, clang-cl 22.1.3.
+Verified on Windows 11 ARM64 (baseline 2026-11-18, updated through 2026-12-11 for `0.2.4`): build 26300.9974, Snapdragon Compute Platform (8cx Gen 3), 32 GB, Qualcomm Adreno 8cx Gen 3 (driver 30.0.4122.4000, D3D12 SM 6.2), Vulkan loader 1.3.301 with Mesa Dozen devices only; Go 1.27.5, MyGo v1.0.0-beta.11, Mac.apk `86d4005`, Microsoft OpenJDK 21.0.13 ARM64, clang-cl 22.1.3.
 
 | Check | Result |
 |---|---|
@@ -21,7 +65,7 @@ Verified on Windows 11 ARM64 (baseline 2026-11-18, updated through 2026-12-11 fo
 | Java side (Mac.apk `86d4005`) | `build.ps1 -Component Java`: compiles unchanged, no error, Android's `org.apache.http.legacy` unpacked into the framework jar as upstream does ([port-audit.md](port-audit.md)) |
 | Guest ELF fixtures | `build.ps1 -Component NativeProbe`: the 24 fixtures of T05 and T06 with NDK r30's clang 21, hashes in `tests/fixtures/elf/fixtures.json` ([native-profiles.md](native-profiles.md)) |
 | G2 native path | `test.ps1 -Suite Native`: 58 checks PASS (below); `native-probe.exe` and `capstone.dll` ARM64 |
-| T01 host and JVM | `test.ps1 -Suite Host`: 37 checks PASS (2026-12-11, `0.2.3`) — all 18 ARM64 PEs (`winapk.exe`, `winapk-bridge.dll`, `native-probe.exe`, `jni-probe.exe`, `angle-probe.exe`, `libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`, `skiko-windows-arm64.dll`, 5 bundled ART DLLs, zlib, liblzma, SQLite, Capstone); JVM `jvm.dll` ARM64 created in-process with upstream's module options; JNI host → Java → host; Java2D; 259 font families; patch modules; ANGLE/ART inventory (`artBase=android-13.0.0_r84`, `missing=0`); and the negative cases (no JVM found, an invalid `--java-home`) |
+| T01 host and JVM | `test.ps1 -Suite Host`: 37 checks PASS (2026-12-11, `0.2.4`) — all 18 ARM64 PEs (`winapk.exe`, `winapk-bridge.dll`, `native-probe.exe`, `jni-probe.exe`, `angle-probe.exe`, `libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`, `skiko-windows-arm64.dll`, 5 bundled ART DLLs, zlib, liblzma, SQLite, Capstone); JVM `jvm.dll` ARM64 created in-process with upstream's module options; JNI host → Java → host; Java2D; 259 font families; patch modules; ANGLE/ART inventory (`artBase=android-13.0.0_r84`, `missing=0`); and the negative cases (no JVM found, an invalid `--java-home`) |
 | Vulkan | loader ARM64 available; two Mesa Dozen devices (Vulkan 1.2 on Direct3D 12); `doctor --present`: Win32 surface test passed. No vendor Vulkan driver |
 | Interface | `go tool mygo vet .`, `go tool mygo i18n check -generated` (471 messages) and `go tool mygo build` (`Windows-ARM64.apk.exe` ARM64 PE) pass; all 17 screens of `design/` render in `ui.Tester` in both languages and appearances; `TestLiveResizeDebounceAndOverlay`, `TestARTOutOfBoxPaneDiagnosticsSettingsAndRecovery`, `TestRealRuntimeEmbed`, `TestRealARTRuntimeEmbed` and `TestRealARTGuestGLESEmbed` verify live `--embed` RGBA8 frame delivery, pointer/burst-resize/Back/Stop IPC, debounced resizing with loading overlay, and zero-restart `Reattach` across JVM (Java2D, GLES `d3d11`/`vulkan`, Vulkan WSI) and ART (software View and N2 + ANGLE D3D11) |
 
@@ -34,7 +78,7 @@ Verified on Windows 11 ARM64 (baseline 2026-11-18, updated through 2026-12-11 fo
 | G2 native minimal execution | PASS on this PC (2026-11-04, re-verified through 2026-12-11): profile N0 in `native-probe.exe`; guest native stays off in `winapk run` |
 | G3 native integration | PASS (2026-11-17, re-verified through 2026-12-11): declared C/Bionic/JNI subset, real T09 APK matrix, default and CFG-enabled builds, plus Profile N2 (`T16`) and bundled ART N1/N2; not arbitrary NDK compatibility |
 | G4 graphics | BLOCKED (bounded ANGLE D3D11/Dozen GLES, Dozen Vulkan 1.0–1.3 `T13`, embedded/standalone ART N2 D3D11, and D3D12 Skia `T15` pass per ADR-0004/ADR-0005; vendor native ARM64 Vulkan ICD absent on Adreno 8cx Gen 3; `VK_LAYER_KHRONOS_validation` NOT_RUN) |
-| G5 experimental release | NOT_RUN (single-machine `0.2.3` bundle/NSIS/CI verified; second Windows 11 ARM64 device replication still open) |
+| G5 experimental release | NOT_RUN (single-machine `0.2.4` bundle/NSIS/CI verified; second Windows 11 ARM64 device replication still open) |
 
 ## G1 checks
 

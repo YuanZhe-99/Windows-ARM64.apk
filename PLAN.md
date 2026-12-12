@@ -1,4 +1,4 @@
-# PLAN：Windows-ARM64.apk — 将 Mac.apk 移植到 Windows ARM64
+# PLAN：Windows-ARM64.apk — Windows ARM64 与 x64 运行时
 
 > 交付对象：负责实施的 Coding Agent。本文是一份实施计划，不代表移植已完成或已验证。
 >
@@ -6,18 +6,18 @@
 >
 > 图形方向：Android Vulkan → ABI/WSI 适配 → Windows 原生 Vulkan；Android OpenGL ES/EGL → ANGLE → Vulkan。ANGLE/D3D11 是独立、可配置的备选后端。
 
-## 当前状态（2026-12-03）
+## 当前状态（2026-12-11）
 
-当前产品版本为 `v0.2.1`，合入的 Mac.apk 为 `86d4005`。版本变更见[版本历史](doc/zh-cn/version-history.md)。
+当前产品版本为 `v0.2.4`，合入的 Mac.apk 为 `86d4005`。版本变更见[版本历史](doc/zh-cn/version-history.md)。下表为 ARM64 基线；x64 独立验收见 §22。
 
 | 关卡 / 层级 | 状态 | 已有证据与待办 |
 | --- | --- | --- |
 | G0 宿主、G1 / A Java、G2 原生最小执行、G3 / B 原生集成 | `PASS` | Windows 11 ARM64 真机通过已声明的 Java、ELF/ABI、C/Bionic 和 JNI 范围。见[平台验收记录](doc/zh-cn/platform-notes.md)。 |
-| G4 / C 图形 | `NOT_RUN` | D3D11 和 Vulkan/Dozen 的已声明路径分别通过。厂商原生 ARM64 Vulkan ICD 在现有设备上为 `BLOCKED`，ARM64 Vulkan 验证层为 `NOT_RUN`。见[图形能力](doc/zh-cn/graphics-capabilities.md)。 |
+| G4 / C 图形 | `NOT_RUN` | 本轮跳过 Vulkan 验收，保留历史结果和独立的 D3D11 测试。见[图形能力](doc/zh-cn/graphics-capabilities.md)。 |
 | G5 / D 实验版独立复现 | `NOT_RUN` | ARM64 实验包、NSIS、签名发布流程和单机 30 分钟 T14 已验证。仍需第二台 Windows ARM64 设备按 §14 复现。见[平台验收记录](doc/zh-cn/platform-notes.md)。 |
-| macOS 回归 | `NOT_RUN` | 待在 Apple Silicon 上构建并运行 smoke。 |
+| macOS 回归 | `NOT_RUN`（本轮跳过） | 暂缓 Apple Silicon 构建与冒烟测试。 |
 
-ART 调研已完成独立纯解释器和同 DEX 对照，APK 试点为 `NOT_RUN`。恢复试点的条件见 §20。
+ARM64 ART 已随包交付，解释器、APK 试点及限制见 §20 和 ADR-0006。
 
 2026-12-10 用复杂 Flutter APK 试跑 ART 与 JVM，发现的问题已交接，见 §20“复杂 Flutter APK 试跑交接”和 §19。
 
@@ -66,7 +66,7 @@ ART 调研已完成独立纯解释器和同 DEX 对照，APK 试点为 `NOT_RUN`
 
 ### 2.3 明确后置
 
-- ARM32/Thumb、x86/x86_64 Android 应用原生代码。
+- ARM32/Thumb、32 位 x86 Android 应用原生代码。x86_64 见 §22。
 - 任意 ELF 可执行程序、`fork/exec`、完整 Binder 服务、Linux 进程模型。
 - ART 内部对象布局、ART JIT、应用自生成机器码、通用自修改代码。
 - 通用 POSIX 信号兼容、跨 Windows/Android C++ 运行库异常展开。
@@ -258,6 +258,8 @@ Windows 的 LLP64 数据模型使 `long` 仍为 32 位。客体接口里的 64 �
 TLS 的加载和访问不仅是一个 `TlsAlloc` 调用；它涉及模块布局、访问 model 和线程初始化。[AOSP ELF TLS 设计](https://android.googlesource.com/platform/bionic/+/HEAD/docs/elf-tls.md)
 
 ## 6. 阶段依赖和验收关卡
+
+§22 是独立扩展路线：X0 与 X2 探针可并行，X0 宿主通过后进入 X1；X3 依赖 X0 宿主、X2 全部门禁及对应桥的回归。各阶段不替代以下 ARM64 关卡。
 
 ```text
 P0 盘点/依赖/探测（已完成，G0 PASS）
@@ -454,9 +456,9 @@ Next blocking issue:
 
 每项能力单独提交，附对应测试结果。版本、标签和推送遵循 [AGENTS.md](AGENTS.md)。
 
-- [ ] G4：在具备厂商 ARM64 Vulkan ICD 的设备上跑独立图形路径，记录驱动和验证层结果（§13）。
+- [ ] G4（本轮跳过 Vulkan）：在具备厂商 ARM64 Vulkan ICD 的设备上跑独立图形路径，记录驱动和验证层结果（§13）。
 - [ ] G5：在第二台 Windows ARM64 设备复现实验包、A/B/C 测试及失败诊断，保存版本、日志和夹具哈希（§14）。
-- [ ] macOS：在 Apple Silicon 上构建并运行 smoke（§14.3）。
+- [ ] macOS（本轮跳过）：在 Apple Silicon 上构建并运行 smoke（§14.3）。
 - [x] JVM：`Boot.run` 返回后最多等待 HotSpot 关闭 10 秒，超时报 `APP_CRASHED` 并结束进程。T03 非守护线程夹具和公开 MyAnime APK 已验证退出。
 - [x] JVM：关窗先分派 Android Activity 销毁。MyAnime 完成 Flutter 表面和引擎销毁，退出码 0（§20 交接第 5 项）。
 - [x] ART：补齐 `libcore.io.Linux` 的 `remove`、64 位 `lseek`、`setenv`，由宿主创建应用数据目录。`onCreate` 失败时报告稳定错误类别。T03 正向和错误路径已通过（§20 交接第 1–2 项）。
@@ -527,3 +529,28 @@ ART 启动优化覆盖 Framework 缓存、按配置解码资源、GC 堆余量�
 ## 21. 双后端 GPU 扩展
 
 GPU-P1–GPU-P6 已完成 ADR-0005 所列工作。ANGLE 随包分发与自动选择、Java 和客体 GLES、客体 Vulkan、N2 引擎运行库及 Skia/D3D12 合成见[图形能力](doc/zh-cn/graphics-capabilities.md)、[原生配置](doc/zh-cn/native-profiles.md)和[架构决策](doc/zh-cn/decisions.md)。T14 双后端稳定性、T16 和真实 Flutter Impeller APK 的真机范围见[平台验收记录](doc/zh-cn/platform-notes.md)。G4/G5 的剩余验收见 §19。
+
+## 22. Windows x64 与可选 ARM64 用户态二进制转译
+
+用户批准的 §1.9、§2.3、§4.1 扩展见 ADR-0007。仅增加独立 AMD64 目标和 A64 客体实验。§5、§14、§16、§17 继续适用。每个阶段重跑原生 ARM64 All、Host、Java、Native、Bionic、Jni、ApkJni 及受影响的 ART/GPU 套件；回归失败阻止合入。按宿主、客体、模式和 profile 分列哈希、结果及阻塞；交叉构建、Windows 仿真和真机不得相互替代。
+
+| 阶段 | 依赖与任务 | 验收和停止条件 |
+|---|---|---|
+| X0 | 从 v0.2.3 分离 x64 工具链、PE、依赖、包和缓存。复用 JVM、JNI、窗口、WASAPI、ANGLE 和 Skia；另移植 r84 解释器及 SDK 33 x86_64 启动输入 | 原生 AMD64 T01–T04、错误架构拒绝、独立包复现；音频、T10/T12/T15 分验。ART 另验宿主测试、E0 GC、同 DEX、APK 和帧，不阻塞 JVM |
+| X1 | X0 JVM 宿主通过后，扩展共用 Loader 的 EM_X86_64、重定位、符号、筛查；SysV ↔ Win64 thunk、对应 NDK Bionic 辅助库 | T05/T06 覆盖 LP64、SIMD、聚合、变参、red zone、shadow space、TLS、异常拒绝；T07–T09 后才开放 N1，再验 N2。未证明的调用约定禁止执行 |
+| X2 | 与 X0 并行，锁定并审计 Dynarmic，独立 A64 JIT、Checked Memory、真实 N0 ELF、双向 HLE | T05/T06、AAPCS64 栈/寄存器/TLS、五层 JNI/HLE 重入、线程独立上下文/共享 ExclusiveMonitor、LL/SC、LSE、NEON/FP、宿主原子一致性、W^X/CFG、SEH/VEH 与 HotSpot 共存、失效均需真机证明。任一未通过不得接入 N1/N2 或 Flat Fastmem |
+| X3 | X0 宿主与 X2 通过后，转译 ARM64 辅助库，复用 pthread/Bionic、JNI 2048、NDK、Looper/Choreographer/OpenSLES、GLES 505 和 Vulkan 290+，按签名生成双向桥 | T07–T09、T11、T13、T16 正反例及 Flutter Impeller、Skia、libmpv 实测；按 §16 记录冷启动、编译、跨界、CPU/GPU、内存。回调寿命或签名未证实时停止相应能力 |
+
+本轮按用户决定跳过 X0/X2 的 AMD64 真机验收及 macOS 回归，均记为 `NOT_RUN`，不计为通过。X1/X3 仍为 `NOT_RUN`，保留原有前置条件。厂商 Vulkan、第二台 ARM64 及 §19 其余待办仍独立跟踪。
+
+### 本机交付顺序
+
+1. 本轮跳过 Vulkan 专项测试。沿用已有 Windows ARM64 回归，单独验证 Java、JNI、音频、Skia 和 D3D11。
+2. X0 前端：按宿主选择 CLI、私有 JDK、数据目录与 VC++ 安装链接；诊断区分宿主与首选客体 ABI。x64 为不含原生库的应用提供 JVM 和匹配架构的 ART，禁止把 X2 探针作为应用能力。
+3. 交叉构建 MyGo AMD64 便携包，检查包内所有 PE、资源、源码及架构拒绝。以模拟层验证前端逻辑和独立 X2 夹具，单列真机未验证项目。
+
+本轮结果：双架构 MyGo 前端已构建。ARM64 便携包通过本机 T14；AMD64 便携包通过静态清单检查，
+本机模拟启动显示架构不匹配。X2 已在模拟层验证双线程虚拟 TLS 读隔离和 JIT 页 RW/RX 切换；
+ELF TLS、通用 LSE、CFG 调用和 HotSpot 异常共存仍待验证。X1、X3 入口保持关闭。
+
+2026-12-11：AMD64 Debug/Release 宿主和独立 X2/JNI 探针已交叉构建。模拟层通过 T05 子集、T06、NEON 和 LL/SC 与宿主辅助的 64 位 LDADDAL 并发用例。锁定引擎不直接解码该 LSE 指令；不得据此开放通用 LSE 或 APK 转译。见[交叉构建证据](doc/zh-cn/platform-notes.md)。
