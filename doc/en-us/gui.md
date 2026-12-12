@@ -1,5 +1,13 @@
 # Interface
 
+The experimental Windows x64 portable build pairs the AMD64 MyGo executable with the
+AMD64 JVM/ART CLI. It keeps its settings and library in `Windows-ARM64.apk/x64` and uses
+`Apps-x64` and `Runtime-x64` under the local product folder. Diagnostics distinguishes
+the Windows, process and preferred guest architectures. Only apps without native
+libraries are admitted on x64. `doctor` reports matching ART files via `artFilesNative`.
+ART uses CPU drawing on x64; the standalone
+X2 probe is not an app backend. ARM64 keeps its existing directories and profiles.
+
 The MyGo front end (`cmd/windows-arm64-apk`, `internal/gui`), built from the screens in `design/`.
 It keeps the library and its own settings; running an app is the runtime's, reached only through
 package `internal/winapk`. By default it connects to `winapk.Runtime`; `WINAPK_DEMO=1` runs against
@@ -147,12 +155,12 @@ backends. The executable and its `bin/art` directory come from the same build.
 
 | Call | Runtime contract |
 |---|---|
-| `Doctor(ctx, javaHome)` | `winapk doctor --json`: `Report` with the Java runtime found (own or chosen, native ARM64 or not), the machine, GPU/Vulkan/ANGLE/ART inventory (`artFilesArm64`, `artBase`, `artDir`, `artMissing`), Mac.apk commit, and each feature's level (`works`, `experimental`, `unavailable`); returns `ErrVCRedistMissing` when native ARM64 Visual C++ runtime DLLs are absent (`HasVCRedist`) |
+| `Doctor(ctx, javaHome)` | `winapk doctor --json`: `Report` with JVM, host and preferred guest ABI, GPU/Vulkan/ANGLE/ART inventory, Mac.apk commit and feature levels. `ErrHostMismatch` rejects mixed OS/CLI/UI architectures; `ErrVCRedistMissing` indicates missing native VC++ DLLs. |
 | `Inspect(ctx, path)` | `winapk inspect --json`: `APK` with package, label (`resources.arsc`), version, size, SDK levels, permissions, ABIs, native libraries, GLES/Vulkan use, the least profile needed (`N0`–`N2`), the verdict (`can-run`, `needs-native`, `not-yet`, `unsupported`) and the launcher PNG icon; runs nothing |
 | `Launch(spec, report)` | Starts `winapk run --embed <token>` (overlapped duplex pipe `\\.\pipe\winapk-<token>` and double-buffered top-down `RGBA8` shared memory `Local\winapk-frame-<token>`) or, when `spec.RuntimeWindow` is true, `winapk run` without `--embed` (runtime-owned Win32 `WinApkAppWindow`, tracked via window visibility and `stderr`); streams `State` (`starting`, `running`, `stopped`, `failed` with a `PLAN.md` §14.2 category, graphics backend, structured log entries) and embedded `*image.RGBA` frames; bounds each `LogsDir` file to 4 MiB and prunes archives to 10 files / 20 MiB |
 | `Process.Stop`, `Kill`, `Focus`, `Back`, `Resize`, input | Sends graceful `stop` (`WM_CLOSE` over the duplex pipe, or posted directly to `WinApkAppWindow` when `RuntimeWindow` is true), immediate `Kill`, standalone window `Focus`, `back`, `resize` in DIPs, and `pointer`, `wheel`, `key`, `text` without coupling Win32 thread input queues |
 | `Process.Reattach(window)` | Returns `true` for embedded sessions (moving the `*ui.Bitmap` surface between a pane and a MyGo standalone window without restarting the runtime process), and `false` for `RuntimeWindow` sessions |
-| `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | Downloads Microsoft Build of OpenJDK 21 ARM64 over HTTPS, verifies its SHA-256 and `0xAA64` PE `jvm.dll`, extracts into `dir`, runs `winapk doctor` before swapping in, and checks for newer `21.x` digests when idle |
+| `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | Downloads Microsoft Build of OpenJDK 21 over HTTPS, verifies SHA-256 and `jvm.dll` PE (`0xAA64` ARM64 or `0x8664` x64), extracts into `dir`, runs `winapk doctor` before swapping in, and checks for newer `21.x` digests when idle |
 | Storage helpers | `ManagedAPKPath`, `CopyAPK`, `RemoveManagedAPK`, `AppDataSize`, `TotalAppDataSize`, `ConvertedCodeSize`, `ClearAppData`, `ClearAppArtifacts`, `ClearConvertedCode` and `MoveDataDir` manage `<AppData>\android`, `apks`, `code` and `logs` |
 
 ## Sample data

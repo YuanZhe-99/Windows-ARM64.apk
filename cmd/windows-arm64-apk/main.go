@@ -1,6 +1,6 @@
 // windows-arm64-apk is Windows-ARM64.apk's native interface: its main window,
 // apps in panes or standalone windows, Settings and Diagnostics
-// (design/, doc/en-us/gui.md). By default it connects to the native ARM64
+// (design/, doc/en-us/gui.md). By default it connects to the matching native
 // `winapk.exe` runtime; setting WINAPK_DEMO=1 runs against winapk.Mock with
 // the design's sample apps (and WINAPK_FRESH=1 starts the demo empty).
 package main
@@ -45,6 +45,9 @@ func main() {
 	} else {
 		client = winapk.NewRuntime("")
 		dir = filepath.Join(base, "Windows-ARM64.apk")
+		if winapk.HostArch() == "x64" {
+			dir = filepath.Join(dir, "x64")
+		}
 	}
 
 	a := gui.New(client, dir, demo)

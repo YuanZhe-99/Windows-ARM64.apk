@@ -1,7 +1,7 @@
 // Package winapk defines and implements the runtime ↔ front-end contract
 // (AGENTS.md, "Division of work"; doc/en-us/gui.md): running `winapk doctor`
 // and `winapk inspect`, launching one runtime process per APK over `--embed`
-// shared-memory frames and a duplex control pipe, installing the private ARM64
+// shared-memory frames and a duplex control pipe, installing the private native
 // OpenJDK 21 runtime, and managing app data and converted-code storage.
 //
 // Mock remains available for unit tests and explicit sample previews
@@ -47,16 +47,16 @@ type Report struct {
 	RawJSON []byte `json:"-"`
 }
 
-// Ready tells whether apps can run on the default Java runtime: an ARM64 Java runtime was found and started.
+// Ready tells whether a matching native Java runtime was found and started.
 func (r Report) Ready() bool { return r.Java.Found && r.Java.Native }
 
-// ArtReady reports whether the bundled ARM64 Android ART runtime is present and verified.
-func (r Report) ArtReady() bool { return r.Machine.ArtArm64 }
+// ArtReady reports whether the bundled host Android ART runtime is present and verified.
+func (r Report) ArtReady() bool { return r.Machine.ArtNative }
 
 // ReadyFor reports whether apps configured for vm can launch on this PC.
 func (r Report) ReadyFor(vm ManagedVM) bool {
 	if vm == VMART {
-		return r.Machine.ArtArm64
+		return r.Machine.ArtNative
 	}
 	return r.Ready()
 }
@@ -75,8 +75,7 @@ type Java struct {
 	Version string `json:"version"`
 	Vendor  string `json:"vendor"`
 	Path    string `json:"path"`
-	// Native: an ARM64 build, not an emulated one (AGENTS.md, "Native
-	// means native").
+	// Native: the JVM, process and OS architectures match.
 	Native bool `json:"native"`
 	// Started is doctor's JVM start outcome ("ok", "not-run: ...", "failed: ...").
 	Started string `json:"started,omitempty"`
@@ -86,31 +85,36 @@ type Java struct {
 
 // Machine is this PC as `doctor` describes it.
 type Machine struct {
-	Windows          string   `json:"windows"`
-	OSBuild          string   `json:"osBuild,omitempty"`
-	OSArch           string   `json:"osArch,omitempty"`
-	ProcessArch      string   `json:"processArch,omitempty"`
-	CPU              string   `json:"cpu"`
-	MemoryMB         uint64   `json:"memoryMB,omitempty"`
-	GPU              string   `json:"gpu"`
-	VendorID         string   `json:"vendorId,omitempty"`
-	DeviceID         string   `json:"deviceId,omitempty"`
-	Driver           string   `json:"driver"`
-	Vulkan           string   `json:"vulkan"`
-	VulkanLoader     string   `json:"vulkanLoader,omitempty"`
-	VulkanInstance   string   `json:"vulkanInstance,omitempty"`
-	VulkanDevice     string   `json:"vulkanDevice,omitempty"`
-	VulkanDriverName string   `json:"vulkanDriverName,omitempty"`
-	VulkanTranslated bool     `json:"vulkanTranslated,omitempty"`
-	VulkanQueues     int      `json:"vulkanQueues,omitempty"`
-	Win32Surface     bool     `json:"win32Surface,omitempty"`
-	Win32Present     string   `json:"win32Present,omitempty"`
-	AngleArm64       bool     `json:"angleArm64,omitempty"`
-	ArtArm64         bool     `json:"artArm64,omitempty"`
-	ArtBase          string   `json:"artBase,omitempty"`
-	ArtDir           string   `json:"artDir,omitempty"`
-	ArtMissing       []string `json:"artMissing,omitempty"`
-	FrameworkCommit  string   `json:"frameworkCommit,omitempty"`
+	Windows            string   `json:"windows"`
+	OSBuild            string   `json:"osBuild,omitempty"`
+	OSArch             string   `json:"osArch,omitempty"`
+	ProcessArch        string   `json:"processArch,omitempty"`
+	CPU                string   `json:"cpu"`
+	MemoryMB           uint64   `json:"memoryMB,omitempty"`
+	GPU                string   `json:"gpu"`
+	VendorID           string   `json:"vendorId,omitempty"`
+	DeviceID           string   `json:"deviceId,omitempty"`
+	Driver             string   `json:"driver"`
+	Vulkan             string   `json:"vulkan"`
+	VulkanLoader       string   `json:"vulkanLoader,omitempty"`
+	VulkanInstance     string   `json:"vulkanInstance,omitempty"`
+	VulkanDevice       string   `json:"vulkanDevice,omitempty"`
+	VulkanDriverName   string   `json:"vulkanDriverName,omitempty"`
+	VulkanTranslated   bool     `json:"vulkanTranslated,omitempty"`
+	VulkanQueues       int      `json:"vulkanQueues,omitempty"`
+	Win32Surface       bool     `json:"win32Surface,omitempty"`
+	Win32Present       string   `json:"win32Present,omitempty"`
+	AngleArm64         bool     `json:"angleArm64,omitempty"`
+	AngleNative        bool     `json:"angleNative,omitempty"`
+	PreferredGuestABI  string   `json:"preferredGuestAbi,omitempty"`
+	GuestExecution     string   `json:"guestExecution,omitempty"`
+	TranslationEngine  string   `json:"translationEngine,omitempty"`
+	TranslationVersion string   `json:"translationVersion,omitempty"`
+	ArtNative          bool     `json:"artNative,omitempty"`
+	ArtBase            string   `json:"artBase,omitempty"`
+	ArtDir             string   `json:"artDir,omitempty"`
+	ArtMissing         []string `json:"artMissing,omitempty"`
+	FrameworkCommit    string   `json:"frameworkCommit,omitempty"`
 }
 
 // Level is how far a feature works on this PC.
@@ -138,7 +142,7 @@ const (
 	CanRun Verdict = "can-run"
 	// NeedsNative: native code the app needs, off until turned on.
 	NeedsNative Verdict = "needs-native"
-	// NotYet: needs a feature not available here yet (Vulkan for apps).
+	// NotYet: requires an unavailable backend, such as guest execution on X0.
 	NotYet Verdict = "not-yet"
 	// Unsupported: never runs here (only 32-bit native code).
 	Unsupported Verdict = "unsupported"
@@ -196,6 +200,8 @@ const (
 // LaunchSpec is how an APK starts.
 type LaunchSpec struct {
 	Path string
+	// GuestABI comes from the matching host report. Translation is never implicit.
+	GuestABI string
 	// VM selects the managed runtime. An empty value uses the default JVM.
 	VM ManagedVM
 	// JavaHome is the folder the person chose, "" for the one Doctor found.
@@ -319,5 +325,8 @@ const (
 // ErrNoRuntime: no runtime answered; the interface says it can't run apps.
 var ErrNoRuntime = errors.New("winapk: no runtime")
 
-// ErrVCRedistMissing: native ARM64 Microsoft Visual C++ v14 runtime DLLs are not installed.
-var ErrVCRedistMissing = errors.New("winapk: Microsoft Visual C++ Redistributable (ARM64) not found")
+// ErrVCRedistMissing: native Microsoft Visual C++ v14 runtime DLLs are not installed.
+var ErrVCRedistMissing = errors.New("winapk: native Microsoft Visual C++ Redistributable not found")
+
+// ErrHostMismatch prevents emulated or mixed-architecture launches and Java setup.
+var ErrHostMismatch = errors.New("winapk: incompatible Windows or runtime architecture")

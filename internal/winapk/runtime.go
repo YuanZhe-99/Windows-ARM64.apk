@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +23,15 @@ import (
 	"time"
 )
 
-// Runtime implements Client against the real native ARM64 `winapk.exe` CLI
+// HostArch returns the CLI architecture paired with this front end.
+func HostArch() string {
+	if runtime.GOARCH == "amd64" {
+		return "x64"
+	}
+	return runtime.GOARCH
+}
+
+// Runtime implements Client against the matching native `winapk.exe` CLI
 // and per-APK runtime processes.
 type Runtime struct {
 	exe string
@@ -31,7 +40,7 @@ type Runtime struct {
 }
 
 // FindExecutable locates `winapk.exe` from WINAPK_CLI, beside the running
-// binary (`bin\winapk.exe` or `winapk.exe`), or in `build\windows-arm64\bin\winapk.exe`.
+// binary (`bin\winapk.exe` or `winapk.exe`), or in the matching development build.
 func FindExecutable() string {
 	if p := os.Getenv("WINAPK_CLI"); p != "" {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
@@ -52,7 +61,7 @@ func FindExecutable() string {
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		for dir := cwd; ; dir = filepath.Dir(dir) {
-			cand := filepath.Join(dir, "build", "windows-arm64", "bin", "winapk.exe")
+			cand := filepath.Join(dir, "build", "windows-"+HostArch(), "bin", "winapk.exe")
 			if fi, err := os.Stat(cand); err == nil && !fi.IsDir() {
 				return cand
 			}
@@ -117,9 +126,10 @@ type doctorJSON struct {
 			QueueFamilies     int    `json:"queueFamilies"`
 			Win32Presentation bool   `json:"win32Presentation"`
 		} `json:"devices"`
-		Win32Present    string `json:"win32Present"`
-		AngleFilesArm64 bool   `json:"angleFilesArm64"`
-		AngleBackends   []struct {
+		Win32Present     string `json:"win32Present"`
+		AngleFilesArm64  bool   `json:"angleFilesArm64"`
+		AngleFilesNative bool   `json:"angleFilesNative"`
+		AngleBackends    []struct {
 			Backend    string `json:"backend"`
 			GLES       string `json:"gles"`
 			Renderer   string `json:"renderer"`
@@ -127,8 +137,14 @@ type doctorJSON struct {
 		} `json:"angleBackends"`
 	} `json:"graphics"`
 	Runtime struct {
+		HostArchitecture    string   `json:"hostArchitecture"`
+		PreferredGuestABI   string   `json:"preferredGuestAbi"`
+		GuestExecution      string   `json:"guestExecution"`
+		TranslationEngine   string   `json:"translationEngine"`
+		TranslationVersion  string   `json:"translationVersion"`
 		GuestNativeProfiles []string `json:"guestNativeProfiles"`
 		GuestVulkan         bool     `json:"guestVulkan"`
+		ArtFilesNative      bool     `json:"artFilesNative"`
 		ArtFilesArm64       bool     `json:"artFilesArm64"`
 		ArtBase             string   `json:"artBase"`
 		ArtDir              string   `json:"artDir"`
@@ -156,12 +172,28 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 		}
 		return Report{}, fmt.Errorf("winapk doctor: %w", err)
 	}
+	return decodeReport(out, HostArch())
+}
+
+// decodeReport admits only a native CLI matching both Windows and the front end.
+func decodeReport(out []byte, target string) (Report, error) {
 	var raw doctorJSON
 	if err := json.Unmarshal(out, &raw); err != nil {
 		return Report{}, fmt.Errorf("winapk doctor parse: %w", err)
 	}
 
-	nativeJava := raw.JVM.Arch == "arm64" && raw.Host.ProcessArch == "arm64"
+	if (target != "arm64" && target != "x64") || raw.Host.OSArch != target || raw.Host.ProcessArch != target ||
+		(raw.Runtime.HostArchitecture != "" && raw.Runtime.HostArchitecture != target) {
+		return Report{}, fmt.Errorf("%w: OS=%s CLI=%s app=%s", ErrHostMismatch, raw.Host.OSArch, raw.Host.ProcessArch, target)
+	}
+	arm := target == "arm64"
+	if !arm {
+		raw.Runtime.ArtFilesArm64 = false
+		raw.Runtime.GuestNativeProfiles = nil
+		raw.Runtime.GuestVulkan = false
+	}
+	angle := raw.Graphics.AngleFilesNative || (arm && raw.Graphics.AngleFilesArm64)
+	nativeJava := raw.JVM.Arch == target
 	javaOK := raw.JVM.Home != "" && raw.JVM.Started == "ok" && nativeJava
 	own := raw.JVM.Source == "own"
 	if !own && raw.JVM.Home != "" {
@@ -212,14 +244,14 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 	javaDetail := raw.JVM.Started
 	if javaOK {
 		javaLevel = Works
-		javaDetail = "arm64 · not emulated"
+		javaDetail = target + " · not emulated"
 	} else if raw.JVM.Home != "" && !nativeJava {
-		javaDetail = raw.JVM.Arch + " · not native arm64"
+		javaDetail = raw.JVM.Arch + " · not native " + target
 	}
 
 	glesLevel := Unavailable
 	glesDetail := "ANGLE DLLs not installed"
-	if raw.Graphics.AngleFilesArm64 {
+	if angle {
 		glesLevel = Experimental
 		if len(raw.Graphics.AngleBackends) > 0 {
 			var parts []string
@@ -266,13 +298,14 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 
 	artLevel := Unavailable
 	artDetail := "bundled ART runtime not found"
-	if raw.Runtime.ArtFilesArm64 {
+	artReady := raw.Runtime.ArtFilesNative || raw.Runtime.ArtFilesArm64
+	if artReady {
 		artLevel = Experimental
 		base := raw.Runtime.ArtBase
 		if base == "" {
 			base = "android-13.0.0_r84"
 		}
-		artDetail = base + " · arm64 · bundled"
+		artDetail = base + " · " + target + " · bundled"
 	} else if len(raw.Runtime.ArtMissing) > 0 {
 		artDetail = "missing: " + strings.Join(raw.Runtime.ArtMissing, ", ")
 	}
@@ -291,31 +324,36 @@ func (r *Runtime) Doctor(ctx context.Context, javaHome string) (Report, error) {
 			InstalledAt: installedAt,
 		},
 		Machine: Machine{
-			Windows:          raw.Host.OSBuild + " · " + raw.Host.OSArch,
-			OSBuild:          raw.Host.OSBuild,
-			OSArch:           raw.Host.OSArch,
-			ProcessArch:      raw.Host.ProcessArch,
-			CPU:              raw.Host.CPU,
-			MemoryMB:         raw.Host.MemoryMB,
-			GPU:              gpuName,
-			VendorID:         vendorID,
-			DeviceID:         deviceID,
-			Driver:           driverVer,
-			Vulkan:           vkVer,
-			VulkanLoader:     raw.Graphics.VulkanLoader,
-			VulkanInstance:   raw.Graphics.VulkanInstanceVersion,
-			VulkanDevice:     vkDev,
-			VulkanDriverName: vkDrv,
-			VulkanTranslated: vkTranslated,
-			VulkanQueues:     vkQueues,
-			Win32Surface:     raw.Graphics.Win32SurfaceExtension,
-			Win32Present:     raw.Graphics.Win32Present,
-			AngleArm64:       raw.Graphics.AngleFilesArm64,
-			ArtArm64:         raw.Runtime.ArtFilesArm64,
-			ArtBase:          raw.Runtime.ArtBase,
-			ArtDir:           raw.Runtime.ArtDir,
-			ArtMissing:       raw.Runtime.ArtMissing,
-			FrameworkCommit:  raw.Runtime.FrameworkCommit,
+			Windows:            raw.Host.OSBuild + " · " + raw.Host.OSArch,
+			OSBuild:            raw.Host.OSBuild,
+			OSArch:             raw.Host.OSArch,
+			ProcessArch:        raw.Host.ProcessArch,
+			CPU:                raw.Host.CPU,
+			MemoryMB:           raw.Host.MemoryMB,
+			GPU:                gpuName,
+			VendorID:           vendorID,
+			DeviceID:           deviceID,
+			Driver:             driverVer,
+			Vulkan:             vkVer,
+			VulkanLoader:       raw.Graphics.VulkanLoader,
+			VulkanInstance:     raw.Graphics.VulkanInstanceVersion,
+			VulkanDevice:       vkDev,
+			VulkanDriverName:   vkDrv,
+			VulkanTranslated:   vkTranslated,
+			VulkanQueues:       vkQueues,
+			Win32Surface:       raw.Graphics.Win32SurfaceExtension,
+			Win32Present:       raw.Graphics.Win32Present,
+			AngleArm64:         arm && angle,
+			AngleNative:        angle,
+			PreferredGuestABI:  raw.Runtime.PreferredGuestABI,
+			GuestExecution:     raw.Runtime.GuestExecution,
+			TranslationEngine:  raw.Runtime.TranslationEngine,
+			TranslationVersion: raw.Runtime.TranslationVersion,
+			ArtNative:          artReady,
+			ArtBase:            raw.Runtime.ArtBase,
+			ArtDir:             raw.Runtime.ArtDir,
+			ArtMissing:         raw.Runtime.ArtMissing,
+			FrameworkCommit:    raw.Runtime.FrameworkCommit,
 		},
 		Features: []Feature{
 			{ID: "java", Level: javaLevel, Detail: javaDetail},
@@ -446,6 +484,9 @@ func buildRunArgs(spec LaunchSpec, embedToken string) []string {
 	if spec.VM != "" {
 		args = append(args, "--vm="+string(spec.VM))
 	}
+	if spec.GuestABI != "" {
+		args = append(args, "--guest-abi="+spec.GuestABI, "--guest-execution=native")
+	}
 	if native == NativeRestricted && spec.Profile != "" {
 		args = append(args, "--profile="+string(spec.Profile))
 	}
@@ -464,6 +505,9 @@ func buildRunArgs(spec LaunchSpec, embedToken string) []string {
 func (r *Runtime) Launch(spec LaunchSpec, report func(State)) (Process, error) {
 	if r.exe == "" {
 		return nil, ErrNoRuntime
+	}
+	if HostArch() == "x64" && (spec.Native == NativeRestricted || (spec.GuestABI != "" && spec.GuestABI != "x86_64")) {
+		return nil, errors.New("winapk: x64 host supports managed apps without guest execution only")
 	}
 	var ch *embedChannel
 	var token string

@@ -289,7 +289,7 @@ func (a *App) sidebar() {
 				ui.Dynamic(func() {
 					a.rev.Get()
 					ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
-						col, word, sub := p.success, L.StatusReady(), L.StatusJavaFound()
+						col, word, sub := p.success, L.StatusReady(), L.StatusJavaFound(arch(true))
 						switch {
 						case a.checking && a.checked.IsZero():
 							col, word, sub = p.muted, L.StatusChecking(), ""
@@ -300,7 +300,7 @@ func (a *App) sidebar() {
 						case !a.report.Ready():
 							col, word, sub = p.warn, L.StatusNotReady(), L.StatusJavaMissing()
 						case a.report.ArtReady():
-							sub = L.StatusJavaAndART()
+							sub = L.StatusJavaAndART(arch(true))
 						}
 						dot(col)
 						ui.Column().Children(func() {

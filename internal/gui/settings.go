@@ -391,7 +391,7 @@ func (a *App) runtimePage() {
 	p := pal()
 	j := a.report.Java
 	section(L.JavaRuntime(), func(r *rows) {
-		r.row("rt-use", icJava, L.JavaUse(), L.JavaUseHint(), func() {
+		r.row("rt-use", icJava, L.JavaUse(), L.JavaUseHint(arch(true)), func() {
 			ownLabel := L.JavaOwn()
 			if j.Found && j.Own {
 				ownLabel = L.JavaOwnInstalled()
@@ -436,7 +436,7 @@ func (a *App) runtimePage() {
 				ui.Text(title).Style(style.FontWeight(600))
 				muted(hint, 13).Style(style.Wrap(true))
 			})
-			if a.prefs.JavaHome == "" {
+			if a.prefs.JavaHome == "" && !a.hostMismatch {
 				label := L.GetJava()
 				if j.Found && j.Own {
 					button("rt-update", L.Update(), nil).Disabled(a.install.running).OnClick(a.act(a.installJava))
@@ -459,8 +459,11 @@ func (a *App) runtimePage() {
 		artTitle := L.ARTRuntime()
 		artHint := L.ARTMissingHint()
 		if artReady {
-			artTitle = L.ARTBundledTitle(artVersionLabel(a.report.Machine.ArtBase))
+			artTitle = L.ARTBundledTitle(artVersionLabel(a.report.Machine.ArtBase), arch(true))
 			artHint = L.ARTBundledHint()
+			if a.managedOnly() {
+				artHint = L.X64Managed()
+			}
 		}
 		ui.Row().Key("rt-art-status").Style(style.Width(style.Fill), style.Gap(14), style.Padding(12, 16), style.Align(style.Center)).Children(func() {
 			if artReady {
@@ -503,6 +506,12 @@ func (a *App) runtimePage() {
 		ui.Text(L.VulkanTranslatedNote()).Style(style.FontSize(12), style.TextColor(p.warn))
 	}
 	section(L.AdvancedNative(), func(r *rows) {
+		if a.managedOnly() {
+			r.row("rt-native", icShield, L.TodayNative(), L.X64Managed(), func() {
+				chip(L.LevelNotYet(), toneNeutral)
+			})
+			return
+		}
 		r.row("rt-native", icShield, L.NewAppsNativeOff(), L.NewAppsNativeOffHint(), func() {
 			chip(L.LevelExperimental(), toneWarn)
 		})
@@ -534,6 +543,9 @@ func (a *App) runtimePage() {
 // arch names an architecture as Diagnostics does.
 func arch(native bool) string {
 	if native {
+		if winapk.HostArch() == "x64" {
+			return "x64"
+		}
 		return "ARM64"
 	}
 	return L.Emulated()

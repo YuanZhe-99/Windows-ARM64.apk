@@ -64,6 +64,7 @@ type App struct {
 	report          winapk.Report
 	runtimeErr      string
 	vcRedistMissing bool
+	hostMismatch    bool
 	checked         time.Time
 	checking        bool
 	install         installState
@@ -397,6 +398,9 @@ func New(rt winapk.Client, dir string, demo bool) *App {
 		a.library = loadJSON[[]*entry](dir, "library.json", nil)
 	}
 	for _, e := range a.library {
+		if a.managedOnly() {
+			e.APK = a.hostAPK(e.APK)
+		}
 		a.loadIcon(e)
 	}
 	home := &group{}
@@ -421,10 +425,27 @@ func (a *App) AddSamples(apks []winapk.APK) {
 	}
 }
 
+// managedOnly reports the X0 host restriction even before the first doctor result.
+func (a *App) managedOnly() bool {
+	if arch := a.report.Machine.ProcessArch; arch != "" {
+		return arch == "x64"
+	}
+	return !a.demo && winapk.HostArch() == "x64"
+}
+
+// hostAPK applies X0 admission to stored entries as well as fresh inspections.
+func (a *App) hostAPK(apk winapk.APK) winapk.APK {
+	if a.managedOnly() && len(apk.NativeLibs) != 0 && apk.Verdict != winapk.Unsupported {
+		apk.Verdict, apk.Profile = winapk.NotYet, ""
+	}
+	return apk
+}
+
 // newEntry is an APK as a new entry of the library, opening as Settings'
 // General says. Apps whose static inspection requires native code default to
 // Restricted Profile N2 so Flutter/GLES/media engines launch out of the box.
 func (a *App) newEntry(apk winapk.APK) *entry {
+	apk = a.hostAPK(apk)
 	nat := winapk.NativeOff
 	var prof winapk.Profile
 	if apk.Verdict == winapk.NeedsNative && len(apk.NativeLibs) > 0 {
@@ -671,12 +692,16 @@ func (a *App) check() {
 				a.report = winapk.Report{}
 				a.runtimeErr = err.Error()
 				a.vcRedistMissing = errors.Is(err, winapk.ErrVCRedistMissing)
+				a.hostMismatch = errors.Is(err, winapk.ErrHostMismatch)
 				a.checked = time.Now()
-				a.setToast(L.ToastNoRuntime())
+				if !a.hostMismatch {
+					a.setToast(L.ToastNoRuntime())
+				}
 				return
 			}
 			a.runtimeErr = ""
 			a.vcRedistMissing = false
+			a.hostMismatch = false
 			a.report, a.checked = r, time.Now()
 			a.refreshStorage()
 			if !a.demo && a.prefs.JavaUpdates && r.Java.Own && len(a.open) == 0 && !a.checkedUpdate {
@@ -828,7 +853,7 @@ func (a *App) launchAs(e *entry, mode launchMode, beside bool) {
 		a.locate(e)
 		return
 	}
-	if !e.runnable() || !a.report.ReadyFor(e.VM) {
+	if !e.runnable() || !a.report.ReadyFor(e.VM) || (a.managedOnly() && (len(e.APK.NativeLibs) > 0 || e.Native == winapk.NativeRestricted)) {
 		a.openDetails(e.ID)
 		return
 	}
@@ -946,7 +971,8 @@ func (a *App) startRuntime(e *entry, s *session) {
 		dataDir = a.appDataDir()
 	}
 	spec := winapk.LaunchSpec{
-		Path: e.APK.Path, VM: s.vm, JavaHome: a.prefs.JavaHome, DataDir: dataDir,
+		GuestABI: a.report.Machine.PreferredGuestABI,
+		Path:     e.APK.Path, VM: s.vm, JavaHome: a.prefs.JavaHome, DataDir: dataDir,
 		Native: e.Native, Graphics: s.reqGfx, Width: int(sw), Height: int(sh),
 		Window: s.win != nil, RuntimeWindow: s.runtimeWin,
 	}

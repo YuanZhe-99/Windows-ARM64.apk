@@ -23,7 +23,7 @@ import (
 )
 
 // TestStorageAndJavaInstall verifies AppData/code storage helpers and private
-// Java runtime SHA-256 / ARM64 PE enforcement.
+// Java runtime SHA-256 and native PE enforcement.
 func TestStorageAndJavaInstall(t *testing.T) {
 	src := t.TempDir()
 	pkgDir := AppDataDir(src, "com.example.notes")
@@ -124,16 +124,25 @@ func TestStorageAndJavaInstall(t *testing.T) {
 		return buf.Bytes(), hex.EncodeToString(sum[:])
 	}
 
-	armZip, armSum := makeZip(0xAA64)
-	x64Zip, x64Sum := makeZip(0x8664)
+	nativeZip, nativeSum := makeZip(0xAA64)
+	foreignZip, foreignSum := makeZip(0x8664)
+	suffix := "-windows-aarch64.zip"
+	if runtime.GOARCH == "amd64" {
+		nativeZip, foreignZip = foreignZip, nativeZip
+		nativeSum, foreignSum = foreignSum, nativeSum
+		suffix = "-windows-x64.zip"
+	}
+	defaultJdkSumPath := "microsoft-jdk-21" + suffix + ".sha256sum.txt"
+	name := "microsoft-jdk-21.0.99" + suffix
+	alias := "/microsoft-jdk-21.0.99-1" + suffix
 
 	// 1. Negative: wrong SHA-256 is refused before extraction.
 	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+defaultJdkSumPath {
-			_, _ = fmt.Fprintf(w, "%064x  microsoft-jdk-21.0.99-windows-aarch64.zip\n", 1)
+			_, _ = fmt.Fprintf(w, "%064x  %s\n", 1, name)
 			return
 		}
-		_, _ = w.Write(armZip)
+		_, _ = w.Write(nativeZip)
 	}))
 	defer badSrv.Close()
 	rt := &Runtime{JavaFeedURL: badSrv.URL}
@@ -141,27 +150,27 @@ func TestStorageAndJavaInstall(t *testing.T) {
 		t.Fatal("expected SHA-256 mismatch error")
 	}
 
-	// 2. Negative: x64 PE inside archive is refused ("Native means native").
+	// 2. Negative: foreign PE inside an otherwise valid archive.
 	x64Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+defaultJdkSumPath {
-			_, _ = fmt.Fprintf(w, "%s  microsoft-jdk-21.0.99-windows-aarch64.zip\n", x64Sum)
+			_, _ = fmt.Fprintf(w, "%s  %s\n", foreignSum, name)
 			return
 		}
-		_, _ = w.Write(x64Zip)
+		_, _ = w.Write(foreignZip)
 	}))
 	defer x64Srv.Close()
 	rt.JavaFeedURL = x64Srv.URL
 	if err := rt.InstallJava(context.Background(), filepath.Join(t.TempDir(), "Runtime"), nil); err == nil {
-		t.Fatal("expected non-ARM64 PE refusal")
+		t.Fatal("expected foreign PE refusal")
 	}
 
 	// 3. Positive extraction & metadata check (without doctor exe set).
 	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+defaultJdkSumPath {
-			_, _ = fmt.Fprintf(w, "%s  microsoft-jdk-21.0.99-windows-aarch64.zip\n", armSum)
+			_, _ = fmt.Fprintf(w, "%s  %s\n", nativeSum, name)
 			return
 		}
-		_, _ = w.Write(armZip)
+		_, _ = w.Write(nativeZip)
 	}))
 	defer okSrv.Close()
 	rt.JavaFeedURL = okSrv.URL
@@ -178,13 +187,13 @@ func TestStorageAndJavaInstall(t *testing.T) {
 	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/" + defaultJdkSumPath:
-			http.Redirect(w, r, "/microsoft-jdk-21.0.99-1-windows-aarch64.zip.sha256sum.txt", http.StatusMovedPermanently)
-		case "/microsoft-jdk-21.0.99-1-windows-aarch64.zip.sha256sum.txt":
-			_, _ = fmt.Fprintf(w, "%s  microsoft-jdk-21.0.99-windows-aarch64.zip\n", armSum)
-		case "/microsoft-jdk-21.0.99-1-windows-aarch64.zip":
-			_, _ = w.Write(armZip)
+			http.Redirect(w, r, alias+".sha256sum.txt", http.StatusMovedPermanently)
+		case alias + ".sha256sum.txt":
+			_, _ = fmt.Fprintf(w, "%s  %s\n", nativeSum, name)
+		case alias:
+			_, _ = w.Write(nativeZip)
 		default:
-			_, _ = w.Write(x64Zip) // un-suffixed name would fail SHA-256 & PE check
+			_, _ = w.Write(foreignZip) // un-suffixed name would fail SHA-256 & PE check
 		}
 	}))
 	defer redirSrv.Close()
@@ -195,8 +204,37 @@ func TestStorageAndJavaInstall(t *testing.T) {
 	}
 }
 
-// TestRealRuntimeEmbed exercises Doctor, Inspect and `--embed` frame/input/resize/stop
-// against the built ARM64 `winapk.exe` and `hello-java.apk` when present.
+// TestX0Report validates native JVM admission independently of the build machine.
+func TestX0Report(t *testing.T) {
+	const report = `{"host":{"osArch":"x64","processArch":"x64"},
+		"jvm":{"home":"jdk","arch":"x64","started":"ok"},
+		"runtime":{"hostArchitecture":"x64","preferredGuestAbi":"x86_64","guestExecution":"off",
+		"artFilesArm64":true,"guestNativeProfiles":["N0"]}}`
+	r, err := decodeReport([]byte(report), "x64")
+	if err != nil || !r.Ready() || r.ArtReady() || r.Machine.PreferredGuestABI != "x86_64" {
+		t.Fatalf("X0 report: %+v %v", r, err)
+	}
+	art := strings.Replace(report, `"artFilesArm64":true`, `"artFilesNative":true`, 1)
+	art = strings.Replace(art, `"started":"ok"`, `"started":"not-run"`, 1)
+	if r, err := decodeReport([]byte(art), "x64"); err != nil || r.Ready() || !r.ReadyFor(VMART) {
+		t.Fatalf("X0 standalone ART: %+v %v", r, err)
+	}
+	for _, field := range []string{"osArch", "processArch", "hostArchitecture"} {
+		bad := strings.Replace(report, `"`+field+`":"x64"`, `"`+field+`":"arm64"`, 1)
+		if _, err := decodeReport([]byte(bad), "x64"); !errors.Is(err, ErrHostMismatch) {
+			t.Fatalf("%s mismatch: %v", field, err)
+		}
+	}
+	bad := strings.Replace(report, `"arch":"x64"`, `"arch":"arm64"`, 1)
+	if r, err := decodeReport([]byte(bad), "x64"); err != nil || r.Ready() {
+		t.Fatalf("foreign JVM: %+v %v", r, err)
+	}
+	args := strings.Join(buildRunArgs(LaunchSpec{Path: "test.apk", GuestABI: "x86_64"}, "pane"), " ")
+	if !strings.Contains(args, "--guest-abi=x86_64 --guest-execution=native") || !strings.Contains(args, "--native=off") {
+		t.Fatal(args)
+	}
+}
+
 // TestRealARTRuntimeEmbed verifies the launch and frame contract for the source-owned ART View APK.
 func TestRealARTRuntimeEmbed(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
@@ -316,8 +354,8 @@ func TestRealARTGuestGLESEmbed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	rep, err := rt.Doctor(ctx, "")
-	if err != nil || !rep.Machine.AngleArm64 || !rep.Machine.ArtArm64 {
-		t.Skipf("requires bundled ARM64 ANGLE and ART (err=%v angle=%v art=%v)", err, rep.Machine.AngleArm64, rep.Machine.ArtArm64)
+	if err != nil || !rep.Machine.AngleArm64 || !rep.Machine.ArtNative {
+		t.Skipf("requires bundled ARM64 ANGLE and ART (err=%v angle=%v art=%v)", err, rep.Machine.AngleArm64, rep.Machine.ArtNative)
 	}
 	hasHardwareD3D11 := false
 	for _, f := range rep.Features {
@@ -430,9 +468,11 @@ func TestRealARTGuestGLESEmbed(t *testing.T) {
 	}
 }
 
+// TestRealRuntimeEmbed exercises Doctor, Inspect and the Java frame/input/resize/stop
+// contract on the matching Windows host with the ABI selected by the front end.
 func TestRealRuntimeEmbed(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "arm64" {
-		t.Skip("requires Windows ARM64 host")
+	if runtime.GOOS != "windows" || (runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64") {
+		t.Skip("requires Windows ARM64 or AMD64")
 	}
 	rt := NewRuntime("")
 	if rt.Executable() == "" {
@@ -466,11 +506,12 @@ func TestRealRuntimeEmbed(t *testing.T) {
 	stopped := make(chan State, 1)
 
 	proc, err := rt.Launch(LaunchSpec{
-		Path:    hello,
-		DataDir: t.TempDir(),
-		Native:  NativeOff,
-		Width:   360,
-		Height:  720,
+		Path:     hello,
+		GuestABI: rep.Machine.PreferredGuestABI,
+		DataDir:  t.TempDir(),
+		Native:   NativeOff,
+		Width:    360,
+		Height:   720,
 	}, func(s State) {
 		if s.Phase == Stopped || s.Phase == Failed {
 			select {
@@ -573,139 +614,148 @@ func TestRealRuntimeEmbed(t *testing.T) {
 		<-glesDone
 	}
 
-	vkApk := filepath.Join("..", "..", "tests", "fixtures", "hello-vulkan-wsi.apk")
-	if _, err := os.Stat(vkApk); err == nil && rep.Machine.VulkanLoader == "available" && rep.Machine.Win32Surface {
-		vkMatched := make(chan *image.RGBA, 1)
-		vkDone := make(chan State, 1)
-		var lastColor atomic.Uint32
-		var lastLog atomic.Value
-		vp, err := rt.Launch(LaunchSpec{
-			Path:     vkApk,
-			DataDir:  t.TempDir(),
-			Native:   NativeRestricted,
-			Profile:  N2,
-			Graphics: "vulkan",
-			Width:    360,
-			Height:   720,
-		}, func(s State) {
-			lastLog.Store(s.Log)
-			if s.Phase == Stopped || s.Phase == Failed {
-				select {
-				case vkDone <- s:
-				default:
-				}
-			}
-		})
-		if err != nil {
-			t.Fatalf("Launch Vulkan: %v", err)
+	t.Run("vulkan-wsi", func(t *testing.T) {
+		if HostArch() != "arm64" {
+			t.Skip("guest execution unavailable on X0")
 		}
-		vp.SetFrameHandler(func(img *image.RGBA) {
-			c := img.RGBAAt(img.Rect.Dx()/2, img.Rect.Dy()/2)
-			lastColor.Store(uint32(c.R)<<24 | uint32(c.G)<<16 | uint32(c.B)<<8 | uint32(c.A))
-			// `show_frame(0.75f, 0.125f)` clears swapchain to RGBA ~(191, 64, 32, 255) (distinct from starting window #EFEDF1).
-			if absDiff(int(c.R), 191) <= 8 && absDiff(int(c.G), 64) <= 8 && absDiff(int(c.B), 32) <= 8 {
-				select {
-				case vkMatched <- img:
-				default:
-				}
-			}
-		})
-		vkTimer := time.NewTimer(15 * time.Second)
-		defer vkTimer.Stop()
-		select {
-		case <-vkMatched:
-		case st := <-vkDone:
-			t.Fatalf("Vulkan ended before matching WSI frame: %s (%s): %v", st.Phase, st.Category, st.Log)
-		case <-vkTimer.C:
-			_ = vp.Kill()
-			t.Fatalf("timed out waiting for embedded Vulkan WSI frame: lastRGBA=0x%08x log=%v", lastColor.Load(), lastLog.Load())
-		}
-		_ = vp.Stop()
-		<-vkDone
-	}
-
-	// GPU-P6: verify live pane <-> standalone `Reattach` and landscape rotation `Resize`
-	// on both `d3d11` and `vulkan` GPU backends without restarting the runtime process.
-	javaGlesApk := filepath.Join("..", "..", "tests", "fixtures", "hello-gles.apk")
-	if _, err := os.Stat(javaGlesApk); err == nil && rep.Machine.AngleArm64 {
-		for _, backend := range []string{"d3d11", "vulkan"} {
-			if backend == "vulkan" && (rep.Machine.VulkanLoader != "available" || !rep.Machine.Win32Surface) {
-				continue
-			}
-			portraitMatched := make(chan struct{}, 1)
-			landscapeMatched := make(chan struct{}, 1)
-			done := make(chan State, 1)
-			p, err := rt.Launch(LaunchSpec{
-				Path:     javaGlesApk,
+		vkApk := filepath.Join("..", "..", "tests", "fixtures", "hello-vulkan-wsi.apk")
+		if _, err := os.Stat(vkApk); err == nil && rep.Machine.VulkanLoader == "available" && rep.Machine.Win32Surface {
+			vkMatched := make(chan *image.RGBA, 1)
+			vkDone := make(chan State, 1)
+			var lastColor atomic.Uint32
+			var lastLog atomic.Value
+			vp, err := rt.Launch(LaunchSpec{
+				Path:     vkApk,
 				DataDir:  t.TempDir(),
-				Native:   NativeOff,
-				Graphics: backend,
+				Native:   NativeRestricted,
+				Profile:  N2,
+				Graphics: "vulkan",
 				Width:    360,
 				Height:   720,
 			}, func(s State) {
+				lastLog.Store(s.Log)
 				if s.Phase == Stopped || s.Phase == Failed {
 					select {
-					case done <- s:
+					case vkDone <- s:
 					default:
 					}
 				}
 			})
 			if err != nil {
-				t.Fatalf("Launch hello-gles (%s): %v", backend, err)
+				t.Fatalf("Launch Vulkan: %v", err)
 			}
-			p.SetFrameHandler(func(img *image.RGBA) {
-				w, h := img.Rect.Dx(), img.Rect.Dy()
-				left := img.RGBAAt(w/4, h/2)
-				right := img.RGBAAt(3*w/4, h/2)
-				// `hello-gles` clears left half to (64, 128, 191) and right half to (191, 64, 128).
-				if absDiff(int(left.R), 64) <= 6 && absDiff(int(left.G), 128) <= 6 && absDiff(int(left.B), 191) <= 6 &&
-					absDiff(int(right.R), 191) <= 6 && absDiff(int(right.G), 64) <= 6 && absDiff(int(right.B), 128) <= 6 {
-					if w == 360 && h == 720 {
-						select {
-						case portraitMatched <- struct{}{}:
-						default:
-						}
-					} else if w == 720 && h == 360 {
-						select {
-						case landscapeMatched <- struct{}{}:
-						default:
-						}
+			vp.SetFrameHandler(func(img *image.RGBA) {
+				c := img.RGBAAt(img.Rect.Dx()/2, img.Rect.Dy()/2)
+				lastColor.Store(uint32(c.R)<<24 | uint32(c.G)<<16 | uint32(c.B)<<8 | uint32(c.A))
+				// `show_frame(0.75f, 0.125f)` clears swapchain to RGBA ~(191, 64, 32, 255) (distinct from starting window #EFEDF1).
+				if absDiff(int(c.R), 191) <= 8 && absDiff(int(c.G), 64) <= 8 && absDiff(int(c.B), 32) <= 8 {
+					select {
+					case vkMatched <- img:
+					default:
 					}
 				}
 			})
-			timer := time.NewTimer(15 * time.Second)
+			vkTimer := time.NewTimer(15 * time.Second)
+			defer vkTimer.Stop()
 			select {
-			case <-portraitMatched:
-			case st := <-done:
-				timer.Stop()
-				t.Fatalf("hello-gles (%s) ended before portrait frame: %s (%s)", backend, st.Phase, st.Category)
-			case <-timer.C:
-				_ = p.Kill()
-				t.Fatalf("hello-gles (%s) timed out waiting for portrait frame", backend)
+			case <-vkMatched:
+			case st := <-vkDone:
+				t.Fatalf("Vulkan ended before matching WSI frame: %s (%s): %v", st.Phase, st.Category, st.Log)
+			case <-vkTimer.C:
+				_ = vp.Kill()
+				t.Fatalf("timed out waiting for embedded Vulkan WSI frame: lastRGBA=0x%08x log=%v", lastColor.Load(), lastLog.Load())
 			}
-			timer.Stop()
+			_ = vp.Stop()
+			<-vkDone
+		} else {
+			t.Skip("Vulkan WSI fixture or driver unavailable")
+		}
+	})
 
-			if !p.Reattach(true) || !p.Reattach(false) {
-				_ = p.Kill()
-				t.Fatalf("hello-gles (%s) Reattach roundtrip failed", backend)
+	// GPU-P6: verify live pane <-> standalone `Reattach` and landscape rotation `Resize`
+	// on both `d3d11` and `vulkan` GPU backends without restarting the runtime process.
+	javaGlesApk := filepath.Join("..", "..", "tests", "fixtures", "hello-gles.apk")
+	if _, err := os.Stat(javaGlesApk); err == nil && rep.Machine.AngleNative {
+		for _, backend := range []string{"d3d11", "vulkan"} {
+			if backend == "vulkan" && (rep.Machine.VulkanLoader != "available" || !rep.Machine.Win32Surface) {
+				continue
 			}
-			if err := p.Resize(720, 360); err != nil {
-				_ = p.Kill()
-				t.Fatalf("hello-gles (%s) Resize(720,360): %v", backend, err)
-			}
-			rotTimer := time.NewTimer(10 * time.Second)
-			select {
-			case <-landscapeMatched:
-			case st := <-done:
+			t.Run(backend, func(t *testing.T) {
+				portraitMatched := make(chan struct{}, 1)
+				landscapeMatched := make(chan struct{}, 1)
+				done := make(chan State, 1)
+				p, err := rt.Launch(LaunchSpec{
+					Path:     javaGlesApk,
+					DataDir:  t.TempDir(),
+					Native:   NativeOff,
+					Graphics: backend,
+					Width:    360,
+					Height:   720,
+				}, func(s State) {
+					if s.Phase == Stopped || s.Phase == Failed {
+						select {
+						case done <- s:
+						default:
+						}
+					}
+				})
+				if err != nil {
+					t.Fatalf("Launch hello-gles (%s): %v", backend, err)
+				}
+				p.SetFrameHandler(func(img *image.RGBA) {
+					w, h := img.Rect.Dx(), img.Rect.Dy()
+					left := img.RGBAAt(w/4, h/2)
+					right := img.RGBAAt(3*w/4, h/2)
+					// `hello-gles` clears left half to (64, 128, 191) and right half to (191, 64, 128).
+					if absDiff(int(left.R), 64) <= 6 && absDiff(int(left.G), 128) <= 6 && absDiff(int(left.B), 191) <= 6 &&
+						absDiff(int(right.R), 191) <= 6 && absDiff(int(right.G), 64) <= 6 && absDiff(int(right.B), 128) <= 6 {
+						if w == 360 && h == 720 {
+							select {
+							case portraitMatched <- struct{}{}:
+							default:
+							}
+						} else if w == 720 && h == 360 {
+							select {
+							case landscapeMatched <- struct{}{}:
+							default:
+							}
+						}
+					}
+				})
+				timer := time.NewTimer(15 * time.Second)
+				select {
+				case <-portraitMatched:
+				case st := <-done:
+					timer.Stop()
+					t.Fatalf("hello-gles (%s) ended before portrait frame: %s (%s)", backend, st.Phase, st.Category)
+				case <-timer.C:
+					_ = p.Kill()
+					t.Fatalf("hello-gles (%s) timed out waiting for portrait frame", backend)
+				}
+				timer.Stop()
+
+				if !p.Reattach(true) || !p.Reattach(false) {
+					_ = p.Kill()
+					t.Fatalf("hello-gles (%s) Reattach roundtrip failed", backend)
+				}
+				if err := p.Resize(720, 360); err != nil {
+					_ = p.Kill()
+					t.Fatalf("hello-gles (%s) Resize(720,360): %v", backend, err)
+				}
+				rotTimer := time.NewTimer(10 * time.Second)
+				select {
+				case <-landscapeMatched:
+				case st := <-done:
+					rotTimer.Stop()
+					t.Fatalf("hello-gles (%s) ended during rotation: %s (%s)", backend, st.Phase, st.Category)
+				case <-rotTimer.C:
+					_ = p.Kill()
+					t.Fatalf("hello-gles (%s) timed out waiting for rotated 720x360 frame", backend)
+				}
 				rotTimer.Stop()
-				t.Fatalf("hello-gles (%s) ended during rotation: %s (%s)", backend, st.Phase, st.Category)
-			case <-rotTimer.C:
-				_ = p.Kill()
-				t.Fatalf("hello-gles (%s) timed out waiting for rotated 720x360 frame", backend)
-			}
-			rotTimer.Stop()
-			_ = p.Stop()
-			<-done
+				_ = p.Stop()
+				<-done
+			})
 		}
 	}
 }

@@ -9,31 +9,26 @@ import (
 	"strings"
 )
 
-// DefaultDataDir returns the default App data root
-// (`%LOCALAPPDATA%\Windows-ARM64.apk\Apps`).
-func DefaultDataDir() string {
+// localDir isolates private Java and app data while retaining the original ARM64 paths.
+func localDir(name string) string {
+	if HostArch() == "x64" {
+		name += "-x64"
+	}
 	if local := os.Getenv("LOCALAPPDATA"); local != "" {
-		return filepath.Join(local, "Windows-ARM64.apk", "Apps")
+		return filepath.Join(local, "Windows-ARM64.apk", name)
 	}
 	cfg, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(cfg, "Windows-ARM64.apk", "Apps")
+	return filepath.Join(cfg, "Windows-ARM64.apk", name)
 }
 
-// DefaultRuntimeDir returns the private ARM64 Java runtime folder
-// (`%LOCALAPPDATA%\Windows-ARM64.apk\Runtime`).
-func DefaultRuntimeDir() string {
-	if local := os.Getenv("LOCALAPPDATA"); local != "" {
-		return filepath.Join(local, "Windows-ARM64.apk", "Runtime")
-	}
-	cfg, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(cfg, "Windows-ARM64.apk", "Runtime")
-}
+// DefaultDataDir returns the host-specific app data root.
+func DefaultDataDir() string { return localDir("Apps") }
+
+// DefaultRuntimeDir returns the host-specific private Java runtime folder.
+func DefaultRuntimeDir() string { return localDir("Runtime") }
 
 // AppDataDir returns one package's private Android data folder under root.
 func AppDataDir(root, pkg string) string {

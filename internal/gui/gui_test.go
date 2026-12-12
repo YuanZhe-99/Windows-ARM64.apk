@@ -674,7 +674,7 @@ type launchRecordClient struct {
 	failARTCategory string
 	// doctorErr forces Doctor to return an error (for VC++ / missing runtime tests).
 	doctorErr error
-	// missingART clears ArtArm64 and populates ArtMissing in Doctor reports.
+	// missingART clears ArtNative and populates ArtMissing in Doctor reports.
 	missingART bool
 }
 
@@ -687,7 +687,7 @@ func (c *launchRecordClient) Doctor(ctx context.Context, javaHome string) (winap
 		return r, err
 	}
 	if c.missingART {
-		r.Machine.ArtArm64 = false
+		r.Machine.ArtNative = false
 		r.Machine.ArtMissing = []string{"framework.jar", "libart-link-probe.dll"}
 	}
 	return r, nil
@@ -736,6 +736,57 @@ func newLaunchHarness(t *testing.T) (*harness, *launchRecordClient) {
 	h.a.Start()
 	h.settle()
 	return h, lc
+}
+
+// TestX0Frontend verifies JVM and ART handoff and blocks native apps even with stale settings.
+func TestX0Frontend(t *testing.T) {
+	h, lc := newLaunchHarness(t)
+	a := h.a
+	a.report.Machine = winapk.Machine{OSArch: "x64", ProcessArch: "x64", PreferredGuestABI: "x86_64", GuestExecution: "off"}
+	a.report.Features = []winapk.Feature{{ID: "java", Level: winapk.Works}}
+	e := a.entry("com.example.hellojava")
+	a.launchAs(e, modePane, false)
+	h.settle()
+	if len(lc.specs) != 1 || lc.specs[0].GuestABI != "x86_64" || lc.specs[0].Native != winapk.NativeOff {
+		t.Fatalf("X0 launch: %+v", lc.specs)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+	n := a.entry("com.example.gltriangle")
+	a.launchAs(n, modePane, false)
+	if len(lc.specs) != 1 || a.newEntry(n.APK).runnable() {
+		t.Fatal("X0 admitted a native APK")
+	}
+	e.VM = winapk.VMART
+	a.launchAs(e, modePane, false)
+	if len(lc.specs) != 1 {
+		t.Fatal("X0 launched missing ART")
+	}
+	a.report.Machine.ArtNative = true
+	a.report.Machine.ArtBase = "android-13.0.0_r84"
+	a.launchAs(e, modePane, false)
+	h.settle()
+	if len(lc.specs) != 2 || lc.specs[1].VM != winapk.VMART || lc.specs[1].GuestABI != "x86_64" || lc.specs[1].Native != winapk.NativeOff {
+		t.Fatalf("X0 ART launch: %+v", lc.specs)
+	}
+	a.closeApp(e.ID)
+	h.settle()
+	a.details.open = false
+	a.showTab(tabDiag, false)
+	a.touch()
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "x0-diag")
+	a.openSettings(spRuntime)
+	a.touch()
+	tt.Frame()
+	tt.Frame()
+	shoot(t, tt, "x0-runtime")
+	if !tt.HasText(L.ARTDefaultRuntime()) {
+		t.Fatal("X0 missing ART selection")
+	}
+	reactiveClean(t, tt)
 }
 
 // TestARTIsChosenExplicitly (ART frontend handoff): apps launch on the
@@ -1076,7 +1127,7 @@ func TestSidebarCompactAndDoubleClickHide(t *testing.T) {
 		t.Fatalf("after single click: compact=%v hidden=%v, want compact=true hidden=false", a.Prefs().SidebarCompact, a.Prefs().SidebarHidden)
 	}
 	// In compact mode, status details and expanded sidebar sections collapse to icons.
-	if tt.HasText(L.StatusJavaFound()) || tt.HasText(L.NothingOpen()) {
+	if tt.HasText(L.StatusJavaFound(arch(true))) || tt.HasText(L.NothingOpen()) {
 		t.Fatalf("compact sidebar still displays expanded sidebar text: %v", tt.Texts())
 	}
 	if hr, ok := tt.Find(L.NavHome()); !ok || hr.W > sidebarCompactW {

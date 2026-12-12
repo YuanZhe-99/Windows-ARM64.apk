@@ -190,16 +190,100 @@ func (msgs Messages) StatusReady() string {
 	return Catalog.Format(msgs.locale, "StatusReady", nil)
 }
 
-// StatusJavaFound says "Java runtime found · ARM64"
+// StatusJavaFound says "Java runtime found · {arch}"
 // in the language the app shows.
-func StatusJavaFound() string {
-	return i18n.Say(func(l string) string { return In(l).StatusJavaFound() })
+func StatusJavaFound(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).StatusJavaFound(arch) })
 }
 
-// StatusJavaFound says "Java runtime found · ARM64"
+// StatusJavaFound says "Java runtime found · {arch}"
 // in the language of msgs.
-func (msgs Messages) StatusJavaFound() string {
-	return Catalog.Format(msgs.locale, "StatusJavaFound", nil)
+func (msgs Messages) StatusJavaFound(arch string) string {
+	return Catalog.Format(msgs.locale, "StatusJavaFound", map[string]any{"arch": arch})
+}
+
+// HostMismatch says "Use the build that matches this PC. Windows, the app and its runtime must use the same processor architecture."
+// in the language the app shows.
+func HostMismatch() string {
+	return i18n.Say(func(l string) string { return In(l).HostMismatch() })
+}
+
+// HostMismatch says "Use the build that matches this PC. Windows, the app and its runtime must use the same processor architecture."
+// in the language of msgs.
+func (msgs Messages) HostMismatch() string {
+	return Catalog.Format(msgs.locale, "HostMismatch", nil)
+}
+
+// X64Managed says "Apps without Android native libraries can use Java or experimental ART. ART uses CPU drawing."
+// in the language the app shows.
+func X64Managed() string {
+	return i18n.Say(func(l string) string { return In(l).X64Managed() })
+}
+
+// X64Managed says "Apps without Android native libraries can use Java or experimental ART. ART uses CPU drawing."
+// in the language of msgs.
+func (msgs Messages) X64Managed() string {
+	return Catalog.Format(msgs.locale, "X64Managed", nil)
+}
+
+// X64NativeHint says "This build can inspect Android libraries but can’t run them yet."
+// in the language the app shows.
+func X64NativeHint() string {
+	return i18n.Say(func(l string) string { return In(l).X64NativeHint() })
+}
+
+// X64NativeHint says "This build can inspect Android libraries but can’t run them yet."
+// in the language of msgs.
+func (msgs Messages) X64NativeHint() string {
+	return Catalog.Format(msgs.locale, "X64NativeHint", nil)
+}
+
+// X64NativeUnavailable says "This app includes Android native libraries, which the x64 build can’t run yet."
+// in the language the app shows.
+func X64NativeUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).X64NativeUnavailable() })
+}
+
+// X64NativeUnavailable says "This app includes Android native libraries, which the x64 build can’t run yet."
+// in the language of msgs.
+func (msgs Messages) X64NativeUnavailable() string {
+	return Catalog.Format(msgs.locale, "X64NativeUnavailable", nil)
+}
+
+// PreferredGuestABI says "Preferred Android ABI"
+// in the language the app shows.
+func PreferredGuestABI() string {
+	return i18n.Say(func(l string) string { return In(l).PreferredGuestABI() })
+}
+
+// PreferredGuestABI says "Preferred Android ABI"
+// in the language of msgs.
+func (msgs Messages) PreferredGuestABI() string {
+	return Catalog.Format(msgs.locale, "PreferredGuestABI", nil)
+}
+
+// GuestExecution says "Native execution"
+// in the language the app shows.
+func GuestExecution() string {
+	return i18n.Say(func(l string) string { return In(l).GuestExecution() })
+}
+
+// GuestExecution says "Native execution"
+// in the language of msgs.
+func (msgs Messages) GuestExecution() string {
+	return Catalog.Format(msgs.locale, "GuestExecution", nil)
+}
+
+// TranslationEngine says "Translation engine"
+// in the language the app shows.
+func TranslationEngine() string {
+	return i18n.Say(func(l string) string { return In(l).TranslationEngine() })
+}
+
+// TranslationEngine says "Translation engine"
+// in the language of msgs.
+func (msgs Messages) TranslationEngine() string {
+	return Catalog.Format(msgs.locale, "TranslationEngine", nil)
 }
 
 // StatusChecking says "Checking this PC…"
@@ -1090,25 +1174,25 @@ func (msgs Messages) TodayJava() string {
 	return Catalog.Format(msgs.locale, "TodayJava", nil)
 }
 
-// TodayJavaHint says "Converted to run on an ARM64 Java runtime on Windows."
+// TodayJavaHint says "Converted to run on a native Windows Java runtime."
 // in the language the app shows.
 func TodayJavaHint() string {
 	return i18n.Say(func(l string) string { return In(l).TodayJavaHint() })
 }
 
-// TodayJavaHint says "Converted to run on an ARM64 Java runtime on Windows."
+// TodayJavaHint says "Converted to run on a native Windows Java runtime."
 // in the language of msgs.
 func (msgs Messages) TodayJavaHint() string {
 	return Catalog.Format(msgs.locale, "TodayJavaHint", nil)
 }
 
-// TodayNative says "Native code for arm64"
+// TodayNative says "Android native code"
 // in the language the app shows.
 func TodayNative() string {
 	return i18n.Say(func(l string) string { return In(l).TodayNative() })
 }
 
-// TodayNative says "Native code for arm64"
+// TodayNative says "Android native code"
 // in the language of msgs.
 func (msgs Messages) TodayNative() string {
 	return Catalog.Format(msgs.locale, "TodayNative", nil)
@@ -1510,16 +1594,16 @@ func (msgs Messages) JavaCardTitle() string {
 	return Catalog.Format(msgs.locale, "JavaCardTitle", nil)
 }
 
-// JavaCardBody says "Windows-ARM64.apk runs apps on an ARM64 Java runtime and didn't find one. It can get its own, OpenJDK 21 for ARM64, i…"
+// JavaCardBody says "No matching Java runtime was found. Windows-ARM64.apk can install OpenJDK 21 for {arch} in its own folder without cha…"
 // in the language the app shows.
-func JavaCardBody() string {
-	return i18n.Say(func(l string) string { return In(l).JavaCardBody() })
+func JavaCardBody(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).JavaCardBody(arch) })
 }
 
-// JavaCardBody says "Windows-ARM64.apk runs apps on an ARM64 Java runtime and didn't find one. It can get its own, OpenJDK 21 for ARM64, i…"
+// JavaCardBody says "No matching Java runtime was found. Windows-ARM64.apk can install OpenJDK 21 for {arch} in its own folder without cha…"
 // in the language of msgs.
-func (msgs Messages) JavaCardBody() string {
-	return Catalog.Format(msgs.locale, "JavaCardBody", nil)
+func (msgs Messages) JavaCardBody(arch string) string {
+	return Catalog.Format(msgs.locale, "JavaCardBody", map[string]any{"arch": arch})
 }
 
 // ShowProgress says "Show progress"
@@ -1582,16 +1666,16 @@ func (msgs Messages) GettingJava() string {
 	return Catalog.Format(msgs.locale, "GettingJava", nil)
 }
 
-// StepDownload says "Downloading OpenJDK 21 · ARM64"
+// StepDownload says "Downloading OpenJDK 21 · {arch}"
 // in the language the app shows.
-func StepDownload() string {
-	return i18n.Say(func(l string) string { return In(l).StepDownload() })
+func StepDownload(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).StepDownload(arch) })
 }
 
-// StepDownload says "Downloading OpenJDK 21 · ARM64"
+// StepDownload says "Downloading OpenJDK 21 · {arch}"
 // in the language of msgs.
-func (msgs Messages) StepDownload() string {
-	return Catalog.Format(msgs.locale, "StepDownload", nil)
+func (msgs Messages) StepDownload(arch string) string {
+	return Catalog.Format(msgs.locale, "StepDownload", map[string]any{"arch": arch})
 }
 
 // StepCheck says "Checking the download"
@@ -1618,13 +1702,13 @@ func (msgs Messages) StepInstall() string {
 	return Catalog.Format(msgs.locale, "StepInstall", nil)
 }
 
-// StepTest says "Making sure it runs as ARM64"
+// StepTest says "Checking that Java runs natively"
 // in the language the app shows.
 func StepTest() string {
 	return i18n.Say(func(l string) string { return In(l).StepTest() })
 }
 
-// StepTest says "Making sure it runs as ARM64"
+// StepTest says "Checking that Java runs natively"
 // in the language of msgs.
 func (msgs Messages) StepTest() string {
 	return Catalog.Format(msgs.locale, "StepTest", nil)
@@ -1654,16 +1738,16 @@ func (msgs Messages) StepDownloadTitle() string {
 	return Catalog.Format(msgs.locale, "StepDownloadTitle", nil)
 }
 
-// StepDownloadHint says "OpenJDK 21 for Windows on ARM64"
+// StepDownloadHint says "OpenJDK 21 for Windows · {arch}"
 // in the language the app shows.
-func StepDownloadHint() string {
-	return i18n.Say(func(l string) string { return In(l).StepDownloadHint() })
+func StepDownloadHint(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).StepDownloadHint(arch) })
 }
 
-// StepDownloadHint says "OpenJDK 21 for Windows on ARM64"
+// StepDownloadHint says "OpenJDK 21 for Windows · {arch}"
 // in the language of msgs.
-func (msgs Messages) StepDownloadHint() string {
-	return Catalog.Format(msgs.locale, "StepDownloadHint", nil)
+func (msgs Messages) StepDownloadHint(arch string) string {
+	return Catalog.Format(msgs.locale, "StepDownloadHint", map[string]any{"arch": arch})
 }
 
 // StepCheckTitle says "Check it"
@@ -1702,13 +1786,13 @@ func (msgs Messages) StepInstallTitle() string {
 	return Catalog.Format(msgs.locale, "StepInstallTitle", nil)
 }
 
-// StepTestTitle says "Make sure it runs as ARM64"
+// StepTestTitle says "Check that Java runs natively"
 // in the language the app shows.
 func StepTestTitle() string {
 	return i18n.Say(func(l string) string { return In(l).StepTestTitle() })
 }
 
-// StepTestTitle says "Make sure it runs as ARM64"
+// StepTestTitle says "Check that Java runs natively"
 // in the language of msgs.
 func (msgs Messages) StepTestTitle() string {
 	return Catalog.Format(msgs.locale, "StepTestTitle", nil)
@@ -1978,13 +2062,13 @@ func (msgs Messages) FeatNative(abis string) string {
 	return Catalog.Format(msgs.locale, "FeatNative", map[string]any{"abis": abis})
 }
 
-// FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} Only arm64 code could ever run here; 32-bit code never does."
+// FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} 32-bit code is not supported."
 // in the language the app shows.
 func FeatNativeHint(count int) string {
 	return i18n.Say(func(l string) string { return In(l).FeatNativeHint(count) })
 }
 
-// FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} Only arm64 code could ever run here; 32-bit code never does."
+// FeatNativeHint says "{count, plural, one {# library.} other {# libraries.}} 32-bit code is not supported."
 // in the language of msgs.
 func (msgs Messages) FeatNativeHint(count int) string {
 	return Catalog.Format(msgs.locale, "FeatNativeHint", map[string]any{"count": count})
@@ -2674,13 +2758,13 @@ func (msgs Messages) RuntimeAbout() string {
 	return Catalog.Format(msgs.locale, "RuntimeAbout", nil)
 }
 
-// AboutAbout says "Runs selected Android apps as native Windows apps on ARM64 PCs."
+// AboutAbout says "Runs selected Android apps as native Windows apps."
 // in the language the app shows.
 func AboutAbout() string {
 	return i18n.Say(func(l string) string { return In(l).AboutAbout() })
 }
 
-// AboutAbout says "Runs selected Android apps as native Windows apps on ARM64 PCs."
+// AboutAbout says "Runs selected Android apps as native Windows apps."
 // in the language of msgs.
 func (msgs Messages) AboutAbout() string {
 	return Catalog.Format(msgs.locale, "AboutAbout", nil)
@@ -3034,16 +3118,16 @@ func (msgs Messages) JavaUse() string {
 	return Catalog.Format(msgs.locale, "JavaUse", nil)
 }
 
-// JavaUseHint says "An ARM64 Java runtime, version 21 or later."
+// JavaUseHint says "Java 21 or later for {arch}."
 // in the language the app shows.
-func JavaUseHint() string {
-	return i18n.Say(func(l string) string { return In(l).JavaUseHint() })
+func JavaUseHint(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).JavaUseHint(arch) })
 }
 
-// JavaUseHint says "An ARM64 Java runtime, version 21 or later."
+// JavaUseHint says "Java 21 or later for {arch}."
 // in the language of msgs.
-func (msgs Messages) JavaUseHint() string {
-	return Catalog.Format(msgs.locale, "JavaUseHint", nil)
+func (msgs Messages) JavaUseHint(arch string) string {
+	return Catalog.Format(msgs.locale, "JavaUseHint", map[string]any{"arch": arch})
 }
 
 // JavaOwn says "Windows-ARM64.apk's own"
@@ -4402,28 +4486,28 @@ func (msgs Messages) RuntimeProcess() string {
 	return Catalog.Format(msgs.locale, "RuntimeProcess", nil)
 }
 
-// NotEmulated says "arm64 · not emulated"
+// NotEmulated says "{arch} · not emulated"
 // in the language the app shows.
-func NotEmulated() string {
-	return i18n.Say(func(l string) string { return In(l).NotEmulated() })
+func NotEmulated(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).NotEmulated(arch) })
 }
 
-// NotEmulated says "arm64 · not emulated"
+// NotEmulated says "{arch} · not emulated"
 // in the language of msgs.
-func (msgs Messages) NotEmulated() string {
-	return Catalog.Format(msgs.locale, "NotEmulated", nil)
+func (msgs Messages) NotEmulated(arch string) string {
+	return Catalog.Format(msgs.locale, "NotEmulated", map[string]any{"arch": arch})
 }
 
-// OnePerApp says "arm64 · one per app"
+// OnePerApp says "{arch} · one per app"
 // in the language the app shows.
-func OnePerApp() string {
-	return i18n.Say(func(l string) string { return In(l).OnePerApp() })
+func OnePerApp(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).OnePerApp(arch) })
 }
 
-// OnePerApp says "arm64 · one per app"
+// OnePerApp says "{arch} · one per app"
 // in the language of msgs.
-func (msgs Messages) OnePerApp() string {
-	return Catalog.Format(msgs.locale, "OnePerApp", nil)
+func (msgs Messages) OnePerApp(arch string) string {
+	return Catalog.Format(msgs.locale, "OnePerApp", map[string]any{"arch": arch})
 }
 
 // ProfilesLabel says "Profiles"
@@ -5206,16 +5290,16 @@ func (msgs Messages) ARTBundledChip() string {
 	return Catalog.Format(msgs.locale, "ARTBundledChip", nil)
 }
 
-// ARTBundledTitle says "{version} · ARM64"
+// ARTBundledTitle says "{version} · {arch}"
 // in the language the app shows.
-func ARTBundledTitle(version string) string {
-	return i18n.Say(func(l string) string { return In(l).ARTBundledTitle(version) })
+func ARTBundledTitle(version string, arch string) string {
+	return i18n.Say(func(l string) string { return In(l).ARTBundledTitle(version, arch) })
 }
 
-// ARTBundledTitle says "{version} · ARM64"
+// ARTBundledTitle says "{version} · {arch}"
 // in the language of msgs.
-func (msgs Messages) ARTBundledTitle(version string) string {
-	return Catalog.Format(msgs.locale, "ARTBundledTitle", map[string]any{"version": version})
+func (msgs Messages) ARTBundledTitle(version string, arch string) string {
+	return Catalog.Format(msgs.locale, "ARTBundledTitle", map[string]any{"version": version, "arch": arch})
 }
 
 // ARTBundledHint says "Bundled with Windows-ARM64.apk and ready to use — no extra download needed. Supports CPU drawing (pure Java / N1) a…"
@@ -5338,16 +5422,16 @@ func (msgs Messages) TodayARTHint() string {
 	return Catalog.Format(msgs.locale, "TodayARTHint", nil)
 }
 
-// StatusJavaAndART says "Java & ART ready · ARM64"
+// StatusJavaAndART says "Java & ART ready · {arch}"
 // in the language the app shows.
-func StatusJavaAndART() string {
-	return i18n.Say(func(l string) string { return In(l).StatusJavaAndART() })
+func StatusJavaAndART(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).StatusJavaAndART(arch) })
 }
 
-// StatusJavaAndART says "Java & ART ready · ARM64"
+// StatusJavaAndART says "Java & ART ready · {arch}"
 // in the language of msgs.
-func (msgs Messages) StatusJavaAndART() string {
-	return Catalog.Format(msgs.locale, "StatusJavaAndART", nil)
+func (msgs Messages) StatusJavaAndART(arch string) string {
+	return Catalog.Format(msgs.locale, "StatusJavaAndART", map[string]any{"arch": arch})
 }
 
 // StatusARTOnly says "ART ready · Java not installed"
@@ -5386,37 +5470,37 @@ func (msgs Messages) StatusRuntimeErrorSub() string {
 	return Catalog.Format(msgs.locale, "StatusRuntimeErrorSub", nil)
 }
 
-// VCRedistTitle says "Install Microsoft Visual C++ Redistributable (ARM64)"
+// VCRedistTitle says "Install Microsoft Visual C++ Redistributable"
 // in the language the app shows.
 func VCRedistTitle() string {
 	return i18n.Say(func(l string) string { return In(l).VCRedistTitle() })
 }
 
-// VCRedistTitle says "Install Microsoft Visual C++ Redistributable (ARM64)"
+// VCRedistTitle says "Install Microsoft Visual C++ Redistributable"
 // in the language of msgs.
 func (msgs Messages) VCRedistTitle() string {
 	return Catalog.Format(msgs.locale, "VCRedistTitle", nil)
 }
 
-// VCRedistBody says "Windows-ARM64.apk's native runtime needs Microsoft's ARM64 Visual C++ runtime libraries, which aren't installed on th…"
+// VCRedistBody says "This PC needs the {arch} Visual C++ runtime. Download and run Microsoft’s installer, then click Check again."
 // in the language the app shows.
-func VCRedistBody() string {
-	return i18n.Say(func(l string) string { return In(l).VCRedistBody() })
+func VCRedistBody(arch string) string {
+	return i18n.Say(func(l string) string { return In(l).VCRedistBody(arch) })
 }
 
-// VCRedistBody says "Windows-ARM64.apk's native runtime needs Microsoft's ARM64 Visual C++ runtime libraries, which aren't installed on th…"
+// VCRedistBody says "This PC needs the {arch} Visual C++ runtime. Download and run Microsoft’s installer, then click Check again."
 // in the language of msgs.
-func (msgs Messages) VCRedistBody() string {
-	return Catalog.Format(msgs.locale, "VCRedistBody", nil)
+func (msgs Messages) VCRedistBody(arch string) string {
+	return Catalog.Format(msgs.locale, "VCRedistBody", map[string]any{"arch": arch})
 }
 
-// VCRedistDownload says "Download VC++ ARM64…"
+// VCRedistDownload says "Download VC++…"
 // in the language the app shows.
 func VCRedistDownload() string {
 	return i18n.Say(func(l string) string { return In(l).VCRedistDownload() })
 }
 
-// VCRedistDownload says "Download VC++ ARM64…"
+// VCRedistDownload says "Download VC++…"
 // in the language of msgs.
 func (msgs Messages) VCRedistDownload() string {
 	return Catalog.Format(msgs.locale, "VCRedistDownload", nil)

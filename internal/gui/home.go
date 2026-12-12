@@ -195,6 +195,10 @@ func (a *App) todayRows() []todayRow {
 	for i, l := range []winapk.Level{java, art, native, lv("gles"), lv("vulkan")} {
 		rows[i].word, rows[i].tone = word(l)
 	}
+	if a.managedOnly() {
+		rows[1].hint = L.X64Managed()
+		rows[2].hint = L.X64NativeHint()
+	}
 	return rows
 }
 
@@ -409,6 +413,9 @@ func (a *App) rowMenu(m *ui.Menu, e *entry) {
 func (a *App) appLine(e *entry) string {
 	switch e.APK.Verdict {
 	case winapk.NotYet:
+		if a.managedOnly() && len(e.APK.NativeLibs) > 0 {
+			return L.X64NativeUnavailable()
+		}
 		return L.LineNeedsVulkan()
 	case winapk.Unsupported:
 		return L.LineOnly32()
@@ -459,7 +466,7 @@ type installState struct {
 	cancel         context.CancelFunc
 }
 
-const vcRedistARM64URL = "https://aka.ms/vs/17/release/vc_redist.arm64.exe"
+var vcRedistURL = "https://aka.ms/vs/17/release/vc_redist." + winapk.HostArch() + ".exe"
 
 // runtimeCard shows an actionable banner above the panes when the native
 // runtime itself could not start (for example missing ARM64 Visual C++
@@ -473,6 +480,8 @@ func (a *App) runtimeCard() {
 			return 0
 		case a.vcRedistMissing:
 			return 2
+		case a.hostMismatch:
+			return 3
 		default:
 			return 1
 		}
@@ -483,7 +492,9 @@ func (a *App) runtimeCard() {
 		vc := mode == 2
 		title, body := L.RuntimeErrorTitle(), L.RuntimeErrorBody()
 		if vc {
-			title, body = L.VCRedistTitle(), L.VCRedistBody()
+			title, body = L.VCRedistTitle(), L.VCRedistBody(arch(true))
+		} else if mode == 3 {
+			body = L.HostMismatch()
 		}
 		ui.Column().Key("runtime-card").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, 0, margin, 0)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Padding(14, 18), style.Radius(radiusCard), style.Background(p.dangerBg), style.BorderWidth(1), style.BorderColor(p.dangerBorder), style.Align(style.Center)).Children(func() {
@@ -495,7 +506,7 @@ func (a *App) runtimeCard() {
 				button("rt-recheck", L.CheckAgain(), nil).OnClick(a.act(a.check))
 				if vc {
 					primary("rt-vcredist", L.VCRedistDownload(), icDownload).OnClick(func() {
-						a.openURL(vcRedistARM64URL)
+						a.openURL(vcRedistURL)
 					})
 				} else {
 					primary("rt-open-diag", L.Diagnostics(), nil).OnClick(a.act(func() {
@@ -535,7 +546,7 @@ func (a *App) javaCard() {
 						ui.ProgressBar(func() float64 { a.rev.Get(); return a.installFrac() }).Style(style.Width(style.Fill), style.MaxWidth(420))
 						return
 					}
-					muted(L.JavaCardBody(), 13).Style(style.Wrap(true))
+					muted(L.JavaCardBody(arch(true)), 13).Style(style.Wrap(true))
 				})
 				if running {
 					button("java-show", L.ShowProgress(), nil).OnClick(a.act(func() {
@@ -578,7 +589,7 @@ func installWords(s winapk.InstallStep) string {
 	case winapk.StepDone:
 		return L.StepDone()
 	}
-	return L.StepDownload()
+	return L.StepDownload(arch(true))
 }
 
 // installJava gets Windows-ARM64.apk's own Java runtime, showing the
@@ -645,7 +656,7 @@ func (a *App) installDialog() {
 						s           winapk.InstallStep
 						title, hint string
 					}{
-						{winapk.StepDownload, L.StepDownloadTitle(), L.StepDownloadHint()},
+						{winapk.StepDownload, L.StepDownloadTitle(), L.StepDownloadHint(arch(true))},
 						{winapk.StepCheck, L.StepCheckTitle(), L.StepCheckHint()},
 						{winapk.StepInstall, L.StepInstallTitle(), javaDir()},
 						{winapk.StepTest, L.StepTestTitle(), ""},

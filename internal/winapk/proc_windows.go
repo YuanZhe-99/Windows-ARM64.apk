@@ -133,7 +133,7 @@ func focusAppWindow(pid int) bool {
 	return true
 }
 
-// HasVCRedist reports whether the native ARM64 Microsoft Visual C++ v14
+// HasVCRedist reports whether the native Microsoft Visual C++ v14
 // runtime DLLs (`vcruntime140.dll` and `msvcp140.dll`) are available in System32.
 func HasVCRedist() bool {
 	for _, dll := range []string{"vcruntime140.dll", "msvcp140.dll"} {

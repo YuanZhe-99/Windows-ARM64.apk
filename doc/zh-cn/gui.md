@@ -1,5 +1,10 @@
 # 界面
 
+实验性 Windows x64 便携包将 AMD64 MyGo 前端与 AMD64 JVM/ART 命令行宿主配套使用。
+设置和应用库保存在 `Windows-ARM64.apk/x64`，本地产品目录下使用 `Apps-x64` 和
+`Runtime-x64`。诊断区分 Windows、进程和首选客体架构。x64 只准入不带原生库的
+应用。`doctor` 的 `artFilesNative` 表示当前架构 ART 文件齐全，可选 ART 进行 CPU 绘制；独立 X2 探针不作为应用后端。ARM64 沿用现有目录和 profile。
+
 MyGo 前端（`cmd/windows-arm64-apk`、`internal/gui`），按 `design/` 中的界面构建。它保存应用库和
 自己的设置；运行应用是运行时的事，只通过 `internal/winapk` 包访问。默认连接 `winapk.Runtime`；设置
 `WINAPK_DEMO=1` 时对接 `winapk.Mock`，显示示例应用并明确说明这是示例。
@@ -96,12 +101,12 @@ arm64 原生代码、OpenGL ES (ANGLE) 与 Vulkan——示例数据上有示例�
 
 | 调用 | 运行时契约 |
 |---|---|
-| `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report`，包括找到的 Java 运行时（自带或选定、是否原生 ARM64）、机器信息、GPU/Vulkan/ANGLE/ART 清单（`artFilesArm64`、`artBase`、`artDir`、`artMissing`）、Mac.apk 提交，以及每项功能的级别（`works`、`experimental`、`unavailable`）；缺少原生 ARM64 Visual C++ 运行库时返回 `ErrVCRedistMissing`（`HasVCRedist`） |
+| `Doctor(ctx, javaHome)` | `winapk doctor --json`：`Report` 包括 JVM、宿主和首选客体 ABI、GPU/Vulkan/ANGLE/ART 清单、Mac.apk 提交和功能级别。`ErrHostMismatch` 拒绝系统、CLI 和界面架构不一致的组合；`ErrVCRedistMissing` 表示缺少原生 VC++ DLL。 |
 | `Inspect(ctx, path)` | `winapk inspect --json`：`APK`，包括包名、标签（`resources.arsc`）、版本、大小、SDK 级别、权限、ABI、原生库、GLES/Vulkan 使用、所需的最低 profile（`N0`–`N2`）、结论（`can-run`、`needs-native`、`not-yet`、`unsupported`）和启动器 PNG 图标；不运行任何东西 |
 | `Launch(spec, report)` | 启动 `winapk run --embed <token>`（当前用户的重叠双工命名管道 `\\.\pipe\winapk-<token>` 与双缓冲自上而下 `RGBA8` 共享内存 `Local\winapk-frame-<token>`），或在 `spec.RuntimeWindow` 为 true 时启动不带 `--embed` 的 `winapk run`（运行时自建 Win32 `WinApkAppWindow`，经窗口可见性与 `stderr` 跟踪状态）；持续推送 `State`（`starting`、`running`、`stopped`、带 `PLAN.md` §14.2 类别的 `failed`、图形后端、结构化日志条目）及嵌入式 `*image.RGBA` 帧；单份 `LogsDir` 日志限制为 4 MiB，并将归档清理至最多 10 个文件 / 20 MiB |
 | `Process.Stop`、`Kill`、`Focus`、`Back`、`Resize`、输入 | 发送优雅 `stop`（嵌入模式走双工管道 `WM_CLOSE`，`RuntimeWindow` 模式直接向 `WinApkAppWindow` 投递 `WM_CLOSE`）、立即 `Kill`、独立窗口前置 `Focus`、`back`、以 DIP 计的 `resize` 以及 `pointer`、`wheel`、`key`、`text`，不耦合 Win32 线程输入队列 |
 | `Process.Reattach(window)` | 嵌入会话返回 `true`（前端在窗格与 MyGo 独立窗口之间移动 `*ui.Bitmap` 画面，无需重启运行时进程）；`RuntimeWindow` 会话返回 `false` |
-| `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | 通过 HTTPS 下载 Microsoft Build of OpenJDK 21 ARM64，校验 SHA-256 及 `0xAA64` PE `jvm.dll`，解压到 `dir`，切换前执行 `winapk doctor` 自检，并在空闲时检查更新的 `21.x` 摘要 |
+| `InstallJava(ctx, dir, progress)` / `CheckJavaUpdate` | 通过 HTTPS 下载 Microsoft Build of OpenJDK 21，校验 SHA-256 及 `jvm.dll` PE（`0xAA64` ARM64 或 `0x8664` x64），解压到 `dir`，切换前执行 `winapk doctor` 自检，并在空闲时检查更新的 `21.x` 摘要 |
 | 存储辅助函数 | `ManagedAPKPath`、`CopyAPK`、`RemoveManagedAPK`、`AppDataSize`、`TotalAppDataSize`、`ConvertedCodeSize`、`ClearAppData`、`ClearAppArtifacts`、`ClearConvertedCode` 与 `MoveDataDir` 管理 `<AppData>\android`、`apks`、`code` 和 `logs` |
 
 ## 示例数据

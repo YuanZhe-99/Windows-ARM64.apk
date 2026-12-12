@@ -39,8 +39,9 @@ func (a *App) inspect(path string) {
 			if a.add.path != path {
 				return
 			}
+			apk = a.hostAPK(apk)
 			a.add.reading, a.add.apk, a.add.failed = false, apk, err != nil
-			if err == nil {
+			if err == nil && !a.managedOnly() {
 				if old := a.entry(apk.Package); old != nil {
 					if old.Native == winapk.NativeRestricted {
 						a.add.nativeMode = 1
@@ -161,6 +162,8 @@ func (a *App) apkFeatures(apk winapk.APK, native winapk.Native, showPerms bool) 
 			switch {
 			case apk.Verdict == winapk.Unsupported:
 				word, t = L.NotSupported(), toneBad
+			case a.managedOnly():
+				word, t = L.LevelNotYet(), toneNeutral
 			case native == winapk.NativeRestricted:
 				word, t = L.LevelExperimental(), toneWarn
 			}
@@ -192,7 +195,7 @@ func (a *App) apkFeatures(apk winapk.APK, native winapk.Native, showPerms bool) 
 }
 
 // verdictCard is what this PC can do with an APK, in words.
-func verdictCard(apk winapk.APK) {
+func (a *App) verdictCard(apk winapk.APK) {
 	p := pal()
 	title, body, t := L.VerdictCanRun(), L.VerdictCanRunBody(), toneGood
 	switch apk.Verdict {
@@ -200,6 +203,9 @@ func verdictCard(apk winapk.APK) {
 		title, body, t = L.VerdictJavaOnly(), L.VerdictJavaOnlyBody(), toneWarn
 	case winapk.NotYet:
 		title, body, t = L.CantRunYet(), L.VerdictNotYetBody(), toneWarn
+		if a.managedOnly() && len(apk.NativeLibs) > 0 {
+			body = L.X64NativeUnavailable()
+		}
 	case winapk.Unsupported:
 		title, body, t = L.NotSupported(), L.VerdictUnsupportedBody(), toneBad
 	}
@@ -245,7 +251,7 @@ func (a *App) addSheet() {
 			})
 			button("add-other", L.ChooseAnother(), nil).OnClick(a.chooseAPK)
 		})
-		verdictCard(apk)
+		a.verdictCard(apk)
 		sectionTitle(L.WhatsInside())
 		selNative := winapk.NativeOff
 		if a.add.nativeMode == 1 {
@@ -255,7 +261,7 @@ func (a *App) addSheet() {
 		if a.entry(apk.Package) != nil {
 			ui.Text(L.AlreadyAdded()).Style(style.FontSize(13), style.TextColor(p.warn))
 		}
-		if len(apk.NativeLibs) > 0 && apk.Verdict != winapk.Unsupported {
+		if !a.managedOnly() && len(apk.NativeLibs) > 0 && apk.Verdict != winapk.Unsupported {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
 				muted(L.NativeCodeTitle(), 13).Style(style.Grow(1))
 				ui.Segmented(bind(a, &a.add.nativeMode), L.NativeOff(), L.NativeRestricted()).Key("add-native").Label(L.NativeCodeTitle())
@@ -295,7 +301,7 @@ func (a *App) addEntry(open bool) {
 	apk := a.add.apk
 	e := a.newEntry(apk)
 	e.InWindow = a.add.inWindow == 1
-	if len(apk.NativeLibs) > 0 && apk.Verdict != winapk.Unsupported {
+	if !a.managedOnly() && len(apk.NativeLibs) > 0 && apk.Verdict != winapk.Unsupported {
 		if a.add.nativeMode == 1 {
 			e.Native = winapk.NativeRestricted
 			e.Profile = maxProfile(winapk.N2, apk.Profile)
@@ -591,10 +597,14 @@ func (a *App) advanced(e *entry) {
 				tile(icCode, 32, p.hover, p.text)
 				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 					ui.Text(L.ManagedTitle()).Style(style.FontWeight(600))
-					muted(L.ManagedHint(), 13).Style(style.Wrap(true))
+					hint := L.ManagedHint()
+					if a.managedOnly() {
+						hint = L.X64Managed()
+					}
+					muted(hint, 13).Style(style.Wrap(true))
 				})
 				vm := ui.NewSignal(choice(art))
-				ui.Segmented(vm, L.ManagedJava(), L.ManagedART()).Key("det-vm").Label(L.ManagedTitle()).OnChange(a.act(func() {
+				ui.Segmented(vm, L.ManagedJava(), L.ManagedART()).Key("det-vm").Label(L.ManagedTitle()).Disabled(a.managedOnly() && !art && (!a.report.ArtReady() || len(e.APK.NativeLibs) > 0)).OnChange(a.act(func() {
 					e.VM = ""
 					if vm.Peek() == 1 {
 						e.VM = winapk.VMART
@@ -609,6 +619,9 @@ func (a *App) advanced(e *entry) {
 			switch {
 			case art && !a.report.ArtReady():
 				ui.Text(L.ARTUnavailableNote()).Style(style.FontSize(12), style.TextColor(p.danger), style.Padding(0, 0, 0, 46), style.Wrap(true))
+			case art && a.managedOnly():
+				// X0 has no N1/N2 recovery action, even for a restored library.
+				return
 			case art && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported && e.Native == winapk.NativeOff:
 				ui.Row().Style(style.Width(style.Fill), style.Padding(0, 0, 0, 46), style.Gap(10), style.Align(style.Center)).Children(func() {
 					ui.Text(L.ARTNeedNativeNote()).Style(style.FontSize(12), style.TextColor(p.warn), style.Grow(1), style.Wrap(true))
@@ -636,7 +649,7 @@ func (a *App) advanced(e *entry) {
 				})
 			}
 		})
-		if len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
+		if !a.managedOnly() && len(e.APK.NativeLibs) > 0 && e.APK.Verdict != winapk.Unsupported {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(10), style.BorderColor(p.hover), style.BorderWidth(1, 0, 0, 0)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Gap(14), style.Align(style.Start)).Children(func() {
 					tile(icChip, 32, p.hover, p.text)

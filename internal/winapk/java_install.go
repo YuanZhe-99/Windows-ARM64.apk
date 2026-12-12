@@ -19,9 +19,6 @@ import (
 
 const (
 	defaultJdkBaseURL   = "https://aka.ms/download-jdk"
-	defaultJdkSumPath   = "microsoft-jdk-21-windows-aarch64.zip.sha256sum.txt"
-	pinnedJdkArchive    = "microsoft-jdk-21.0.13.1-1-windows-aarch64.zip"
-	pinnedJdkSHA256     = "3545c14d3706dbea3165e8ab9bcc157f62ebed0da917b984cc02f577597ec991"
 	runtimeMetaFilename = ".winapk-runtime.json"
 )
 
@@ -43,7 +40,15 @@ func readRuntimeMeta(dir string) runtimeMeta {
 	return m
 }
 
-// resolveJdkArchive fetches Microsoft's OpenJDK 21 ARM64 SHA-256 manifest,
+// jdkSuffix selects the Microsoft archive name for this build.
+func jdkSuffix() string {
+	if HostArch() == "x64" {
+		return "-windows-x64.zip"
+	}
+	return "-windows-aarch64.zip"
+}
+
+// resolveJdkArchive fetches Microsoft's native OpenJDK 21 SHA-256 manifest,
 // falling back to the build-locked archive when the metadata request fails.
 func (r *Runtime) resolveJdkArchive(ctx context.Context) (url, archive, wantSHA string, err error) {
 	base := strings.TrimRight(r.JavaFeedURL, "/")
@@ -52,7 +57,8 @@ func (r *Runtime) resolveJdkArchive(ctx context.Context) (url, archive, wantSHA 
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	sumURL := base + "/" + defaultJdkSumPath
+	suffix := jdkSuffix()
+	sumURL := base + "/microsoft-jdk-21" + suffix + ".sha256sum.txt"
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, sumURL, nil)
 	if err == nil {
 		// aka.ms may redirect e.g. microsoft-jdk-21-...sha256sum.txt to
@@ -80,11 +86,11 @@ func (r *Runtime) resolveJdkArchive(ctx context.Context) (url, archive, wantSHA 
 					name := filepath.Base(fields[1])
 					if lastFeedSum != "" {
 						cand := strings.TrimSuffix(strings.TrimPrefix(lastFeedSum, base+"/"), ".sha256sum.txt")
-						if strings.HasPrefix(cand, "microsoft-jdk-21") && strings.HasSuffix(cand, "-windows-aarch64.zip") {
+						if strings.HasPrefix(cand, "microsoft-jdk-21") && strings.HasSuffix(cand, suffix) {
 							name = cand
 						}
 					}
-					if strings.HasPrefix(name, "microsoft-jdk-21") && strings.HasSuffix(name, "-windows-aarch64.zip") {
+					if strings.HasPrefix(name, "microsoft-jdk-21") && strings.HasSuffix(name, suffix) {
 						return base + "/" + name, name, strings.ToLower(fields[0]), nil
 					}
 				}
@@ -94,10 +100,15 @@ func (r *Runtime) resolveJdkArchive(ctx context.Context) (url, archive, wantSHA 
 	if r.JavaFeedURL != "" {
 		return "", "", "", errors.New("winapk: invalid Java runtime checksum feed")
 	}
-	return base + "/" + pinnedJdkArchive, pinnedJdkArchive, pinnedJdkSHA256, nil
+	archive = "microsoft-jdk-21.0.13.1-1" + suffix
+	wantSHA = "3545c14d3706dbea3165e8ab9bcc157f62ebed0da917b984cc02f577597ec991"
+	if HostArch() == "x64" {
+		wantSHA = "206e1fff36e6651cf3317901f185b66e755b4a4cbac916260b3595444deb5452"
+	}
+	return base + "/" + archive, archive, wantSHA, nil
 }
 
-// CheckJavaUpdate reports whether a newer Microsoft OpenJDK 21 ARM64 build is
+// CheckJavaUpdate reports whether a newer native Microsoft OpenJDK 21 build is
 // published for the private runtime installed in dir.
 func (r *Runtime) CheckJavaUpdate(ctx context.Context, dir string) (bool, string, error) {
 	if dir == "" {
@@ -114,12 +125,12 @@ func (r *Runtime) CheckJavaUpdate(ctx context.Context, dir string) (bool, string
 	if strings.EqualFold(sum, cur.SHA256) {
 		return false, "", nil
 	}
-	ver := strings.TrimSuffix(strings.TrimPrefix(archive, "microsoft-jdk-"), "-windows-aarch64.zip")
+	ver := strings.TrimSuffix(strings.TrimPrefix(archive, "microsoft-jdk-"), jdkSuffix())
 	return true, ver, nil
 }
 
 // InstallJava downloads, SHA-256-verifies, extracts and doctor-tests the
-// private ARM64 OpenJDK 21 runtime in dir without touching system PATH or JAVA_HOME.
+// private native OpenJDK 21 runtime in dir without touching system PATH or JAVA_HOME.
 func (r *Runtime) InstallJava(ctx context.Context, dir string, progress func(InstallStep, float64)) error {
 	if dir == "" {
 		dir = DefaultRuntimeDir()
@@ -201,9 +212,9 @@ func (r *Runtime) InstallJava(ctx context.Context, dir string, progress func(Ins
 		return err
 	}
 	jvmDLL := filepath.Join(stage, "bin", "server", "jvm.dll")
-	if !isArm64PE(jvmDLL) {
+	if !matchesPE(jvmDLL, HostArch()) {
 		_ = os.RemoveAll(stage)
-		return errors.New("winapk: extracted jvm.dll is not a native ARM64 PE")
+		return fmt.Errorf("winapk: extracted jvm.dll is not a native %s PE", HostArch())
 	}
 
 	progress(StepTest, 0)
@@ -318,8 +329,8 @@ func extractJdkZip(ctx context.Context, zipPath, dest string) error {
 	return nil
 }
 
-// isArm64PE verifies that path's COFF machine field is IMAGE_FILE_MACHINE_ARM64 (0xAA64).
-func isArm64PE(path string) bool {
+// matchesPE verifies the DOS and PE signatures and rejects hybrid or foreign machines.
+func matchesPE(path, arch string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return false
@@ -331,11 +342,12 @@ func isArm64PE(path string) bool {
 	}
 	peOff := int64(binary.LittleEndian.Uint32(mz[60:64]))
 	var pe [6]byte
-	if _, err := f.ReadAt(pe[:], peOff); err != nil {
+	if _, err := f.ReadAt(pe[:], peOff); peOff < 64 || err != nil {
 		return false
 	}
 	if pe[0] != 'P' || pe[1] != 'E' || pe[2] != 0 || pe[3] != 0 {
 		return false
 	}
-	return binary.LittleEndian.Uint16(pe[4:6]) == 0xAA64
+	machine := binary.LittleEndian.Uint16(pe[4:6])
+	return arch == "arm64" && machine == 0xAA64 || arch == "x64" && machine == 0x8664
 }

@@ -181,7 +181,9 @@ func (a *App) thisPC() {
 	if a.runtimeErr != "" {
 		title, body := L.RuntimeErrorTitle(), L.RuntimeErrorBody()
 		if a.vcRedistMissing {
-			title, body = L.VCRedistTitle(), L.VCRedistBody()
+			title, body = L.VCRedistTitle(), L.VCRedistBody(arch(true))
+		} else if a.hostMismatch {
+			body = L.HostMismatch()
 		}
 		ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(14, 16), style.Radius(radiusCard), style.Background(p.dangerBg), style.BorderWidth(1), style.BorderColor(p.dangerBorder)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -190,7 +192,7 @@ func (a *App) thisPC() {
 				button("diag-recheck", L.CheckAgain(), nil).OnClick(a.act(a.check))
 				if a.vcRedistMissing {
 					primary("diag-vcredist", L.VCRedistDownload(), icDownload).OnClick(func() {
-						a.openURL(vcRedistARM64URL)
+						a.openURL(vcRedistURL)
 					})
 				}
 			})
@@ -215,7 +217,11 @@ func (a *App) thisPC() {
 		ui.Icon(icon).Style(style.FontSize(18), style.TextColor(bfg), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(head).Style(style.FontWeight(600), style.TextColor(bfg))
-			muted(L.CheckedAt(a.checked.Format("15:04"))+" "+L.DiagHeadSub(), 13).Style(style.Wrap(true))
+			hint := L.DiagHeadSub()
+			if a.managedOnly() {
+				hint = L.X64Managed()
+			}
+			muted(L.CheckedAt(a.checked.Format("15:04"))+" "+hint, 13).Style(style.Wrap(true))
 		})
 	})
 
@@ -244,20 +250,20 @@ func (a *App) thisPC() {
 		}
 		osArch := r.Machine.OSArch
 		if osArch == "" {
-			osArch = "arm64"
+			osArch = winapk.HostArch()
 		}
-		procText := L.NotEmulated()
-		if r.Machine.ProcessArch != "" && r.Machine.ProcessArch != "arm64" {
+		procText := L.NotEmulated(osArch)
+		if r.Machine.ProcessArch != "" && r.Machine.ProcessArch != osArch {
 			procText = r.Machine.ProcessArch + " · " + L.Emulated()
 		}
 		diagCard("Windows", []struct {
 			word string
 			t    tone
-		}{{L.NativeARM64(), toneGood}}, func() {
+		}{{osArch, toneGood}}, func() {
 			kv(L.OSBuild(), osBuild)
 			kv(L.OSArch(), osArch)
 			kv(L.ThisProcess(), procText)
-			kv(L.RuntimeProcess(), L.OnePerApp())
+			kv(L.RuntimeProcess(), L.OnePerApp(osArch))
 		})
 
 		// 2. Java runtime
@@ -299,12 +305,16 @@ func (a *App) thisPC() {
 				return
 			}
 			kv(L.Version(), artVersionLabel(r.Machine.ArtBase))
-			kv(L.Architecture(), L.NativeARM64())
+			kv(L.Architecture(), arch(true))
 			loc := r.Machine.ArtDir
 			if loc == "" {
 				loc = `bin\art`
 			}
 			kv(L.Location(), loc)
+			if a.managedOnly() {
+				muted(L.X64Managed(), 13).Style(style.Wrap(true))
+				return
+			}
 			kv(L.ARTModesLabel(), L.ARTModesValue()+" · "+L.ARTVulkanNote())
 		})
 
@@ -329,6 +339,17 @@ func (a *App) thisPC() {
 			word string
 			t    tone
 		}{{ntWord, ntTone}}, func() {
+			if r.Machine.PreferredGuestABI != "" {
+				kv(L.PreferredGuestABI(), r.Machine.PreferredGuestABI)
+			}
+			if r.Machine.GuestExecution != "" {
+				kv(L.GuestExecution(), r.Machine.GuestExecution)
+			}
+			engine := strings.TrimSpace(r.Machine.TranslationEngine + " " + r.Machine.TranslationVersion)
+			if engine == "" {
+				engine = L.LevelNotYet()
+			}
+			kv(L.TranslationEngine(), engine)
 			kv(L.ProfilesLabel(), strings.Join(profParts, " · "))
 			kv(L.DefaultLabel(), L.OffEveryApp())
 			kv(L.UnsupportedABIs(), L.NotSupported())
@@ -341,7 +362,7 @@ func (a *App) thisPC() {
 			glWord, glTone = L.LevelExperimental(), toneWarn
 		}
 		d3d11Str, vkAngleStr, autoStr := "unavailable", "unavailable", "off"
-		if r.Machine.AngleArm64 {
+		if r.Machine.AngleNative || r.Machine.AngleArm64 {
 			d3d11Str = "available"
 			if r.Machine.VulkanLoader == "available" || r.Machine.Vulkan != "" {
 				vkAngleStr = "available"
@@ -416,7 +437,11 @@ func (a *App) thisPC() {
 			}
 			return style.Repeat(2, style.Fr(1))
 		})).Children(func() {
-			for _, s := range []string{L.Cant32(), L.CantVulkan(), L.CantDevices(), L.CantPlay(), L.CantOutside(), L.CantSandbox()} {
+			limits := []string{L.Cant32(), L.CantVulkan(), L.CantDevices(), L.CantPlay(), L.CantOutside(), L.CantSandbox()}
+			if a.managedOnly() {
+				limits = []string{L.TodayNative(), L.Cant32(), L.CantDevices(), L.CantPlay(), L.CantVulkan(), L.CantSandbox()}
+			}
+			for _, s := range limits {
 				ui.Row().Style(style.Gap(8)).Children(func() {
 					ui.Text("•").Style(style.TextColor(p.muted))
 					muted(s, 13).Style(style.Wrap(true))
