@@ -15,7 +15,7 @@ public final class MacApkSkia {
     private static final Object sLoadLock = new Object();
     private static Unsafe sUnsafe;
     private static final boolean IS_WINDOWS =
-            System.getProperty("os.name", "").startsWith("Windows");
+            System.getProperty("winapk.hostArch") != null || System.getProperty("os.name", "").startsWith("Windows");
 
     // Skia ColorType: 6 = BGRA_8888 (matches little-endian Java TYPE_INT_ARGB memory layout)
     public static final int COLOR_TYPE_BGRA_8888 = 6;
@@ -56,8 +56,8 @@ public final class MacApkSkia {
                 if (customDll != null && !customDll.isEmpty()) winCandidates.add(customDll);
                 String binProp = System.getProperty("macapk.binary.dir", "");
                 if (!binProp.isEmpty()) {
-                    winCandidates.add(binProp + "/skia/skiko-windows-arm64.dll");
-                    winCandidates.add(binProp + "/skiko-windows-arm64.dll");
+                    winCandidates.add(binProp + "/skia/" + windowsDll());
+                    winCandidates.add(binProp + "/" + windowsDll());
                 }
                 try {
                     java.net.URL codeSource = MacApkSkia.class.getProtectionDomain().getCodeSource().getLocation();
@@ -87,7 +87,7 @@ public final class MacApkSkia {
                     }
                 }
                 sLoadFailed = true;
-                throw new IllegalStateException("GRAPHICS_CAPABILITY_MISSING: Skia Windows ARM64 Direct3D12 backend unavailable; no CPU shader fallback");
+                throw new IllegalStateException("GRAPHICS_CAPABILITY_MISSING: Skia Windows Direct3D12 backend unavailable; no CPU shader fallback");
             }
 
             java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
@@ -150,12 +150,18 @@ public final class MacApkSkia {
         candidates.add(new File(root, "bin/libskiko-macos-arm64.dylib").getPath());
     }
 
+    /** Selects the native Windows Skiko DLL for the managed runtime, independent of guest ABI. */
+    private static String windowsDll() {
+        String host = System.getProperty("winapk.hostArch", System.getProperty("os.arch"));
+        return "x64".equals(host) || "amd64".equals(host) ? "skiko-windows-x64.dll" : "skiko-windows-arm64.dll";
+    }
+
     private static void addWindowsCandidatesBesideClassPath(java.util.List<String> candidates, File libDir) {
-        candidates.add(new File(libDir, "skiko-windows-arm64.dll").getPath());
+        candidates.add(new File(libDir, windowsDll()).getPath());
         File root = libDir.getParentFile();
         if (root == null) return;
-        candidates.add(new File(root, "bin/skia/skiko-windows-arm64.dll").getPath());
-        candidates.add(new File(root, "bin/skiko-windows-arm64.dll").getPath());
+        candidates.add(new File(root, "bin/skia/" + windowsDll()).getPath());
+        candidates.add(new File(root, "bin/" + windowsDll()).getPath());
     }
 
 

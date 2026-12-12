@@ -530,10 +530,34 @@ void SyncChildSurfaceViews(Window* w, JNIEnv* env, jmethodID changed) {
     if (origArr) env->DeleteLocalRef(origArr);
 }
 
+/// Reports guest ownership globally or actual presentation on one HWND.
+bool GuestOwnsDisplay(HWND hwnd = nullptr) {
+#ifdef WINAPK_HOST_ONLY
+    (void)hwnd;
+    return false;
+#else
+    return hwnd ? GuestGraphicsPresents(hwnd) || GuestVulkanPresents(hwnd)
+                : GuestGraphicsActive() || GuestVulkanOwnsWindow();
+#endif
+}
+
+/// Releases both guest display leases when this build includes guest providers.
+void RetireGuestDisplay(HWND hwnd, bool closing = false) {
+#ifdef WINAPK_HOST_ONLY
+    (void)hwnd;
+    (void)closing;
+#else
+    RetireGuestGraphics(hwnd, closing);
+    RetireGuestVulkan(hwnd, closing);
+#endif
+}
+
 /// Runs one frame of `w`'s view: reports a new size, then asks the renderer to draw.
 /// Notes: a minimised window has no client area; it keeps its last size and draws at 2 Hz.
 void Tick(Window* w) {
+#ifndef WINAPK_HOST_ONLY
     DeliverNativeLooperVsync();
+#endif
     CompositorFlushEmbed(w->hwnd);
     View* v = w->content;
     if (w->inGraphicsFrame || w->closingGraphics || g_guestGraphicsCommand) return;
@@ -552,7 +576,7 @@ void Tick(Window* w) {
         return global;
     }();
     if (glView && env->IsInstanceOf(v->renderer, glView)) {
-        if (GuestGraphicsActive() || GuestVulkanOwnsWindow()) {
+        if (GuestOwnsDisplay()) {
             FailGraphics(w, "GRAPHICS_CAPABILITY_MISSING", "guest graphics already owns the window");
             return;
         }
@@ -598,8 +622,7 @@ void Tick(Window* w) {
 void Paint(Window* w) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(w->hwnd, &ps);
-    if ((w->graphics && w->graphicsView == w->content) || GuestGraphicsPresents(w->hwnd) ||
-        GuestVulkanPresents(w->hwnd)) {
+    if ((w->graphics && w->graphicsView == w->content) || GuestOwnsDisplay(w->hwnd)) {
         EndPaint(w->hwnd, &ps);
         return;
     }
@@ -786,8 +809,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 KillTimer(hwnd, kCloseTimer);
             }
             w->closingGraphics = true;
-            RetireGuestGraphics(hwnd, true);
-            RetireGuestVulkan(hwnd, true);
+            RetireGuestDisplay(hwnd, true);
             w->graphics.reset();
             DestroyWindow(hwnd);
             return 0;
@@ -795,8 +817,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             KillTimer(hwnd, kFrameTimer);
             KillTimer(hwnd, kCloseTimer);
             RetireSurface(hwnd);
-            RetireGuestGraphics(hwnd, true);
-            RetireGuestVulkan(hwnd, true);
+            RetireGuestDisplay(hwnd, true);
             CompositorDestroyWindow(hwnd);
             g_windows.erase(hwnd);
             delete w;
@@ -1001,8 +1022,7 @@ void JNICALL SetContentView(JNIEnv*, jclass, jlong window, jlong view) {
         if (Window* w = FromHandle(window)) {
             if (w->content != reinterpret_cast<View*>(view)) {
                 RetireSurface(w->hwnd);
-                RetireGuestGraphics(w->hwnd);
-                RetireGuestVulkan(w->hwnd);
+                RetireGuestDisplay(w->hwnd);
                 CompositorClearSurfaceLayers(w->hwnd);
             }
             w->content = reinterpret_cast<View*>(view);
@@ -1082,8 +1102,7 @@ void JNICALL SetRenderer(JNIEnv* env, jclass, jlong view, jobject callbacks) {
         if (v->holderSurface && !sameSurface) {
             for (auto& [hwnd, w] : g_windows) if (w->content == v) {
                 RetireSurface(hwnd);
-                RetireGuestGraphics(hwnd);
-                RetireGuestVulkan(hwnd);
+                RetireGuestDisplay(hwnd);
             }
             ui->DeleteGlobalRef(v->holderSurface);
         }
@@ -1115,8 +1134,7 @@ void JNICALL ReleaseRenderer(JNIEnv*, jclass, jlong view) {
             for (auto& [hwnd, w] : g_windows) if (w->content == v) {
                 wasRoot = true;
                 RetireSurface(hwnd);
-                RetireGuestGraphics(hwnd);
-                RetireGuestVulkan(hwnd);
+                RetireGuestDisplay(hwnd);
             }
             if (!wasRoot) RetireSurfaceObject(Env(), v->holderSurface);
             Env()->DeleteGlobalRef(v->holderSurface);
@@ -1153,7 +1171,7 @@ void JNICALL PresentBitmap(JNIEnv* env, jclass, jintArray argb, jint w, jint h) 
         v->frameH = h;
         const bool composited = targetHwnd && CompositorSubmitUiArgb(targetHwnd, v->pixels.data(), w, h);
         if (IsEmbedded()) {
-            if (!GuestGraphicsActive() && !GuestVulkanOwnsWindow()) SendEmbedEvent("backend java2d");
+            if (!GuestOwnsDisplay()) SendEmbedEvent("backend java2d");
             if (!composited) PublishEmbedArgb(v->pixels.data(), w, h);
         }
     }
@@ -1223,7 +1241,7 @@ jint JNICALL PresentFrame(JNIEnv* env, jclass, jintArray argb, jint w, jint h,
         if (!elided) {
             const bool composited = targetHwnd && CompositorSubmitUiArgb(targetHwnd, v->pixels.data(), w, h, dx, dy, dw, dh);
             if (IsEmbedded()) {
-                if (!GuestGraphicsActive() && !GuestVulkanOwnsWindow()) SendEmbedEvent("backend java2d");
+                if (!GuestOwnsDisplay()) SendEmbedEvent("backend java2d");
                 if (!composited) PublishEmbedArgb(v->pixels.data(), w, h);
             }
         }

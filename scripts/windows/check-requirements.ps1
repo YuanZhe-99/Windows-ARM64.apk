@@ -10,7 +10,7 @@ chosen one not installed yet is reported as LATER and does not. How to
 install each is in doc/en-us/development.md.
 #>
 [CmdletBinding()]
-param()
+param([ValidateSet('arm64','x64')][string]$Arch = 'arm64')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
@@ -24,20 +24,21 @@ function Report([string]$Name, [string]$State, [string]$Found) {
     if ($State -in 'MISSING', 'DIFFERENT') { $script:bad++ }
 }
 
-$arch = $env:PROCESSOR_ARCHITECTURE
-Report 'Windows' ($(if ($arch -eq 'ARM64') { 'OK' } else { 'DIFFERENT' })) "$([Environment]::OSVersion.Version) $arch"
+$os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$process = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
+Report 'Windows' ($(if ($os -eq $Arch -and $process -eq $Arch) { 'OK' } else { 'DIFFERENT' })) "$([Environment]::OSVersion.Version) OS=$os process=$process target=$Arch"
 
 try {
-    $jdk = Find-Jdk
+    $jdk = Find-Jdk $Arch
     $v = (Select-String -Path (Join-Path $jdk 'release') -Pattern '^JAVA_VERSION="([^"]+)"').Matches.Groups[1].Value
     $want = ($lock.host.jdk.version -split ' ')[0]
-    Report 'JDK' ($(if ($v.StartsWith($want)) { 'OK' } else { 'DIFFERENT' })) "$v arm64 at $jdk (locked $want)"
+    Report 'JDK' ($(if ($v.StartsWith($want)) { 'OK' } else { 'DIFFERENT' })) "$v $Arch at $jdk (locked $want)"
 } catch { Report 'JDK' 'MISSING' $_.Exception.Message }
 
 try {
-    $vs = Find-VisualStudio
+    $vs = Find-VisualStudio $Arch
     Report 'VisualStudio' 'OK' $vs.Root
-    $clang = Join-Path $vs.Root 'VC\Tools\Llvm\ARM64\bin\clang-cl.exe'
+    $clang = Join-Path $vs.Root "VC\Tools\Llvm\$Arch\bin\clang-cl.exe"
     if (Test-Path $clang) {
         $cv = ((& $clang --version) | Select-Object -First 1) -replace '^clang version (\S+).*', '$1'
         Report 'clang-cl' ($(if ($cv -eq $lock.host.'clang-cl'.version) { 'OK' } else { 'DIFFERENT' })) "$cv (locked $($lock.host.'clang-cl'.version))"

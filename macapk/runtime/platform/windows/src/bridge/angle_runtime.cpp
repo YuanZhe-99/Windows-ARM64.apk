@@ -109,7 +109,10 @@ void InitBlobDirsOnce() {
     if (GetEnvironmentVariableW(L"WINAPK_ANGLE_BLOB_CACHE", envOff, 8) > 0 && envOff[0] == L'0') return;
     PWSTR local = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) || !local) return;
-    const std::filesystem::path base = std::filesystem::path(local) / L"Windows-ARM64.apk" / L"Caches" / L"angle-blobs";
+    auto base = std::filesystem::path(local) / L"Windows-ARM64.apk" / L"Caches" / L"angle-blobs";
+#ifdef WINAPK_HOST_ONLY
+    base += L"-x64";
+#endif
     CoTaskMemFree(local);
 
     auto setup = [&](BlobCacheDir& slot, const wchar_t* tag) {

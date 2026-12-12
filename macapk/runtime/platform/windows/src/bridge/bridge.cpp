@@ -67,7 +67,9 @@ extern "C" __declspec(dllexport) jboolean winapk_bridge_register(JNIEnv* env) {
     using namespace winapk::bridge;
     bool ok = RegisterLog(env);
     ok = RegisterWindow(env) && ok;
+#ifndef WINAPK_HOST_ONLY
     ok = RegisterGuest(env) && ok;
+#endif
     ok = RegisterJavaGraphics(env) && ok;
     // Host services (NativeOs / Clipboard) are optional on minimal HostProbe classpaths that lack macapk-loader.jar.
     if (jclass osCls = env->FindClass("com/macapk/loader/NativeOs")) {
@@ -88,12 +90,14 @@ extern "C" __declspec(dllexport) jboolean winapk_bridge_register(JNIEnv* env) {
     } else {
         env->ExceptionClear();
     }
+#ifndef WINAPK_HOST_ONLY
     if (jclass looperCls = env->FindClass("com/macapk/loader/NativeLooper")) {
         env->DeleteLocalRef(looperCls);
         ok = RegisterNativeLooper(env) && ok;
     } else {
         env->ExceptionClear();
     }
+#endif
     if (jclass artRasterCls = env->FindClass("android/graphics/ArtRasterCanvas")) {
         env->DeleteLocalRef(artRasterCls);
         RegisterArtRaster(env);

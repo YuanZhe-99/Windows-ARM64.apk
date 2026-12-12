@@ -100,6 +100,7 @@ std::string StartJvm(const std::wstring& home, const std::wstring& probeJar,
 
 JvmInfo FindJvm(const std::wstring& javaHome) {
     std::wstring own = Env(L"LOCALAPPDATA") + L"\\Windows-ARM64.apk\\Runtime";
+    if (!kArmHost) own += L"-x64";
     const std::pair<std::wstring, const char*> candidates[] = {
         {javaHome, "argument"},
         {own, "own"},
@@ -148,9 +149,9 @@ void ProbeJvm(Report& r, const std::wstring& javaHome, const std::wstring& probe
     r.jvm = FindJvm(javaHome);
     JvmInfo& j = r.jvm;    if (j.home.empty()) {
         j.started = "not-run: no JVM found (Windows-ARM64.apk's own runtime, WINAPK_JAVA_HOME or JAVA_HOME)";
-    } else if (j.arch != "arm64") {
+    } else if (j.arch != kHostArch || r.host.osArch != kHostArch || r.host.processArch != kHostArch) {
         // An emulated JVM is never a native run (AGENTS.md, "Native means native").
-        j.started = "not-run: jvm.dll is " + j.arch + ", not arm64";
+        j.started = "not-run: JVM/process/OS architecture mismatch: " + j.arch + "/" + r.host.processArch + "/" + r.host.osArch;
     } else if (skipStart) {
         j.started = "not-run: --no-jvm";
     } else {

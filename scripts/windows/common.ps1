@@ -41,10 +41,13 @@ x86 or the raw value.
 #>
 function Get-PeMachine([string]$Path) {
     $b = [IO.File]::ReadAllBytes($Path)
+    if ($b.Length -lt 64 -or [BitConverter]::ToUInt16($b,0) -ne 0x5a4d) { return 'invalid' }
     $pe = [BitConverter]::ToInt32($b, 0x3c)
+    if ($pe -lt 64 -or $pe -gt $b.Length-26 -or [BitConverter]::ToUInt32($b,$pe) -ne 0x4550) { return 'invalid' }
     switch ([BitConverter]::ToUInt16($b, $pe + 4)) {
         0xAA64 { 'ARM64' }
         0xA641 { 'ARM64EC' }
+        0xA64E { 'ARM64X' }
         0x8664 { 'x64' }
         0x014C { 'x86' }
         default { '0x{0:X4}' -f $_ }
@@ -53,10 +56,10 @@ function Get-PeMachine([string]$Path) {
 
 <#
 Finds the JDK to build and run with: WINAPK_JAVA_HOME, else JAVA_HOME.
-Returns: its folder. Notes: it must be a JDK 21 whose jvm.dll is ARM64; an
-emulated JVM is never used (AGENTS.md, "Native means native").
+Returns: its folder. JDK 21 must match the target PE. Build-time tools may run emulated;
+the native host suites separately check the OS and process architecture.
 #>
-function Find-Jdk {
+function Find-Jdk([ValidateSet('arm64','x64')]$Arch = 'arm64') {
     foreach ($jh in @($env:WINAPK_JAVA_HOME, $env:JAVA_HOME, [Environment]::GetEnvironmentVariable('JAVA_HOME', 'Machine'))) {
         if (-not $jh) { continue }
         $jh = $jh.TrimEnd('\')
@@ -65,7 +68,7 @@ function Find-Jdk {
         if (-not ((Test-Path $jvm) -and (Test-Path $release) -and (Test-Path (Join-Path $jh 'bin\javac.exe')))) { continue }
         $version = (Select-String -Path $release -Pattern '^JAVA_VERSION="(\d+)' | Select-Object -First 1).Matches.Groups[1].Value
         if ($version -ne '21') { throw "$jh is JDK $version; the build needs JDK 21 (build-lock.json)" }
-        if ((Get-PeMachine $jvm) -ne 'ARM64') { throw "$jvm is not ARM64" }
+        if ((Get-PeMachine $jvm) -ne $Arch) { throw "$jvm is not $Arch" }
         return $jh
     }
     throw 'No JDK 21 found: set WINAPK_JAVA_HOME or JAVA_HOME (see scripts/windows/check-requirements.ps1)'
@@ -129,26 +132,26 @@ function Find-Kotlinc {
 }
 
 <#
-Finds Visual Studio with the ARM64 C++ tools.
+Finds Visual Studio with the requested C++ tools.
 Returns: its root and the folders of its CMake and Ninja.
 #>
-function Find-VisualStudio {
+function Find-VisualStudio([ValidateSet('arm64','x64')]$Arch = 'arm64') {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path $vswhere)) { throw 'Visual Studio Installer (vswhere.exe) not found' }
-    $root = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
-    if (-not $root) { throw 'No Visual Studio with the ARM64 C++ tools (VC.Tools.ARM64)' }
+    $component = if ($Arch -eq 'x64') { 'x86.x64' } else { 'ARM64' }
+    $root = & $vswhere -latest -products * -requires "Microsoft.VisualStudio.Component.VC.Tools.$component" -property installationPath
+    if (-not $root) { throw "No Visual Studio with the $Arch C++ tools (VC.Tools.$component)" }
     $cm = Join-Path $root 'Common7\IDE\CommonExtensions\Microsoft\CMake'
-    [pscustomobject]@{ Root = $root; CMakeDir = (Join-Path $cm 'CMake\bin'); NinjaDir = (Join-Path $cm 'Ninja') }
+    [pscustomobject]@{ Root = $root; Arch = $Arch; CMakeDir = (Join-Path $cm 'CMake\bin'); NinjaDir = (Join-Path $cm 'Ninja') }
 }
 
 <#
-Runs a program in Visual Studio's ARM64 developer environment: vcvarsall arm64
-(clang-cl, the linker and the Windows SDK), with VS's ARM64 LLVM first on PATH.
+Runs a program in Visual Studio's target developer environment with matching LLVM first on PATH.
 Side effects: the environment changes for the program only; this shell's is
 put back afterwards, and the system environment is never touched.
 #>
 function Invoke-InDevShell($Vs, [string[]]$Command) {
-    if (-not (Get-Variable -Scope Script -Name devEnvVars -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Variable -Scope Script -Name devEnvVars -ErrorAction SilentlyContinue) -or $script:devArch -ne $Vs.Arch) {
         $before = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($e in [Environment]::GetEnvironmentVariables().GetEnumerator()) {
             $before[[string]$e.Key] = [string]$e.Value
@@ -158,8 +161,9 @@ function Invoke-InDevShell($Vs, [string[]]$Command) {
             foreach ($p in ($before['PATH'] -split ';')) { if ($p) { [void]$beforePathSet.Add($p.TrimEnd('\')) } }
         }
         $vcvars = Join-Path $Vs.Root 'VC\Auxiliary\Build\vcvarsall.bat'
-        $lines = & cmd.exe /d /c "`"$vcvars`" arm64 >nul && set"
-        if ($LASTEXITCODE -ne 0) { throw 'vcvarsall.bat arm64 failed' }
+        $lines = & cmd.exe /d /c "`"$vcvars`" $($Vs.Arch) >nul && set"
+        if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat $($Vs.Arch) failed" }
+        $script:devArch = $Vs.Arch
         $script:devEnvVars = @{}
         $afterPath = ''
         foreach ($l in $lines) {
@@ -173,7 +177,7 @@ function Invoke-InDevShell($Vs, [string[]]$Command) {
             }
         }
         $llvmDirs = @(
-            (Join-Path $Vs.Root 'VC\Tools\Llvm\ARM64\bin'),
+            (Join-Path $Vs.Root "VC\Tools\Llvm\$($Vs.Arch)\bin"),
             (Join-Path $env:ProgramFiles 'LLVM\bin')
         ) | Where-Object { Test-Path $_ }
         $vcvarsAdded = @($afterPath -split ';' | Where-Object { $_ -and -not $beforePathSet.Contains($_.TrimEnd('\')) })

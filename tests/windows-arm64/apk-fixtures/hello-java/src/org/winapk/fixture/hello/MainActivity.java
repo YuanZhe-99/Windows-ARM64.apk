@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Log.i(TAG, "lifecycle=onResume");
+        Log.i(TAG, "abi=" + android.os.Build.SUPPORTED_ABIS[0] + " arch=" + System.getProperty("os.arch"));
     }
 
     /** Logs the paused state. */

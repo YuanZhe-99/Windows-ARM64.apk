@@ -200,12 +200,12 @@ void SetProcessEnv(const wchar_t* name, const std::wstring& value) {
     _wputenv_s(name, value.c_str());
 }
 
-/// Opens the native ARM64 ART runtime and creates the one interpreter VM for this process.
+/// Opens the matching ART runtime and creates the one interpreter VM for this process.
 JNIEnv* CreateArt(const std::wstring& bundle, const ArtStage& stage,
                   const std::wstring& native, const std::wstring& graphics, const std::wstring& guestLibraries, int densityDpi,
                   HMODULE bridge, JavaVM** vm) {
     const std::wstring dll = bundle + L"\\libart-link-probe.dll";
-    if (PeArch(dll) != "arm64") return nullptr;
+    if (PeArch(dll) != kHostArch) return nullptr;
     HMODULE module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     using Create = jint (JNICALL*)(JavaVM**, void**, void*);
     const auto create = module ? reinterpret_cast<Create>(GetProcAddress(module, "JNI_CreateJavaVM")) : nullptr;
@@ -216,8 +216,10 @@ JNIEnv* CreateArt(const std::wstring& bundle, const ArtStage& stage,
     const auto configure = reinterpret_cast<Configure>(GetProcAddress(module, "winart_configure_guest"));
     const auto loadGuest = reinterpret_cast<ArtLoad>(GetProcAddress(bridge, "winapk_bridge_art_load"));
     const auto bindGuest = reinterpret_cast<ArtBind>(GetProcAddress(bridge, "winapk_bridge_art_bind"));
-    if (!configure || !loadGuest || !bindGuest) return nullptr;
-    configure(loadGuest, bindGuest);
+    if (kArmHost) {
+        if (!configure || !loadGuest || !bindGuest) return nullptr;
+        configure(loadGuest, bindGuest);
+    }
     const std::wstring apex = bundle + L"\\inputs\\apex\\com.android.";
     std::string boot = "-Xbootclasspath:";
     for (const auto* jar : {L"art/core-oj.jar", L"art/core-libart.jar", L"art/okhttp.jar",
@@ -239,6 +241,8 @@ JNIEnv* CreateArt(const std::wstring& bundle, const ArtStage& stage,
         "-XX:HeapMinFree=32m", "-XX:HeapMaxFree=128m",
         "-Djava.class.path=" + Utf8(stage.relative) + "/framework.jar", "-Djava.library.path=.",
         "-Dwinapk.art.bootstrap=true", "-Dwinapk.art.raster=true", "-Dwinapk.guestNative=" + Utf8(native),
+        std::string("-Dwinapk.hostArch=") + kHostArch,
+        std::string("-Dwinapk.guestAbi=") + (kArmHost ? "arm64-v8a" : "x86_64"),
         "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries), "-Dwinapk.graphics=" + Utf8(graphics),
         "-Dmacapk.android.root=../../android", "-Dmacapk.display.density=" + std::to_string(densityDpi),
         std::string("-Dmacapk.runtime.version=") + WINAPK_VERSION,
@@ -465,7 +469,7 @@ int StageCode(const RunArgs& a, const JvmInfo& jvm, const BuildId& id, const std
     const std::wstring jar = appDir + L"\\classes.jar", stampPath = appDir + L"\\.macapk-winapk-stamp";
     // The cache key: the APK's content, the converter and framework builds, the platform.
     const std::string stamp = "apk=" + Sha256File(a.apk) + "\nconverter=" + id.converter + "\nframework=" + id.framework +
-                              "\nplatform=windows-arm64\n";
+                              "\nplatform=windows-" + kHostArch + "\n";
     const std::string old = ReadText(stampPath);
     if (old == stamp + "dex=none\n") { hasCode = false; Log("stage dex-converted (cached: no DEX)"); return 0; }
     if (old == stamp && Exists(jar)) { hasCode = true; Log("stage dex-converted (cached)"); return 0; }
@@ -576,8 +580,8 @@ int Inspect(const std::wstring& path, bool json) {
 int ConvertDex(const std::wstring& apk, const std::wstring& out, const std::wstring& javaHome) {
     const JvmInfo jvm = FindJvm(javaHome);
     const std::wstring lib = Parent(ExeDir()) + L"\\lib";
-    if (jvm.home.empty() || jvm.arch != "arm64" || !Exists(lib + L"\\macapk-loader.jar")) {
-        Log("DEPENDENCY_MISSING: the DEX converter needs an arm64 JVM and " + Utf8(lib) + "\\macapk-loader.jar");
+    if (jvm.home.empty() || jvm.arch != kHostArch || !Exists(lib + L"\\macapk-loader.jar")) {
+        Log("DEPENDENCY_MISSING: the DEX converter needs a native JVM and " + Utf8(lib) + "\\macapk-loader.jar");
         return 69;
     }
     const std::string L = Utf8(lib);
@@ -614,6 +618,11 @@ int Run(const RunArgs& a) {
     }
     if (a.native != L"off" && a.native != L"restricted") {
         Log("GUEST_ABI_UNSUPPORTED: --native must be off or restricted");
+        return 64;
+    }
+    if (a.execution != L"native" || (!a.guestAbi.empty() && a.guestAbi != (kArmHost ? L"arm64-v8a" : L"x86_64")) ||
+        (!kArmHost && a.native == L"restricted")) {
+        Log("GUEST_ABI_UNSUPPORTED: guest ABI/execution backend unavailable on " + std::string(kHostArch));
         return 64;
     }
     std::wstring profile = a.profile;
@@ -662,17 +671,18 @@ int Run(const RunArgs& a) {
 
     JvmInfo jvm;
     if (!art) jvm = FindJvm(a.javaHome);
-    if (!art && (jvm.home.empty() || jvm.arch != "arm64")) {
+    if (!art && (jvm.home.empty() || jvm.arch != kHostArch)) {
         Log("DEPENDENCY_MISSING: " + (jvm.home.empty() ? std::string("no JVM found (Windows-ARM64.apk's own runtime, WINAPK_JAVA_HOME or JAVA_HOME)")
-                                                       : "jvm.dll at " + jvm.home + " is " + jvm.arch + ", not arm64"));
+                                                       : "jvm.dll at " + jvm.home + " is " + jvm.arch + ", not " + kHostArch));
         return 69;
     }
     const std::wstring bin = ExeDir(), lib = Parent(bin) + L"\\lib", fwres = bin + L"\\tools\\framework-res.apk";
     const std::wstring artBundle = bin + L"\\art";
     std::vector<std::wstring> required{fwres, bin + L"\\winapk-bridge.dll"};
     if (art) {
-        const std::wstring localSkia = artBundle + L"\\skia\\skiko-windows-arm64.dll";
-        const std::wstring sharedSkia = bin + L"\\skia\\skiko-windows-arm64.dll";
+        const auto skiko = kArmHost ? L"\\skia\\skiko-windows-arm64.dll" : L"\\skia\\skiko-windows-x64.dll";
+        const std::wstring localSkia = artBundle + skiko;
+        const std::wstring sharedSkia = bin + skiko;
         required.insert(required.end(), {artBundle + L"\\framework.jar", artBundle + L"\\libart-link-probe.dll",
             artBundle + L"\\libicu_jni.dll", artBundle + L"\\libjavacore.dll", artBundle + L"\\libopenjdk.dll",
             artBundle + L"\\libjavacrypto.dll", Exists(localSkia) ? localSkia : sharedSkia});
@@ -681,8 +691,8 @@ int Run(const RunArgs& a) {
     }
     for (const auto& need : required) {
         if (!Exists(need)) { Log("DEPENDENCY_MISSING: " + Utf8(need)); return 69; }
-        if (art && need.ends_with(L".dll") && PeArch(need) != "arm64") {
-            Log("HOST_ARCH_UNSUPPORTED: expected ARM64 PE at " + Utf8(need));
+        if (need.ends_with(L".dll") && PeArch(need) != kHostArch) {
+            Log("HOST_ARCH_UNSUPPORTED: expected " + std::string(kHostArch) + " PE at " + Utf8(need));
             return 69;
         }
     }
@@ -692,6 +702,7 @@ int Run(const RunArgs& a) {
         PWSTR local = nullptr;
         if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) { Log("IO_ERROR: no LocalAppData folder"); return 74; }
         root = std::wstring(local) + L"\\Windows-ARM64.apk\\Apps";
+        if (!kArmHost) root += L"-x64";
         CoTaskMemFree(local);
     }
     const std::wstring android = root + L"\\android", appDir = root + L"\\code\\" + Wide(apk.packageName), logs = root + L"\\logs";
@@ -808,6 +819,8 @@ int Run(const RunArgs& a) {
         "-Dmacapk.bundle.apk=" + Utf8(a.apk),
         "-Ddex2jvm.redirectNativeLoad=com/macapk/loader/GuestNativeLoader",
         "-Dwinapk.guestNative=" + Utf8(a.native),
+        std::string("-Dwinapk.hostArch=") + kHostArch,
+        std::string("-Dwinapk.guestAbi=") + (kArmHost ? "arm64-v8a" : "x86_64"),
         "-Dwinapk.graphics=" + Utf8(graphics),
         "-Dwinapk.guestLibraryDir=" + Utf8(guestLibraries),
     };
@@ -815,8 +828,8 @@ int Run(const RunArgs& a) {
     JavaVM* vm = nullptr;
     JNIEnv* env = art ? CreateArt(artBundle, artStage, a.native, graphics, guestLibraries, densityDpi, bridge, &vm)
                        : CreateJvm(Wide(jvm.home), opts, &vm, err);
-    if (!env) { Log("DEPENDENCY_MISSING: " + (art ? std::string("could not create Windows ARM64 ART") : err)); return 69; }
-    if (art) Log("stage art-created (Android 13 r84, arm64)");
+    if (!env) { Log("DEPENDENCY_MISSING: " + (art ? std::string("could not create Windows ART") : err)); return 69; }
+    if (art) Log("stage art-created (Android 13 r84, " + std::string(kHostArch) + ")");
     else Log("stage jvm-created (" + jvm.vendor + " " + jvm.version + ", " + jvm.home + ")");
     if (!reg(env)) {
         Log("some host natives did not bind (see above)");

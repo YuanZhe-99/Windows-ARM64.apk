@@ -1332,7 +1332,7 @@ public final class Boot {
         // after VM init (verified: changing it post-init doesn't
         // disturb GC / classloader / module logic).
         System.setProperty("os.name", "Linux");
-        System.setProperty("os.arch", "aarch64");
+        System.setProperty("os.arch", "x86_64".equals(System.getProperty("winapk.guestAbi")) ? "x86_64" : "aarch64");
         // os.name / os.arch / os.version are ONE triple on Android: libcore's
         // System.initUnchangeableSystemProperties fills all three from a single
         // uname() -- p.put("os.name", info.sysname); p.put("os.arch",
@@ -1520,7 +1520,7 @@ public final class Boot {
                                         stubLibrary, new File(appDir),
                                         translator, apkPath);
             Thread.currentThread().setContextClassLoader(appCl);
-            if (artBootstrap) GuestNativeLoader.setArtAppLoader(appCl);
+            if (artBootstrap && GuestNativeLoader.restricted()) GuestNativeLoader.setArtAppLoader(appCl);
 
             // v1.0.173: eagerly create the HotSpot ClassLoaderData (and its
             // unnamed java.lang.Module) for the AppClassLoader and the system

@@ -1,5 +1,6 @@
 // apk.cpp -- the APK reader: ZIP (with ZIP64), inflate (zlib) and binary XML.
 #include "apk.h"
+#include "doctor.h"
 
 #include <windows.h>
 #include <zlib.h>
@@ -578,7 +579,9 @@ std::string InspectApk(const std::wstring& path, ApkInfo& info) {
     }
 
     const bool hasArm64 = abis.contains("arm64-v8a");
-    if (!info.nativeLibs.empty() && !hasArm64) {
+    if (!kArmHost && !info.nativeLibs.empty()) {
+        info.verdict = abis.contains("x86_64") || hasArm64 ? "not-yet" : "unsupported";
+    } else if (!info.nativeLibs.empty() && !hasArm64) {
         info.verdict = "unsupported";
     } else if (!arm64Libs.empty()) {
         int maxLevel = 0;

@@ -66,6 +66,7 @@ Attachment* FindByTokenLocked(uintptr_t id) {
     return nullptr;
 }
 
+#ifndef WINAPK_HOST_ONLY
 void NotifyJavaConsumer(JNIEnv* env, jobject surface) {
     jclass cls = env->GetObjectClass(surface);
     if (!cls) { env->ExceptionClear(); return; }
@@ -255,6 +256,7 @@ int32_t UnlockAndPostWindow(void* window) {
     return 0;
 }
 
+#endif
 } // namespace
 
 void PublishSurface(HWND window, jobject surface, jfieldID released, int width, int height, bool replaceRoot) {
@@ -362,6 +364,7 @@ void RetireSurface(HWND window) {
         attachments.end());
 }
 
+#ifndef WINAPK_HOST_ONLY
 bool ResolveSurface(void* token, HWND& window, int& width, int& height, SurfaceLayerPlacement* placementOut) {
     std::lock_guard lock(surfaceMutex);
     Attachment* a = FindByTokenLocked(reinterpret_cast<uintptr_t>(token));
@@ -418,4 +421,5 @@ guest::BuiltinLibrary NativeWindowLibrary() {
     }, ""};
 }
 
+#endif
 } // namespace winapk::bridge

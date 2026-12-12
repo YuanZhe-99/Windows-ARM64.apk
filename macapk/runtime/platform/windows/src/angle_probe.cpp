@@ -207,8 +207,8 @@ int Probe(const std::filesystem::path& directory, bool vulkan) {
     int index = 0;
     for (const auto* name : {L"libEGL.dll", L"libGLESv2.dll"}) {
         auto path = directory / name;
-        if (winapk::PeArch(path.wstring()) != "arm64") {
-            std::printf("GRAPHICS_CAPABILITY_MISSING ARM64 ANGLE DLL\n"); return 2;
+        if (winapk::PeArch(path.wstring()) != winapk::kHostArch) {
+            std::printf("GRAPHICS_CAPABILITY_MISSING native ANGLE DLL\n"); return 2;
         }
         libraries[index] = LoadLibraryExW(path.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);

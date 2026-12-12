@@ -1,6 +1,6 @@
 // doctor.h -- what `winapk doctor` finds on this PC (PLAN.md §7, "doctor 最低字段").
 //
-// Host-domain code only (Windows ARM64): nothing here touches guest Android ABI types.
+// Host-domain code only: nothing here touches guest Android ABI types.
 #pragma once
 
 #include <jni.h>
@@ -11,11 +11,23 @@
 
 namespace winapk {
 
+#if defined(_M_ARM64EC)
+#error Hybrid host ABIs are not supported
+#elif defined(_M_ARM64)
+inline constexpr char kHostArch[] = "arm64";
+inline constexpr bool kArmHost = true;
+#elif defined(_M_X64)
+inline constexpr char kHostArch[] = "x64";
+inline constexpr bool kArmHost = false;
+#else
+#error Unsupported Windows host
+#endif
+
 /// Describes Windows and this process as Windows reports them.
 struct HostInfo {
     std::string osBuild;      ///< "10.0.26300.9711": major.minor.build.UBR
     std::string osArch;       ///< the machine's architecture: "arm64", "x64", ...
-    std::string processArch;  ///< this process's: "arm64" unless it runs emulated
+    std::string processArch;  ///< process PE architecture, independent of the OS
     std::string cpu;          ///< the processor's name, as the registry has it
     uint64_t memoryMB = 0;    ///< physical memory
 };
@@ -91,11 +103,11 @@ struct Report {
     std::vector<Adapter> adapters;
     JvmInfo jvm;
     VulkanInfo vulkan;
-    bool angleFilesArm64 = false; ///< private EGL/GLES PE files found
-    bool artFilesArm64 = false;   ///< bundled ARM64 ART DLLs, framework.jar, boot inputs and Skiko found
+    bool angleFilesNative = false; ///< private EGL/GLES PE files match the host
+    bool artFilesNative = false;  ///< matching ART DLLs, framework.jar, boot inputs and Skiko found
     std::string artBase;          ///< AOSP base recorded in bin/art/art.json (e.g. "android-13.0.0_r84")
     std::string artDir;           ///< path to bundled bin/art folder
-    std::vector<std::string> artMissing; ///< missing or non-ARM64 ART components when artFilesArm64 is false
+    std::vector<std::string> artMissing; ///< missing or wrong-machine ART components
     std::vector<AngleBackend> angleBackends; ///< hardware backends verified via headless 1x1 Pbuffer
     std::vector<std::string> guestNativeProfiles; ///< restricted profiles whose helpers are present
     /// Stable identifiers of what this build cannot do yet (PLAN.md §14.2 style), each with
@@ -114,7 +126,7 @@ void ProbeHost(Report& r);
 void ProbeJvm(Report& r, const std::wstring& javaHome, const std::wstring& probeJar, bool skipStart);
 
 /// Finds the JVM the runtime embeds: javaHome, else Windows-ARM64.apk's own runtime
-/// (%LOCALAPPDATA%\Windows-ARM64.apk\Runtime), else WINAPK_JAVA_HOME, else JAVA_HOME.
+/// (%LOCALAPPDATA%\Windows-ARM64.apk\Runtime or Runtime-x64), else WINAPK_JAVA_HOME, else JAVA_HOME.
 /// Returns: its description; home is "" when none was found. Nothing is started.
 JvmInfo FindJvm(const std::wstring& javaHome);
 

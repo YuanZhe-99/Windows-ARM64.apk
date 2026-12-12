@@ -31,10 +31,10 @@ public class Build {
     // TAGS/TYPE, so no reader constant-folds them. FINGERPRINT below derives
     // from BRAND/PRODUCT/DEVICE, so it follows BRAND automatically.
     public static final String BRAND       = macapkBrand();
-    public static final String CPU_ABI     = "arm64-v8a";
+    public static final String CPU_ABI     = "x86_64".equals(System.getProperty("winapk.guestAbi")) ? "x86_64" : "arm64-v8a";
     public static final String CPU_ABI2    = "";
-    public static final String[] SUPPORTED_ABIS    = { "arm64-v8a" };
-    public static final String[] SUPPORTED_64_BIT_ABIS = { "arm64-v8a" };
+    public static final String[] SUPPORTED_ABIS    = { CPU_ABI };
+    public static final String[] SUPPORTED_64_BIT_ABIS = { CPU_ABI };
     public static final String[] SUPPORTED_32_BIT_ABIS = {};
     public static final String DEVICE      = "macapk";
     public static final String DISPLAY     = "Mac.apk-1";

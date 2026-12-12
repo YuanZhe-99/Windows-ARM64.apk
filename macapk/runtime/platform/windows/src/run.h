@@ -10,6 +10,8 @@ struct RunArgs {
     std::wstring apk;             ///< absolute path of the APK
     std::wstring vm = L"jvm";    ///< managed backend: jvm (default) or experimental art
     std::wstring native = L"off"; ///< guest native mode: off (default) or restricted APK namespace
+    std::wstring guestAbi;         ///< optional explicit ABI; never infer translation
+    std::wstring execution = L"native"; ///< independent of N0/N1/N2
     std::wstring profile = L"N2"; ///< restricted guest profile: N0, N1 or N2 (CLI default N2)
     std::wstring graphics = L"off"; ///< optional Windows ANGLE Java GLSurfaceView backend
     std::wstring dataDir;         ///< "" for %LOCALAPPDATA%\Windows-ARM64.apk\Apps
