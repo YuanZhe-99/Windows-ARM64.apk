@@ -1,5 +1,18 @@
 # Native profiles
 
+The product profiles below describe ARM64. The experimental x64 JVM/ART host advertises no
+guest profiles. X2 builds the same loader with `WINAPK_TRANSLATED_N0`: A64 text is host
+read-only, imports carry guest trap addresses or an explicit shared data address, and no
+native entry, constructor graph or guest VEH is installed. The probe checks complete access
+ranges against its stack, shared word, ELF segments and RELRO. A write to text halts the CPU.
+The engine lacks a decoder for `LDADDAL`; the probe recognizes only the 64-bit form at
+instruction fetch, exits `Run` and performs an acquire-release atomic add on the designated
+word. This does not establish general LSE support or admit any APK.
+Two simulated CPUs read distinct private words through virtual `TPIDR_EL0` before and
+after contention. This tests context isolation, not ELF TLS relocations. The Windows
+probe checks committed JIT ranges with `VirtualQuery` after each protection change
+and requires both RW and RX observations; CFG dispatch remains a separate gate.
+
 Guest native code is off by default and runs only within a declared, tested profile
 (`PLAN.md` §5.2). The loader is `macapk/runtime/guest/loader/elf_loader.cpp`, used by the
 standalone probes and the explicit `winapk run --native=restricted` APK path.

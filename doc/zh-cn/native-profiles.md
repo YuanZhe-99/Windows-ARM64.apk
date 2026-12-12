@@ -1,5 +1,14 @@
 # 原生执行 profile
 
+下述产品 profile 针对 ARM64。实验性 x64 JVM/ART 宿主不声明任何客体 profile。
+X2 用 `WINAPK_TRANSLATED_N0` 构建同一加载器：A64 代码在宿主只读，导入项使用客体陷阱地址或明确共享的数据地址，
+不安装原生入口、构造函数依赖图或客体 VEH。探针对栈、共享字、ELF 段和 RELRO 检查完整访问范围；
+写代码段会停止模拟 CPU。引擎缺少 `LDADDAL` 解码器；探针取指时仅识别 64 位形式，退出 `Run` 后
+对指定共享字执行具有获取和释放语义的原子加法。这不证明通用 LSE 支持，也不准入任何 APK。
+两个模拟 CPU 在竞争前后通过虚拟 `TPIDR_EL0` 读取各自独立的数据字。这验证上下文隔离，
+不涵盖 ELF TLS 重定位。Windows 探针每次切换权限后用 `VirtualQuery` 检查已提交的
+JIT 区间，要求同时观测到 RW 和 RX；CFG 调度仍需独立验收。
+
 客体原生代码默认关闭，只在已声明、已测试的 profile 内运行（`PLAN.md` §5.2）。加载器是
 `macapk/runtime/guest/loader/elf_loader.cpp`；独立探测与显式 `winapk run --native=restricted`
 APK 路径使用它。该路径在本机为已声明、自有源码的 C/JNI 子集通过 G3，包含 hello-jni Activity

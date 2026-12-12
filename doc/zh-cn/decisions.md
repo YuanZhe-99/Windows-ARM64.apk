@@ -156,3 +156,30 @@ Java UI 叠加，跨渲染/IO 线程创建共享 `EGLContext`，且在 `--embed`
 **重新讨论：** 当重度解释执行的 Java/Kotlin 负载需要移植 ARM64 `nterp` 或 ART JIT 时，将其作为独立的后续
 运行时里程碑推进，且必须在严格不触碰 `x18` 与 `TPIDR_EL0` 的前提下补齐 quick-code ABI、Windows
 `.pdata`/`.xdata` SEH 展开元数据以及 W^X/CFG 代码缓存集成。
+
+## ADR-0007：原生 Windows x64 宿主与可选 A64 用户态转译
+
+2026-12-11。架构已采纳；实现独立验收（`PLAN.md` §22）。
+
+**决定。** 在 ADR-0001 基础上增加独立 AMD64 包。每个包的 JVM、纯解释器 ART、桥、ANGLE、Skia
+和音频均使用对应宿主 ISA。每个 APK 一个进程。无需 Android 内核、系统镜像、虚拟机、WSL、WSA
+或 ARM64EC。仅允许转译 Android A64 机器码。现有 ARM64 包和发布关卡保持独立。
+
+| 宿主 | 客体 ABI | 执行模式 | 边界 |
+|---|---|---|---|
+| arm64 | arm64-v8a | native | 仅限 ADR-0001 已证明的签名 |
+| x64 | x86_64 | native | SysV AMD64 ↔ Microsoft x64 thunk |
+| x64 | arm64-v8a | translated | 仅显式启用；AAPCS64 ↔ 类型明确的 HLE |
+
+客体执行默认关闭。受限执行优先宿主同 ISA；失败不切换 ISA，命名空间内不混装。N0/N1/N2 独立控制准入。
+共用加载器负责筛查、映射和重定位。执行后端负责入口、导入和回调；`GuestAddress` 不得充当 `HostFunction`。
+明确检查范围、权限、布局和生命周期后可原地共享数据。转译时客体代码在宿主不可执行。
+桥保留对象所有权、权限和错误处理。异常不得跨域。
+
+**理由。** x64 JVM 必须能独立于客体执行和 ART 工作。独立 JIT 探针验证 Dynarmic，无需产品依赖。
+先用受检内存，不持久化机器码，不做 AOT。JIT 停止后分派 HLE，逐层保存调用状态，恢复时不递归进入
+`Run`。每线程独立栈、仿真 TLS 和 CPU 状态，共享独占监视器。禁止挪用宿主 TLS、截获无关故障、
+放宽 CFG/DEP 或长期保留 RWX 内存。
+
+**重新讨论：** 启用 fastmem 或发布引擎前，或许可证、原子语义、缓存失效、展开与 HotSpot 共存
+无法证明时。Digitalis/Berberis 作为设计参考。排除 GPL-2.0-only 引擎和闭源 Android 转译器。

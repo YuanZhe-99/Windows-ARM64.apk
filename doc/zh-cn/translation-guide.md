@@ -91,6 +91,9 @@ Microsoft），以及 API 与格式名称（JNI、ELF、PE、DEX、Bionic、EGL�
 | compositor | 合成器 |
 | reference index | 引用索引 |
 | signed update | 签名更新 |
+| guest execution mode | 客体执行模式 |
+| user-mode binary translation | 用户态二进制转译 |
+| checked memory | 受检内存 |
 
 ## 6. 审阅清单
 

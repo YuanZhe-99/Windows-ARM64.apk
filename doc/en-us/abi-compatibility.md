@@ -7,6 +7,13 @@ Native`); the case names below are its own. Verified 2026-11-04 on the machine o
 [platform-notes.md](platform-notes.md); guest code built with the NDK r30 clang 21 for API 30
 ([native-profiles.md](native-profiles.md) has the build parameters).
 
+## Scope of direct calls
+
+All direct calls below apply only to native ARM64. Under ADR-0007 even same-ISA x86_64
+requires SysV ↔ Win64 adaptation (argument classes, shadow space, red zone, nonvolatile SIMD,
+aggregate returns and varargs). A64 translated entries use simulated registers and guest SP;
+imports name guest trap addresses, never x64 function pointers. A probe is not APK admission.
+
 ## Conventions compared
 
 | Point | Android AArch64 | Windows ARM64 | Consequence | Evidence |

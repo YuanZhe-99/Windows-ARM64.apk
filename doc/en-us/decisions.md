@@ -194,3 +194,35 @@ Git repository clean and auditable while shipping a complete ARM64 release.
 **Revisit** when heavy interpreted Java/Kotlin workloads justify porting ARM64 `nterp` or ART JIT —
 a separate future runtime milestone that must provide the quick-code ABI, Windows `.pdata`/`.xdata`
 SEH unwind metadata and W^X/CFG code-cache integration without ever touching `x18` or `TPIDR_EL0`.
+
+## ADR-0007: native Windows x64 host and optional A64 user-mode translation
+
+2026-12-11. Accepted architecture; implementation gates are independent (`PLAN.md` §22).
+
+**Decision.** Extend ADR-0001 with a separate AMD64 package. Each package contains only its own
+host ISA, including the JVM, interpreter-only ART, bridge, ANGLE, Skia and audio. One APK runs in
+one process. No Android kernel, system image, VM, WSL, WSA or ARM64EC. Only Android A64 machine
+code may be translated. The existing ARM64 package and its release gates remain independent.
+
+| Host | Guest ABI | Execution | Boundary |
+|---|---|---|---|
+| arm64 | arm64-v8a | native | Only the proven ADR-0001 signatures |
+| x64 | x86_64 | native | SysV AMD64 ↔ Microsoft x64 thunks |
+| x64 | arm64-v8a | translated | Explicit opt-in only; AAPCS64 ↔ typed HLE |
+
+Guest execution defaults off. With restricted execution, prefer the host ISA; never switch ISA
+on failure or mix libraries within a namespace. N0/N1/N2 govern admission independently. The
+shared loader owns screening, mapping and relocation. The execution backend mediates entries,
+imports and callbacks; a `GuestAddress` is never a `HostFunction`. Shared data can stay in place
+under explicit range, permission, layout and lifetime checks. Guest code is host NX in translation.
+Bridges retain object ownership, permissions and error handling. No exceptions cross domains.
+
+**Why.** An x64 JVM must work without guest execution or ART. A separate JIT probe can test
+Dynarmic without making it a product dependency. Start with checked memory, no persistent code
+or AOT. Stop the JIT before dispatching HLE, save each activation, and resume without recursive
+`Run`. Threads own their stacks, simulated TLS and CPU state and share an exclusive monitor.
+Never repurpose host TLS, intercept unrelated faults, relax CFG/DEP or keep RWX memory.
+
+**Revisit** before enabling fastmem or shipping an engine, or if licensing, atomics, cache
+invalidation, unwind or HotSpot coexistence cannot be demonstrated. Digitalis/Berberis is a
+design reference. GPL-2.0-only engines and proprietary Android translators are excluded.

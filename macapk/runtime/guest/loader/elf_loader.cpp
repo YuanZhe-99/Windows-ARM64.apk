@@ -121,7 +121,11 @@ const char* RelocName(uint32_t t) {
 DWORD Protection(uint32_t flags) {
     const bool r = flags & PF_R, w = flags & PF_W, x = flags & macapk::translator::PF_X;
     if (w && (x || !r)) return 0;
+#ifdef WINAPK_TRANSLATED_N0
+    if (x) return PAGE_READONLY; // Only the checked instruction fetch may execute A64.
+#else
     if (x) return r ? PAGE_EXECUTE_READ : PAGE_EXECUTE;
+#endif
     if (w) return PAGE_READWRITE;
     return r ? PAGE_READONLY : PAGE_NOACCESS;
 }
@@ -179,10 +183,12 @@ bool CompatibleVersion(std::string_view providerVer, std::string_view requiredVe
            requiredVer == "LIBC_T" || requiredVer == "LIBC_U" || requiredVer == "LIBC_V";
 }
 
+#ifndef WINAPK_TRANSLATED_N0
 __declspec(guard(nocf)) int InvokeGuestPhdrCallback(
         int (*cb)(GuestDlPhdrInfo*, uint64_t, void*), GuestDlPhdrInfo* info, uint64_t sz, void* data) {
     return cb(info, sz, data);
 }
+#endif
 
 }  // namespace
 
@@ -203,7 +209,9 @@ const char* CategoryName(Category c) {
 }
 
 Module::~Module() {
+#ifndef WINAPK_TRANSLATED_N0
     if (tracked_) UntrackModule(this);
+#endif
     if (base_) VirtualFree(reinterpret_cast<void*>(base_), 0, MEM_RELEASE);
 }
 
@@ -310,7 +318,13 @@ public:
     };
     /// Resolves a symbol with optional provider/version scope; empty scope is unversioned.
     using Resolver = std::function<void*(std::string_view, std::string_view, std::string_view)>;
-    Loader(std::span<const HostSymbol> imports, LoadError* error) : imports_(imports), error_(error) {}
+#ifdef WINAPK_TRANSLATED_N0
+    using ImportRecord = GuestImport;
+    bool virtualTls = false;
+#else
+    using ImportRecord = HostSymbol;
+#endif
+    Loader(std::span<const ImportRecord> imports, LoadError* error) : imports_(imports), error_(error) {}
 
     std::unique_ptr<Module> Run(const std::wstring& path) {
         if (!Prepare(path, false) || !Finish({})) return nullptr;
@@ -336,8 +350,10 @@ public:
     bool Finish(Resolver resolver) {
         resolver_ = std::move(resolver);
         if (!Relocate(false) || !Relocate(true) || !Initializers() || !Protect()) return false;
+#ifndef WINAPK_TRANSLATED_N0
         if (!TrackModule(mod_.get())) return Fail(Category::HostMemory, "fault boundary", "vectored handler registration failed");
         mod_->tracked_ = true;
+#endif
         return true;
     }
 
@@ -542,6 +558,10 @@ private:
             }
             // Fresh pages are zero: BSS past p_filesz needs nothing more.
             std::memcpy(At(p.p_vaddr), file_.data() + p.p_offset, p.p_filesz);
+#ifdef WINAPK_TRANSLATED_N0
+            if (p.p_flags & (PF_R | macapk::translator::PF_X))
+                mod_->regions_.push_back({reinterpret_cast<uintptr_t>(At(p.p_vaddr)), p.p_memsz, (p.p_flags & PF_W) != 0});
+#endif
             if ((p.p_flags & macapk::translator::PF_X) && execRanges_.empty())
                 mod_->executable_.push_back({reinterpret_cast<uintptr_t>(At(p.p_vaddr)), static_cast<size_t>(p.p_memsz)});
         }
@@ -854,6 +874,13 @@ private:
                 }
                 const bool isSvc = (w & 0xFFE0001F) == 0xD4000001 || (w & 0xFFE0001F) == 0xD4000002 || (w & 0xFFE0001F) == 0xD4000003;
                 const bool isTpidr = (w & 0xFFDFFFE0) == 0xD51BD040;
+#ifdef WINAPK_TRANSLATED_N0
+                // Only MRS into a non-reserved register, in a host-NX translated image.
+                if (virtualTls && (w & 0xffffffe0u) == 0xd53bd040u && (w & 31) != 18) {
+                    mod_->stats_.instructions++;
+                    continue;
+                }
+#endif
                 const bool maybeX18 = !n2Engine_ ||
                     (w & 0x1Fu) == 18u || ((w >> 5) & 0x1Fu) == 18u ||
                     ((w >> 10) & 0x1Fu) == 18u || ((w >> 16) & 0x1Fu) == 18u;
@@ -1046,7 +1073,13 @@ private:
             return resolver_ ? resolver_(name, version.library, version.name) : nullptr;
         }
         if (resolver_) if (void* address = resolver_(name, {}, {})) return address;
-        for (const HostSymbol& h : imports_) if (std::strcmp(h.name, name) == 0) return h.address;
+        for (const auto& h : imports_) if (std::strcmp(h.name, name) == 0) {
+#ifdef WINAPK_TRANSLATED_N0
+            return reinterpret_cast<void*>(h.address.value);
+#else
+            return h.address;
+#endif
+        }
         return nullptr;
     }
 
@@ -1056,7 +1089,11 @@ private:
             if (!address || address == UINT64_MAX) return true;
             if (!mod_->Executable(static_cast<uintptr_t>(address)))
                 return Fail(Category::AbiUnsupported, "initializer/finalizer", "target is not aligned executable code in its image");
+#ifdef WINAPK_TRANSLATED_N0
+            return Fail(Category::AbiUnsupported, "initializer/finalizer", "translated N0 has no initialization");
+#else
             if (keep) mod_->initializers_.push_back(reinterpret_cast<void (*)()>(address));
+#endif
             return true;
         };
         if (init_ && !target(reinterpret_cast<uintptr_t>(At(init_)), true)) return false;
@@ -1128,6 +1165,9 @@ private:
                     return Fail(Category::HostMemory, "vaddr " + Hex(start), Fmt("RELRO protection failed (error %lu)", GetLastError()));
                 }
                 mod_->stats_.relroBytes = end - start;
+#ifdef WINAPK_TRANSLATED_N0
+                mod_->relroStart_ = reinterpret_cast<uintptr_t>(At(start));
+#endif
             }
         }
         FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(mod_->base_), mod_->size_);
@@ -1139,7 +1179,7 @@ private:
         char kind;  // 'r' RELR, 'a' RELA
     };
 
-    std::span<const HostSymbol> imports_;
+    std::span<const ImportRecord> imports_;
     LoadError* error_;
     std::unique_ptr<Module> mod_;
     std::vector<uint8_t> file_;
@@ -1158,6 +1198,25 @@ private:
     Resolver resolver_;
 };
 
+#ifdef WINAPK_TRANSLATED_N0
+bool Module::Accessible(GuestAddress address, size_t bytes, bool write) const {
+    const uintptr_t p = address.value;
+    if (!bytes || bytes > UINTPTR_MAX - p) return false;
+    if (write && p < relroStart_ + stats_.relroBytes && p + bytes > relroStart_) return false;
+    for (const auto& r : regions_) {
+        if (p >= r.base && bytes <= r.size && p - r.base <= r.size - bytes)
+            return !write || r.writable;
+    }
+    return false;
+}
+
+std::unique_ptr<Module> LoadTranslated(const std::wstring& path, std::span<const GuestImport> imports,
+                                       LoadError* error, bool virtualTls) {
+    Loader loader(imports, error);
+    loader.virtualTls = virtualTls;
+    return loader.Run(path);
+}
+#else
 /// Retains one graph node independently of explicit open references until process teardown.
 struct LibraryRecord {
     std::string name;
@@ -1500,5 +1559,6 @@ size_t ModuleSet::Mapped() const {
 std::unique_ptr<Module> Load(const std::wstring& path, std::span<const HostSymbol> imports, LoadError* error) {
     return Loader(imports, error).Run(path);
 }
+#endif
 
 }  // namespace winapk::guest

@@ -20,6 +20,17 @@
 
 namespace winapk::guest {
 
+/// Names an address in a guest image or a backend-owned HLE slot, never a host callable.
+struct GuestAddress {
+    uint64_t value;
+};
+
+/// Supplies only guest-visible relocation values to the translated N0 loader.
+struct GuestImport {
+    const char* name;
+    GuestAddress address;
+};
+
 /// The stable error categories a refusal carries (PLAN.md §14.2; native-profiles.md).
 enum class Category {
     ElfMalformed,           ///< ELF_MALFORMED: the file is not a well-formed ELF
@@ -133,6 +144,10 @@ public:
     bool Executable(uintptr_t address) const;
     /// Converts a PC in this image's executable segments to a guest virtual address.
     bool FaultAddress(uintptr_t pc, uint64_t* address) const;
+#ifdef WINAPK_TRANSLATED_N0
+    /// Checks a complete access against a single loaded segment and final RELRO permissions.
+    bool Accessible(GuestAddress address, size_t bytes, bool write) const;
+#endif
 
 private:
     friend class Loader;
@@ -157,8 +172,20 @@ private:
     std::vector<uint8_t> phdrsRaw_;
     uint16_t phdrCount_ = 0;
     bool tracked_ = false;
+#ifdef WINAPK_TRANSLATED_N0
+    /// Describes a guest-visible span without granting access to page padding.
+    struct Region { uintptr_t base; size_t size; bool writable; };
+    std::vector<Region> regions_;
+    uintptr_t relroStart_ = 0;
+#endif
 };
 
+#ifdef WINAPK_TRANSLATED_N0
+/// Loads an A64 N0 image as data only, with no native entry or host fault handler.
+/// Only the X2 TLS fixture opts into simulated TPIDR_EL0 reads; writes remain forbidden.
+std::unique_ptr<Module> LoadTranslated(const std::wstring& path, std::span<const GuestImport> imports,
+                                       LoadError* error, bool virtualTls = false);
+#else
 /// Loads an ELF shared object from `path` within profile N0.
 /// Inputs: `imports` -- the host symbols the module's undefined symbols may bind to.
 /// Returns: the module, or nullptr with *error set. Every check runs before the module is
@@ -212,4 +239,5 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+#endif
 }  // namespace winapk::guest

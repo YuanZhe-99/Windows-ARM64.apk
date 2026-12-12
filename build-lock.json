@@ -92,6 +92,27 @@
       "use": "Bundled Windows ARM64 ART runtime (bin\\art\\: 5 ARM64 DLLs, D8-converted framework.jar, and 13 SDK 33 APEX boot JARs/ICU/tzdata), sharing bin\\skia\\skiko-windows-arm64.dll"
     }
   },
+  "x64": {
+    "art": {
+      "sdk33Url": "https://dl.google.com/android/repository/sys-img/android/x86_64-33_r02.zip",
+      "sdk33Sha256": "297a7384ceb7a3d050d78c98c11e166dd3985ccb72bfa6d13b56b71a4aa5bc22"
+    },
+    "target": "x86_64-pc-windows-msvc",
+    "triplet": "x64-windows",
+    "probeCapstone": { "url": "https://github.com/capstone-engine/capstone/archive/5.0.9.tar.gz", "sha256": "0619da31af08152600af95c481527ef6d756c0a8404fca7544a4fdf6dfc2c0f9" },
+    "jdk": { "url": "https://aka.ms/download-jdk/microsoft-jdk-21.0.13.1-1-windows-x64.zip", "sha256": "206e1fff36e6651cf3317901f185b66e755b4a4cbac916260b3595444deb5452" },
+    "skia": { "version": "0.150.2", "url": "https://repo.maven.apache.org/maven2/org/jetbrains/skiko/skiko-awt-runtime-windows-x64/0.150.2/skiko-awt-runtime-windows-x64-0.150.2.jar", "sha256": "eebad490c2828198e86e641cbd44958617867ce70f893b21852f07d0be099c0a" },
+    "boost": { "url": "https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.bz2", "sha256": "46d9d2c06637b219270877c9e16155cbd015b6dc84349af064c088e9b5b12f7b" },
+    "probeSources": {
+      "dynarmic": ["azahar-emu/dynarmic", "a46601580d5512d324104f985b5f0209dc980ddc", "73c7f7fbf573c542767a4146297e4954369485077ae3880395445af787de0915"],
+      "fmt": ["fmtlib/fmt", "7b273fbb541c7c9058800bc613f4291274b2d26e", "4d5465ace5ee6aed8183b0954f9f22fffa5ca7dd550fbd5763a54e58ab958bca"],
+      "mcl": ["azahar-emu/mcl", "5fc4beaf331037649b10625736b41365defb4f50", "36a2200e7940838112c9967388685a5178c2e9a110233193b914f54b2e2f51fd"],
+      "robin-map": ["Tessil/robin-map", "054ec5ad67440fcd65e0497e5a27ef31f53fcc7f", "a73d3a6b98b7961244981bd89a42fcb4aef63a89d1ec135bbc90d3621b355d27"],
+      "xbyak": ["herumi/xbyak", "8c0098b69f95d02dea47efcdd42ab5aa2d03c72d", "4df36b1b40e12db01f7d6f6161fb00d0618e43104e72bec0aa87996472ffa80a"],
+      "zycore": ["zyantific/zycore-c", "0b2432ced0884fd152b471d97ecf0258ff4d859f", "698e4623e661db312eb9da327519f53f0a9dd7fbbfacf02159687bca62369467"],
+      "zydis": ["zyantific/zydis", "bffbb610cfea643b98e87658b9058382f7522807", "0c884f6b9fa6699dd3db580a00753d893b1a9e3e4970300da276d0e24238e23b"]
+    }
+  },
   "guest": {
     "androidNdk": {
       "status": "locked",

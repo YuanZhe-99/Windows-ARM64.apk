@@ -95,6 +95,9 @@ and Latin words only where it helps readability.
 | compositor | 合成器 |
 | reference index | 引用索引 |
 | signed update | 签名更新 |
+| guest execution mode | 客体执行模式 |
+| user-mode binary translation | 用户态二进制转译 |
+| checked memory | 受检内存 |
 
 ## 6. Review checklist
 

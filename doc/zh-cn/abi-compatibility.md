@@ -5,6 +5,12 @@
 Native`）；下文的用例名即其本身的名称。2026-11-04 在 [platform-notes.md](platform-notes.md) 所列的机器上验证；
 客体代码由 NDK r30 的 clang 21 针对 API 30 构建（构建参数见 [native-profiles.md](native-profiles.md)）。
 
+## 直通调用范围
+
+下列直通调用仅限原生 ARM64。按 ADR-0007，即使同 ISA 的 x86_64 也需适配 SysV ↔ Win64
+（参数分类、shadow space、red zone、非易失 SIMD、聚合返回及变参）。转译 A64 入口使用仿真寄存器和客体 SP；
+导入指向客体陷阱地址，绝不传入 x64 函数指针。探针不代表 APK 准入。
+
 ## 调用约定对照
 
 | 要点 | Android AArch64 | Windows ARM64 | 结论 | 证据 |
